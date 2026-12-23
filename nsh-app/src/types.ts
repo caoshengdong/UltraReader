@@ -8,15 +8,37 @@ export interface DocumentInfo {
   pages: PageInfo[];
 }
 
+/** What turned the page: a held palm or fist, a double pinch, or a page pulled between two fingers. */
+export type GestureSource = "none" | "hold" | "pinch" | "drag";
+export type GestureMode = "idle" | "pinching" | "turning" | "scrolling" | "pointing" | "zooming";
+
+/** One answer of `Gestures.poll()`. Positions are 0..1 of the camera image as the reader sees it. */
 export interface GestureSnapshot {
+  /** 1 turns to the next page, -1 to the previous one. */
   event: number;
+  source: GestureSource;
+  mode: GestureMode;
   handVisible: boolean;
   handX: number;
   handY: number;
+  /** Width / height of the camera image. */
+  aspect: number;
+  holdProgress: number;
+  holdDirection: number;
+  awaitingSecondPinch: boolean;
+  /** 1 or more turns to the next page once the fingers open, -1 or less to the previous one. */
+  turnProgress: number;
+  /** Hand movement since the previous poll, in palm sizes. */
+  scrollDelta: number;
+  zoomDelta: number;
+  pointerX: number;
+  pointerY: number;
+  /** x and y of the 21 MediaPipe hand landmarks. */
+  landmarks: number[];
   status: string;
   preview: string | null;
 }
 
 export type FitMode = "auto" | "page" | "width" | "height";
 export type ViewMode = "continuous" | "single";
-export type SetupStep = 0 | 1 | 2 | 3;
+export type GestureKind = "pinch" | "drag" | "hold" | "point" | "zoom";

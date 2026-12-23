@@ -1,4 +1,4 @@
-import { Picker, signal } from "nsh";
+import { createAnimatedValue, Picker, reduceMotion, signal } from "nsh";
 import { windowState } from "nsh/desktop";
 import type { ListRef, ScrollRef } from "nsh";
 import { Gestures, Pdf } from "ultra-pdf-reader-native";
@@ -26,6 +26,11 @@ export const readerRefs: { main: ListRef | null; thumbnails: ListRef | null; sin
   single: null,
 };
 let openGeneration = 0;
+
+/** Horizontal offset of the page in single-page mode, in points: a page being pulled or arriving. */
+export const pageShift = createAnimatedValue(0);
+/** Where the document is scrolled to, as its scroll view last reported. */
+export const scrollOffset = { y: 0, max: 0 };
 
 function applyMetadata(metadata: DocumentInfo) {
   documentTitle.set(metadata.title);
@@ -84,10 +89,19 @@ export async function pickPdf() {
 }
 
 export function goToPage(page: number) {
-  const target = Math.max(1, Math.min(pages().length, Math.round(page)));
-  if (!target)
+  if (!pages().length || !Number.isFinite(page))
     return;
+  const target = Math.max(1, Math.min(pages().length, Math.round(page)));
+  const direction = Math.sign(target - currentPage());
   currentPage.set(target);
+  if (viewMode() === "single" && direction !== 0 && !reduceMotion()) {
+    pageShift.set(direction * 48);
+    void pageShift.timing(0, { duration: 180, easing: "easeOut" });
+  } else {
+    pageShift.set(0);
+  }
+  if (viewMode() === "single")
+    scrollOffset.y = 0;
   readerRefs.single?.scrollTo({ x: 0, y: 0, animated: false });
   readerRefs.main?.scrollToIndex({ index: target - 1, animated: true });
   readerRefs.thumbnails?.scrollToIndex({ index: target - 1, animated: true });
@@ -95,6 +109,28 @@ export function goToPage(page: number) {
 
 export function changePage(delta: number) {
   goToPage(currentPage() + delta);
+}
+
+/** Moves the page with a hand that pulls it: 1 is far enough to turn to the next page. */
+export function pullPage(progress: number) {
+  if (viewMode() === "single")
+    pageShift.set(-progress * 90);
+}
+
+/** Puts a pulled page back. */
+export function releasePage() {
+  if (reduceMotion())
+    pageShift.set(0);
+  else
+    void pageShift.spring(0, { stiffness: 260, damping: 26 });
+}
+
+export function scrollDocument(distance: number) {
+  scrollOffset.y = Math.max(0, Math.min(scrollOffset.max, scrollOffset.y + distance));
+  if (viewMode() === "single")
+    readerRefs.single?.scrollTo({ y: scrollOffset.y, animated: false });
+  else
+    readerRefs.main?.scrollToOffset({ offset: scrollOffset.y, animated: false });
 }
 
 export function changeZoom(delta: number) {

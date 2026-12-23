@@ -11,7 +11,7 @@ A native PDF reader designed for sideways laptops, comfortable one-page reading,
 - **Automatic, full-page, page-width, and page-height fitting**, plus zoom and centered full-page layout.
 - **Independent PDF and window rotation**, including a fully rotated toolbar, thumbnail panel, and camera preview.
 - **Responsive reading layouts**: thumbnails move below the document in rotated or narrow windows and can be hidden for a larger reading area.
-- **On-device hand-gesture navigation** with a guided setup, live camera preview, and rotation-corrected inference.
+- **On-device hand gestures**: double-pinch to turn a page, pull a page between two fingers, scroll, zoom, and point at the page with a fingertip.
 - **Keyboard shortcuts** for navigation, zoom, fitting, rotation, full-screen mode, and settings.
 - **Local camera processing**: camera frames stay in memory on your device and are not saved or uploaded by the application.
 
@@ -43,7 +43,7 @@ ULTRAPDF_TEST_FILE="$PWD/tests/data/two-pages.pdf" nsh test nsh-app --target lin
 nsh package nsh-app --target linux
 ```
 
-The test suite covers real PDF rendering, page navigation, arrow-key navigation, fitting and centering, rotation, viewport limits, thumbnail scrolling, and gesture setup. The GTK suite opens a real test PDF because native file pickers are not replaced by the headless picker mock.
+The test suite covers real PDF rendering, page navigation, arrow-key navigation, fitting and centering, rotation, viewport limits, thumbnail scrolling, and the gesture guide and controls (with a simulated camera). The GTK suite opens a real test PDF because native file pickers are not replaced by the headless picker mock.
 
 You can also run the native core tests:
 
@@ -96,22 +96,32 @@ Then run `ultrapdf path/to/document.pdf`, or open **Ultra PDF Reader** from the 
 | Ctrl+Shift+M | Toggle single-page and continuous scrolling |
 | Ctrl+T | Show or hide page thumbnails |
 | Ctrl+F | Toggle full-screen mode |
-| Ctrl+. | Open reading settings |
+| Ctrl+. | Show or hide reading settings |
 | F | Cycle automatic, page-width, page-height, and full-page fitting |
 | +, − | Zoom in or out |
-| G | Configure or disable gesture navigation |
+| G | Turn gestures on or off (the first time, open the guide) |
+| Esc | Close reading settings or the gesture guide |
 | F1 | Show keyboard help |
 | Ctrl+Q | Quit |
 
 ## Gesture navigation
 
-Press **G** to open the guided gesture setup. Let the camera see your hand clearly, then complete the open-palm and closed-fist checks:
+Press **G**. The first time, a guide shows the camera image with your hand drawn over it. Once the camera sees your hand you can practice each gesture without moving the document, switch off the ones you do not want, and turn gestures on. After that, **G** turns them on and off directly.
 
-- Hold an **open palm** for about 0.6 seconds to go to the next page.
-- Hold a **closed fist** for about 0.6 seconds to go to the previous page.
-- Change the gesture or move your hand away to arm the next action.
+| Gesture | Action |
+| --- | --- |
+| Pinch thumb and index finger twice | Next page |
+| Pinch thumb and middle finger twice | Previous page |
+| Pinch and pull left or right, then let go | Turn the page; pull back before letting go to cancel |
+| Pinch and pull up or down | Scroll |
+| Hold an open palm for about 0.6 seconds | Next page |
+| Hold a closed fist for about 0.6 seconds | Previous page |
+| Raise the index finger | Move a laser pointer over the page |
+| Raise index and middle finger, move up or down | Zoom in or out |
 
-The recognizer combines MediaPipe hand landmarks with PINTO's pretrained ONNX keypoint classifier. Camera input is corrected for window rotation before inference, and the preview follows the visible interface orientation.
+A held palm or fist turns one page. Change the pose or take the hand away before the next one. A small view in the corner shows the tracked hand and what it is about to do; it never shows the camera image.
+
+The recognizer finds the palm once, then follows the hand from frame to frame and turns each crop upright, so it works at any hand angle. Poses come from MediaPipe hand landmarks. PINTO's pretrained keypoint classifier can veto an open palm or a fist. Camera input and preview are both corrected for window rotation.
 
 **PDF rotation** rotates only document content. **Window rotation** rotates the toolbar, document, thumbnails, settings, and camera preview together.
 
@@ -127,6 +137,7 @@ nsh-app/
     build.rs                      C++ FFI build configuration
 src/
   pdf_document.cpp                PDFium document wrapper
+  hand_pose.cpp                   Hand poses from landmarks
   gesture_*.cpp                   Camera, hand tracking, and gesture recognition
   frame_rotation.cpp              Camera-frame rotation
   ffi.cpp                         C ABI used by the Rust module

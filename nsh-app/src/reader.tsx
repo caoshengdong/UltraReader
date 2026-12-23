@@ -4,16 +4,52 @@ import { Caption, ListItem, Progress } from "nsh-omarchy";
 import { Pdf } from "ultra-pdf-reader-native";
 import {
   currentPage, documentVersion, fitMode, goToPage, pageDimensions,
-  pages, readerRefs, readerSize, rotation, screenRotation, showSidebar, sidebarSize, viewMode,
+  pages, pageShift, readerRefs, readerSize, rotation, screenRotation, scrollOffset, showSidebar,
+  sidebarSize, viewMode,
 } from "./store";
+import { GestureHud, GesturePointer } from "./gestures";
 import type { PageInfo } from "./types";
 import { ResizablePanel, ResizablePanelGroup } from "nsh-omarchy";
 
+/** The latest renders, so that turning to a neighboring page or back shows it at once. */
+const renders = new Map<string, Promise<string>>();
+const RENDER_CACHE_SIZE = 6;
+
+function renderPage(index: number) {
+  const { width, height } = pageDimensions(pages()[index]);
+  const ratio = windowState()?.scaleFactor ?? 1;
+  const key = `${documentVersion()}:${index}:${width}:${height}:${rotation()}:${ratio}`;
+  const angle = rotation();
+  return {
+    key,
+    load() {
+      const image = renders.get(key) ?? Pdf.render(index, width, height, angle, ratio);
+      renders.delete(key);
+      renders.set(key, image);
+      image.catch(() => renders.delete(key));
+      for (const old of renders.keys()) {
+        if (renders.size <= RENDER_CACHE_SIZE)
+          break;
+        renders.delete(old);
+      }
+      return image;
+    },
+  };
+}
+
 function PdfPage(props: { item: () => PageInfo; index: () => number }) {
   const dimensions = () => pageDimensions(props.item());
-  const ratio = () => windowState()?.scaleFactor ?? 1;
-  const key = () => `${documentVersion()}:${props.index()}:${dimensions().width}:${dimensions().height}:${rotation()}:${ratio()}`;
-  const image = resource(key, () => Pdf.render(props.index(), dimensions().width, dimensions().height, rotation(), ratio()));
+  const image = resource(() => renderPage(props.index()).key, async () => {
+    const index = props.index();
+    const page = await renderPage(index).load();
+    if (viewMode() === "single") {
+      for (const neighbor of [index - 1, index + 1]) {
+        if (pages()[neighbor])
+          void renderPage(neighbor).load().catch(() => undefined);
+      }
+    }
+    return page;
+  });
   const imageSize = resource(image, async (src) => src ? Image.getSize(src) : { width: 1, height: 1 });
   const displaySize = () => {
     const source = imageSize();
@@ -44,6 +80,21 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
         />
       </If>
     </View>
+  );
+}
+
+/** A page, scrolled sideways when it is wider than the reader. */
+function PageFrame(props: { item: () => PageInfo; index: () => number }) {
+  const tooWide = () => pageDimensions(props.item()).width > readerSize().width;
+  return (
+    <If when={tooWide()} else={<PdfPage item={props.item} index={props.index} />}>
+      <Scroll
+        horizontal testID={`page-scroll-${props.index() + 1}`}
+        style={{ width: readerSize().width, height: pageDimensions(props.item()).height }}
+      >
+        <PdfPage item={props.item} index={props.index} />
+      </Scroll>
+    </If>
   );
 }
 
@@ -102,35 +153,40 @@ function DocumentPages() {
         ref={(node) => readerRefs.single = node}
         testID="single-page-viewport"
         style={{ flex: 1, minHeight: 0 }}
-        contentClass={`grow items-center ${centerPage() ? "justify-center" : "justify-start"} p-4`}
+        contentClass={`grow items-center ${centerPage() ? "justify-center" : "justify-start"} py-4`}
         smoothWheel
+        onScroll={({ offset, contentSize, size }) => {
+          scrollOffset.y = offset.y;
+          scrollOffset.max = Math.max(0, contentSize.height - size.height);
+        }}
       >
-        <PdfPage item={() => pages()[currentPage() - 1]} index={() => currentPage() - 1} />
+        <View style={{ transform: [{ translateX: pageShift }] }}>
+          <PageFrame item={() => pages()[currentPage() - 1]} index={() => currentPage() - 1} />
+        </View>
       </Scroll>
     );
   }
   return (
-    <View
-      class="flex-1 min-h-0"
-      onLayout={({ bounds }) => queueMicrotask(() => readerSize.set({ width: bounds.size.width, height: bounds.size.height }))}
-    >
-      <List
-        ref={(node) => readerRefs.main = node}
+    <List
+      ref={(node) => readerRefs.main = node}
       each={pages()}
       style={{ flex: 1, minHeight: 0 }}
       estimatedItemSize={720}
       keyExtractor={(_, index) => `${documentVersion()}:${index}`}
-      contentClass="gap-4 p-4 items-center"
+      contentClass="gap-4 py-4 items-center"
       smoothWheel
+      onScroll={({ offset, contentSize, size }) => {
+        scrollOffset.y = offset.y;
+        scrollOffset.max = Math.max(0, contentSize.height - size.height);
+      }}
       maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 0.1 }}
       onViewableItemsChange={({ viewableItems }) => {
         if (viewableItems.length > 0)
           queueMicrotask(() => currentPage.set(viewableItems[0].index + 1));
       }}
     >
-      {(item, index) => <PdfPage item={item} index={index} />}
-      </List>
-    </View>
+      {(item, index) => <PageFrame item={item} index={index} />}
+    </List>
   );
 }
 
@@ -139,7 +195,14 @@ export function Reader() {
   return (
     <ResizablePanelGroup layout={bottomThumbnails() ? "vertical" : "horizontal"} onResize={({ sizes }) => queueMicrotask(() => sidebarSize.set(sizes[1] ?? sizes[0]))}>
       <ResizablePanel minSize={320}>
-        <DocumentPages />
+        <View
+          class="flex-1 bg-muted" style={{ minHeight: 0 }}
+          onLayout={({ bounds }) => queueMicrotask(() => readerSize.set({ width: bounds.size.width, height: bounds.size.height }))}
+        >
+          <DocumentPages />
+          <GesturePointer />
+          <GestureHud />
+        </View>
       </ResizablePanel>
       <If when={showSidebar()}>
         <ResizablePanel size={bottomThumbnails() ? 180 : sidebarSize()} minSize={bottomThumbnails() ? 120 : 140} maxSize={bottomThumbnails() ? 260 : 300}>

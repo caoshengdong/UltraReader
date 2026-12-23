@@ -25,11 +25,24 @@ struct UltraImage {
     std::size_t size = 0;
 };
 
+// Mirrored by RawGesture in the Rust module: keep both in the same order.
 struct UltraGesture {
     int event = 0;
-    bool handVisible = false;
+    int source = 0;
+    int mode = 0;
+    int holdDirection = 0;
     float handX = 0.5f;
     float handY = 0.5f;
+    float holdProgress = 0.0f;
+    float turnProgress = 0.0f;
+    float scrollDelta = 0.0f;
+    float zoomDelta = 0.0f;
+    float pointerX = 0.5f;
+    float pointerY = 0.5f;
+    float aspect = 4.0f / 3.0f;
+    float landmarks[42] = {};
+    bool handVisible = false;
+    bool awaitingSecondPinch = false;
     bool hasPreview = false;
 };
 
@@ -154,11 +167,25 @@ bool ultra_gesture_poll(UltraGesture *output) {
     gestureStatus = update.status;
     output->event = update.event == GestureEvent::NextPage ? 1
                     : update.event == GestureEvent::PreviousPage ? -1 : 0;
-    output->handVisible = update.handVisible;
+    output->source = static_cast<int>(update.source);
+    output->mode = static_cast<int>(update.output.mode);
+    output->holdDirection = update.output.holdDirection;
     output->handX = update.handX;
     output->handY = update.handY;
-    if (update.preview)
-        preview = std::move(update.preview);
+    output->holdProgress = update.output.holdProgress;
+    output->turnProgress = update.output.turnProgress;
+    output->scrollDelta = update.output.scrollDelta;
+    output->zoomDelta = update.output.zoomDelta;
+    output->pointerX = update.output.pointerX;
+    output->pointerY = update.output.pointerY;
+    output->aspect = update.aspect;
+    for (std::size_t i = 0; i < update.landmarks.size(); ++i) {
+        output->landmarks[i * 2] = update.landmarks[i].x;
+        output->landmarks[i * 2 + 1] = update.landmarks[i].y;
+    }
+    output->handVisible = update.handVisible;
+    output->awaitingSecondPinch = update.output.awaitingSecondPinch;
+    preview = std::move(update.preview);
     output->hasPreview = preview != nullptr;
     return true;
 }

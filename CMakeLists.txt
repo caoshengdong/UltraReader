@@ -25,6 +25,7 @@ add_library(ultrapdf_core STATIC
   src/pdf_document.cpp
   src/render_worker.cpp
   src/page_layout.cpp
+  src/hand_pose.cpp
   src/gesture_tracker.cpp
   src/gesture_setup.cpp
   src/gesture_engine.cpp
@@ -75,6 +76,7 @@ install(FILES third_party/pdfium/lib/libpdfium.so
 install(FILES third_party/onnxruntime/lib/libonnxruntime.so.1.23.2
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/ultrapdf RENAME libonnxruntime.so.1)
 install(FILES third_party/models/palm_detection.onnx third_party/models/hand_landmark.onnx
+        third_party/models/keypoint_classifier.onnx
         DESTINATION ${CMAKE_INSTALL_DATADIR}/ultrapdf/models)
 install(FILES share/ultrapdf.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/ultrapdf.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

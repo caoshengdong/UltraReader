@@ -3,6 +3,7 @@ fn main() {
     let root = manifest.join("../../..").canonicalize().unwrap();
     let sources = [
         "pdf_document.cpp",
+        "hand_pose.cpp",
         "gesture_tracker.cpp",
         "gesture_engine.cpp",
         "gesture_controller.cpp",
@@ -26,5 +27,6 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=pdfium");
     println!("cargo:rustc-link-lib=dylib=onnxruntime");
     println!("cargo:rustc-link-lib=dylib=SDL3");
-    println!("cargo:rustc-link-lib=dylib=stdc++");
+    let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").is_ok_and(|vendor| vendor == "apple");
+    println!("cargo:rustc-link-lib=dylib={}", if apple { "c++" } else { "stdc++" });
 }

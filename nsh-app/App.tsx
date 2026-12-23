@@ -3,8 +3,8 @@ import { Application, currentWindow, Window } from "nsh/desktop";
 import { Pdf } from "ultra-pdf-reader-native";
 import { Omarchy, Toaster } from "nsh-omarchy";
 import { Reader } from "./src/reader";
-import { CommandsPage, commandsOpen, ReaderEmpty, ReaderToolbar, ShortcutsDialog } from "./src/chrome";
-import { GestureSetupDialog, closeGestureSetup, gestureSetupOpen, openGestureSetup } from "./src/gestures";
+import { ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, ShortcutsDialog } from "./src/chrome";
+import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
   changePage, changeZoom, cycleFitMode, fitMode, openPdfPath, pages, pickPdf,
   resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen,
@@ -34,8 +34,14 @@ function App() {
   keymap.bind("f", cycleFitMode);
   keymap.bind("plus", () => changeZoom(0.25));
   keymap.bind("minus", () => changeZoom(-0.25));
-  keymap.bind("g", openGestureSetup);
-  keymap.bind("mod+.", () => commandsOpen.set(true));
+  keymap.bind("g", toggleGestures);
+  keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
+  keymap.bind("escape", () => {
+    if (gestureSetupOpen())
+      void closeGestureSetup(false);
+    else
+      settingsOpen.set(false);
+  });
   keymap.bind("mod+r", () => rotateScreen(-90));
   keymap.bind("mod+shift+r", () => rotateScreen(90));
   keymap.bind("mod+0", resetScreenRotation);
@@ -52,6 +58,7 @@ function App() {
     void closeGestureSetup(false);
     void Pdf.shutdown();
   });
+  void loadGestureSettings();
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };
@@ -77,14 +84,13 @@ function App() {
 
   return (
     <View class="flex-1 bg-background" style={screenStyle()}>
-      <If when={!gestureSetupOpen() && !commandsOpen()} else={
-        gestureSetupOpen() ? <GestureSetupDialog /> : <CommandsPage />
-      }>
+      <If when={!gestureSetupOpen()} else={<GestureSetupPage />}>
         <ReaderToolbar />
         <View class="flex-1 min-h-0">
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
           </If>
+          <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
       </If>
       <ShortcutsDialog />

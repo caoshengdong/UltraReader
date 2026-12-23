@@ -16,13 +16,25 @@ struct RawImage {
 
 unsafe impl Send for RawImage {}
 
+/// Mirrors `UltraGesture` in `src/ffi.cpp`: keep both in the same order.
 #[repr(C)]
-#[derive(Default)]
 struct RawGesture {
     event: c_int,
-    hand_visible: bool,
+    source: c_int,
+    mode: c_int,
+    hold_direction: c_int,
     hand_x: f32,
     hand_y: f32,
+    hold_progress: f32,
+    turn_progress: f32,
+    scroll_delta: f32,
+    zoom_delta: f32,
+    pointer_x: f32,
+    pointer_y: f32,
+    aspect: f32,
+    landmarks: [f32; 42],
+    hand_visible: bool,
+    awaiting_second_pinch: bool,
     has_preview: bool,
 }
 
@@ -107,6 +119,7 @@ fn png_data_uri(mut image: RawImage, bgra: bool) -> Result<String, String> {
         let mut encoder = png::Encoder::new(&mut encoded, image.width as u32, image.height as u32);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
         writer.write_image_data(&pixels).map_err(|e| e.to_string())?;
     }
@@ -216,10 +229,12 @@ impl Gestures {
         }).await.map_err(|error| error.to_string())?
     }
 
-    /// Returns the latest gesture, hand position, status and optional camera preview as JSON.
+    /// Returns the latest gesture, hand landmarks, status and optional camera preview as JSON.
+    /// Scroll and zoom deltas cover the time since the previous poll.
     pub async fn poll() -> Result<String, String> {
         blocking(|| {
-            let mut update = RawGesture::default();
+            // All fields are numbers, arrays of numbers or booleans: zero is a valid value of each.
+            let mut update: RawGesture = unsafe { std::mem::zeroed() };
             if !unsafe { ultra_gesture_poll(&mut update) } {
                 return Err("手势识别尚未启动".to_owned());
             }
@@ -234,11 +249,27 @@ impl Gestures {
             } else {
                 None
             };
+            let source = ["none", "hold", "pinch", "drag"]
+                .get(update.source as usize).unwrap_or(&"none");
+            let mode = ["idle", "pinching", "turning", "scrolling", "pointing", "zooming"]
+                .get(update.mode as usize).unwrap_or(&"idle");
             Ok(serde_json::json!({
                 "event": update.event,
+                "source": source,
+                "mode": mode,
                 "handVisible": update.hand_visible,
                 "handX": update.hand_x,
                 "handY": update.hand_y,
+                "aspect": update.aspect,
+                "holdProgress": update.hold_progress,
+                "holdDirection": update.hold_direction,
+                "awaitingSecondPinch": update.awaiting_second_pinch,
+                "turnProgress": update.turn_progress,
+                "scrollDelta": update.scroll_delta,
+                "zoomDelta": update.zoom_delta,
+                "pointerX": update.pointer_x,
+                "pointerY": update.pointer_y,
+                "landmarks": update.landmarks.to_vec(),
                 "status": status,
                 "preview": preview,
             }).to_string())

@@ -34,15 +34,4 @@ VideoFrame rotateFrame(const VideoFrame &input, int degrees) {
     return output;
 }
 
-std::pair<float, float> rotatePoint(float x, float y, int degrees) {
-    const int rotation = ((degrees % 360) + 360) % 360;
-    if (rotation == 90)
-        return {y, 1.0f - x};
-    if (rotation == 180)
-        return {1.0f - x, 1.0f - y};
-    if (rotation == 270)
-        return {1.0f - y, x};
-    return {x, y};
-}
-
 } // namespace ultrapdf

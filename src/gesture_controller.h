@@ -15,6 +15,11 @@ namespace ultrapdf {
 
 struct GestureUpdate {
     std::optional<GestureEvent> event;
+    GestureSource source = GestureSource::None;
+    // The latest continuous state. Its scroll and zoom deltas add up between two updates.
+    GestureOutput output;
+    HandLandmarks landmarks{};
+    float aspect = 4.0f / 3.0f;
     bool handVisible = false;
     float handX = 0.5f;
     float handY = 0.5f;
@@ -52,6 +57,7 @@ private:
     std::mutex mutex_;
     std::mutex lifecycleMutex_;
     std::optional<GestureEvent> event_;
+    GestureSource source_ = GestureSource::None;
     GestureUpdate state_;
     std::jthread thread_;
 };
