@@ -2,6 +2,7 @@
 
 Ultra PDF Reader uses these projects and models:
 
+- Starter files from the Omarchy app templates (Omacut, Monologue, and other Omarchy apps), Copyright (c) David Heinemeier Hansson, MIT license.
 - [Native Shell (NSH)](https://github.com/longbridge/nsh), Apache-2.0 license, native TSX/Rust UI framework.
 - [nsh-omarchy](https://github.com/huacnlee/nsh-omarchy), Omarchy native components and live system theme.
 - [SDL3](https://github.com/libsdl-org/SDL), zlib license, supplied by the host system.
