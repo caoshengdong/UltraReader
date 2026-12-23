@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Ultra PDF Reader
+Name[zh_CN]=Ultra PDF 阅读器
+GenericName=PDF Reader
+GenericName[zh_CN]=PDF 阅读器
+Comment=PDFium reader with page rotation and on-device hand gestures
+Comment[zh_CN]=支持横竖屏旋转和本地手势翻页的 PDF 阅读器
+Exec=ultrapdf %f
+Icon=ultrapdf
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Keywords=PDF;Reader;Gesture;
+StartupWMClass=ultrapdf

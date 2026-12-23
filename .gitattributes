@@ -1,0 +1,6 @@
+*.onnx binary
+*.pdf binary
+*.rgb binary
+*.so binary
+*.so.* binary
+third_party/** linguist-vendored

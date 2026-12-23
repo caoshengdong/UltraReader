@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export LD_LIBRARY_PATH="$root/third_party/pdfium/lib:$root/third_party/onnxruntime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+nsh package "$root/nsh-app" --target linux "$@"
