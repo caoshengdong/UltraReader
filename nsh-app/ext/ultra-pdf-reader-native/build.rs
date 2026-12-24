@@ -3,9 +3,11 @@ fn main() {
     let root = manifest.join("../../..").canonicalize().unwrap();
     let sources = [
         "pdf_document.cpp",
+        "unicode.cpp",
         "hand_pose.cpp",
         "gesture_tracker.cpp",
         "gesture_engine.cpp",
+        "gesture_camera.cpp",
         "gesture_controller.cpp",
         "frame_rotation.cpp",
         "ffi.cpp",

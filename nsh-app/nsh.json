@@ -5,7 +5,10 @@
   "capabilities": {
     "application": true,
     "windows": true,
-    "picker": true,
+    "clipboard": true,
+    "openUrl": {
+      "schemes": ["https", "http", "mailto"]
+    },
     "process": {
       "env": ["ULTRAPDF_TEST_FILE", "ULTRAPDF_SCREENSHOTS", "ULTRAPDF_WINDOW_SIZE"]
     }

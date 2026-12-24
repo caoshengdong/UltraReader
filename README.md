@@ -1,17 +1,23 @@
+<img src="share/ultrapdf.svg" width="96" alt="">
+
 # Ultra PDF Reader
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-A native PDF reader designed for sideways laptops, comfortable one-page reading, and touch-free navigation. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module calls PDFium and the local gesture engine through C++ FFI.
+A native PDF reader designed for sideways laptops, one-page and two-page reading, search, and touch-free navigation. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module calls PDFium and the local gesture engine through C++ FFI.
 
 ## Features
 
 - **PDFium rendering**, using the same PDF engine family as Chrome.
-- **Single-page and continuous scrolling modes**, with virtualized pages and clickable thumbnails.
+- **One page, two pages, or two pages with a separate cover**, turned page by page or scrolled continuously.
+- **Full-text search** that highlights and lists every match, plus the **outline and links**, with a way back after a jump.
+- **Text selection and copying**: drag to select, double-click for a word.
+- **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
+- **Original, sepia, and night page colors.**
 - **Automatic, full-page, page-width, and page-height fitting**, plus zoom and centered full-page layout.
 - **Independent PDF and window rotation**, including a fully rotated toolbar, thumbnail panel, and camera preview.
 - **Responsive reading layouts**: thumbnails move below the document in rotated or narrow windows and can be hidden for a larger reading area.
-- **On-device hand gestures**: double-pinch to turn a page, pull a page between two fingers, scroll, zoom, and point at the page with a fingertip.
+- **On-device hand gestures**: double-pinch to turn a page, or pull it to the side. Scrolling, zooming and pointing can be switched on.
 - **Keyboard shortcuts** for navigation, zoom, fitting, rotation, full-screen mode, and settings.
 - **Local camera processing**: camera frames stay in memory on your device and are not saved or uploaded by the application.
 
@@ -43,7 +49,7 @@ ULTRAPDF_TEST_FILE="$PWD/tests/data/two-pages.pdf" nsh test nsh-app --target lin
 nsh package nsh-app --target linux
 ```
 
-The test suite covers real PDF rendering, page navigation, arrow-key navigation, fitting and centering, rotation, viewport limits, thumbnail scrolling, and the gesture guide and controls (with a simulated camera). The GTK suite opens a real test PDF because native file pickers are not replaced by the headless picker mock.
+The test suite covers real PDF rendering, page navigation, two-page layouts, search, the outline, text selection, passwords, the reading position, arrow-key navigation, fitting and centering, rotation, viewport limits, thumbnail scrolling, and the gesture guide and controls (with a simulated camera). The GTK suite opens a real test PDF because headless tests cannot operate the native open dialog.
 
 You can also run the native core tests:
 
@@ -86,40 +92,60 @@ Then run `ultrapdf path/to/document.pdf`, or open **Ultra PDF Reader** from the 
 | Key | Action |
 | --- | --- |
 | Ctrl+O | Open a PDF |
-| Space, PageDown, Down Arrow, Right Arrow | Next page |
-| Shift+Space, PageUp, Up Arrow, Left Arrow | Previous page |
+| Space, Shift+Space | Read down or up, turning the page at its end or start |
+| Down Arrow, Up Arrow | Scroll a little, turning the page at its end or start |
+| Right Arrow, PageDown; Left Arrow, PageUp | Next page; previous page |
+| Ctrl+[, Alt+Left Arrow | Back to the page before a jump |
+| Ctrl+F | Search the document |
+| Ctrl+G, Ctrl+Shift+G | Next or previous match |
+| Ctrl+C | Copy the selected text |
+| Ctrl+1, Ctrl+2, Ctrl+3 | One page, two pages, two pages with a separate cover |
+| N | Cycle original, sepia, and night colors |
 | Home, End | First or last page |
 | R, Shift+R | Rotate PDF content clockwise or counterclockwise |
 | Ctrl+R | Rotate the window and interface counterclockwise by 90° |
 | Ctrl+Shift+R | Rotate the window and interface clockwise by 90° |
 | Ctrl+0 | Reset window rotation |
-| Ctrl+Shift+M | Toggle single-page and continuous scrolling |
-| Ctrl+T | Show or hide page thumbnails |
-| Ctrl+F | Toggle full-screen mode |
+| Ctrl+Shift+M | Toggle page-by-page and continuous scrolling |
+| Ctrl+T | Show or hide the sidebar |
+| Ctrl+Shift+F | Toggle full-screen mode |
 | Ctrl+. | Show or hide reading settings |
 | F | Cycle automatic, page-width, page-height, and full-page fitting |
-| +, − | Zoom in or out |
+| +, −, Ctrl+wheel | Zoom in or out |
 | G | Turn gestures on or off (the first time, open the guide) |
-| Esc | Close reading settings or the gesture guide |
+| Esc | Close the gesture guide, search, selection, or reading settings, in that order |
 | F1 | Show keyboard help |
 | Ctrl+Q | Quit |
 
+Recent files can be removed one by one or all at once, which can be undone. A document is known by its content: after you move or rename a file, choose it again and it opens where you stopped. The settings can make the reader open the last document when it starts.
+
 ## Gesture navigation
 
-Press **G**. The first time, a guide shows the camera image with your hand drawn over it. Once the camera sees your hand you can practice each gesture without moving the document, switch off the ones you do not want, and turn gestures on. After that, **G** turns them on and off directly.
+Press **G**. The first time, a guide shows the camera image with your hand drawn over it. Once the camera sees your hand you can practice each gesture without moving the document, and turn gestures on. After that, **G** turns them on and off directly.
+
+Choose the camera in the guide. The automatic choice prefers an external camera, such as the one in a display, over the built-in one. If the chosen camera is not connected, another one takes over. Press **重新检测** (detect again) after connecting a camera while the guide is open.
+
+Only the gestures that turn pages are on at first:
 
 | Gesture | Action |
 | --- | --- |
 | Pinch thumb and index finger twice | Next page |
 | Pinch thumb and middle finger twice | Previous page |
-| Pinch and pull left or right, then let go | Turn the page; pull back before letting go to cancel |
+| Pinch, pull to the left, let go | Next page; pull back before letting go to cancel |
+| Pinch, pull to the right, let go | Previous page |
+
+Hold the hand up and steady, then pinch. A hand that types, rests on the desk, waves, or arrives already holding something does not turn pages.
+
+The others can be switched on in the guide. Gestures that are off take no part in the recognition:
+
+| Gesture | Action |
+| --- | --- |
+| Hold an open palm / a fist for about 0.6 seconds | Next page / previous page |
 | Pinch and pull up or down | Scroll |
-| Hold an open palm for about 0.6 seconds | Next page |
-| Hold a closed fist for about 0.6 seconds | Previous page |
 | Raise the index finger | Move a laser pointer over the page |
 | Raise index and middle finger, move up or down | Zoom in or out |
 
-A held palm or fist turns one page. Change the pose or take the hand away before the next one. A small view in the corner shows the tracked hand and what it is about to do; it never shows the camera image.
+A small view in the corner shows the tracked hand and what it is about to do; it never shows the camera image.
 
 The recognizer finds the palm once, then follows the hand from frame to frame and turns each crop upright, so it works at any hand angle. Poses come from MediaPipe hand landmarks. PINTO's pretrained keypoint classifier can veto an open palm or a fist. Camera input and preview are both corrected for window rotation.
 
@@ -131,6 +157,8 @@ The recognizer finds the palm once, then follows the hand from frame to frame an
 nsh-app/
   App.tsx                         Application entry, window, and keyboard shortcuts
   App.test.tsx                    Headless and GTK integration tests
+  Reading.test.tsx                Tests of layouts, search, the outline, and selection
+  Gestures.test.tsx               Gesture tests with a simulated camera
   src/                            Reader, toolbar, settings, and gesture setup components
   ext/ultra-pdf-reader-native/
     src/lib.rs                    Async Rust nshm interface
@@ -143,11 +171,15 @@ src/
   ffi.cpp                         C ABI used by the Rust module
 tests/                            Native tests and PDF/image fixtures
 third_party/                      PDFium, ONNX Runtime, models, and license notices
-share/                            Desktop launcher and application icon
+share/                            Desktop launcher, application icon, and its construction
 ```
+
+## Icon
+
+A page of 1 : √2, 1/φ as high as the icon. Its turning corner is where two circles meet, each with a radius of 1/φ of the page's width; see [logo-construction.svg](share/logo-construction.svg).
 
 ## License and privacy
 
 Ultra PDF Reader is available under the [MIT License](LICENSE). Third-party components and models retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-PDF files and camera frames are processed locally. The application does not upload documents or camera images.
+PDF files and camera frames are processed locally. The application does not upload documents or camera images. Reading positions and the paths of recent files also stay on your device; clear them in the settings.

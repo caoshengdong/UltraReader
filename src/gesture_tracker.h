@@ -18,8 +18,21 @@ struct HandObservation {
     // Palm size as a fraction of the frame height, and the frame's width / height.
     float palmSize = 0.25f;
     float aspect = 4.0f / 3.0f;
+    // The hand is held up. One that types, rests on the desk or hangs down is not.
+    bool raised = true;
     // All landmarks, 0..1 of the frame.
     HandLandmarks landmarks{};
+};
+
+// What the reader may switch off. A gesture that is off does not get in the way of the others.
+enum GestureKind : unsigned {
+    DoublePinchGesture = 1u << 0,
+    DragGesture = 1u << 1,
+    ScrollGesture = 1u << 2,
+    HoldGesture = 1u << 3,
+    PointGesture = 1u << 4,
+    ZoomGesture = 1u << 5,
+    AllGestures = (1u << 6) - 1,
 };
 
 enum class GestureEvent {
@@ -83,21 +96,47 @@ public:
     void reset();
     void setSensitivity(float sensitivity);
     float sensitivity() const;
+    // A combination of GestureKind.
+    void setAllowed(unsigned gestures);
     GestureOutput update(const std::optional<HandObservation> &observation, double now);
     bool handVisible() const;
     double cooldownRemaining(double now) const;
 
 private:
     enum class Finger { None, Index, Middle };
+    // A pinch turns out to be a tap, a pull to the side or a pull up or down. A spent one is none.
+    enum class PinchUse { Undecided, Turning, Scrolling, Spent };
 
+    // How far one finger is from the thumb, and how far it was lately.
+    struct Gap {
+        float value = 10.0f;
+        float opened = 0.0f;
+        float closest = 10.0f;
+        void follow(float gap, double elapsed);
+        bool closed(float ease) const;
+    };
+
+    // One quick pinch. A positive lean means the middle finger, a negative one the index finger.
+    struct Tap {
+        double released = -100.0;
+        float lean = 0.0f;
+        float x = 0.0f;
+        float y = 0.0f;
+        bool awaitsAnother = false;
+    };
+
+    bool allows(GestureKind kind) const;
+    void startPinch(const HandObservation &hand, float ease);
     void updatePinch(const HandObservation &hand, GestureOutput &output);
     void updatePose(const HandObservation &hand, GestureOutput &output);
     void updateHold(double now, GestureOutput &output);
     void releasePinch(double now, GestureOutput &output);
     void fire(GestureEvent event, GestureSource source, double now, GestureOutput &output);
     void loseHand();
+    void showTap(double now, GestureOutput &output);
 
     float sensitivity_ = 1.0f;
+    unsigned allowed_ = AllGestures;
     double lastGesture_ = -100.0;
     double lastSeen_ = -100.0;
     bool handVisible_ = false;
@@ -109,17 +148,31 @@ private:
     OneEuroFilter pointerYFilter_;
     float x_ = 0.0f;
     float y_ = 0.0f;
+    float previousX_ = 0.0f;
     float previousY_ = 0.0f;
+    // Palm sizes per second.
+    float handSpeed_ = 0.0f;
+    double lastSteady_ = -100.0;
     float palmSize_ = 0.0f;
 
+    double lastUpdate_ = -100.0;
+    double armedAt_ = -100.0;
+    // The hand was seen with open fingers, so that a pinch can begin.
+    bool armed_ = false;
+    Gap index_;
+    Gap middle_;
+    // How far the fingers opened since the last pinch.
+    float reopened_ = 10.0f;
     Finger pinch_ = Finger::None;
-    GestureMode pinchMode_ = GestureMode::Pinching;
+    PinchUse pinchUse_ = PinchUse::Undecided;
     double pinchStart_ = -100.0;
     float pinchX_ = 0.0f;
     float pinchY_ = 0.0f;
+    float pinchTravel_ = 0.0f;
+    int openFrames_ = 0;
     float turnProgress_ = 0.0f;
-    Finger tapFinger_ = Finger::None;
-    double tapReleased_ = -100.0;
+    float turnSpeed_ = 0.0f;
+    Tap tap_;
 
     HandPose pose_ = HandPose::Neutral;
     double poseSince_ = -100.0;

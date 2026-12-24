@@ -23,12 +23,14 @@ set_target_properties(onnxruntime PROPERTIES
 
 add_library(ultrapdf_core STATIC
   src/pdf_document.cpp
+  src/unicode.cpp
   src/render_worker.cpp
   src/page_layout.cpp
   src/hand_pose.cpp
   src/gesture_tracker.cpp
   src/gesture_setup.cpp
   src/gesture_engine.cpp
+  src/gesture_camera.cpp
   src/gesture_controller.cpp
   src/frame_rotation.cpp)
 target_include_directories(ultrapdf_core PUBLIC src)

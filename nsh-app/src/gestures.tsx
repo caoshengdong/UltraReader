@@ -1,7 +1,7 @@
 import { batch, Image, platform, Scroll, signal, Storage, Text, View } from "nsh";
 import { windowState } from "nsh/desktop";
 import {
-  Badge, Button, Caption, Heading, Icon, IconButton, Progress, Slider, Switch,
+  Badge, Button, Caption, Heading, Icon, IconButton, Progress, Select, Slider, Switch,
 } from "nsh-omarchy";
 import { Gestures } from "ultra-pdf-reader-native";
 import { HandIcon, LiveHand } from "./hand";
@@ -17,17 +17,24 @@ const POLL_INTERVAL = 33;
 const SCROLL_PER_PALM = 360;
 const ZOOM_STEPS_PER_PALM = 2;
 const FEEDBACK_TIME = 1200;
+const AUTOMATIC_CAMERA = "auto";
 
-const GESTURES: { kind: GestureKind; sign: HandSign; title: string; description: string }[] = [
-  { kind: "pinch", sign: "pinch", title: "双击捏合", description: "拇指和食指快速捏两下：下一页。换成中指：上一页。" },
-  { kind: "drag", sign: "pinch", title: "捏住拖动", description: "捏住后左右拉动翻页，上下拉动滚动。" },
-  { kind: "hold", sign: "palm", title: "张手 / 握拳", description: "张手保持约 0.6 秒：下一页。握拳：上一页。" },
-  { kind: "point", sign: "point", title: "食指指示", description: "竖起食指，在页面上移动一个光点。" },
-  { kind: "zoom", sign: "victory", title: "双指缩放", description: "竖起食指和中指，上移放大，下移缩小。" },
+/** `bit` is the gesture's number in `Gestures.allow`. */
+const GESTURES: { kind: GestureKind; bit: number; sign: HandSign; title: string; description: string }[] = [
+  { kind: "pinch", bit: 1, sign: "pinch", title: "双击捏合", description: "拇指和食指快速捏两下：下一页。换成中指：上一页。" },
+  { kind: "drag", bit: 2, sign: "pinch", title: "捏住拉动", description: "捏住向左拉：下一页。向右拉：上一页。快拉一小段也可以。" },
+  { kind: "hold", bit: 8, sign: "palm", title: "张手 / 握拳", description: "张手保持约 0.6 秒：下一页。握拳：上一页。" },
+  { kind: "scroll", bit: 4, sign: "pinch", title: "捏住滚动", description: "捏住后上下拉动，滚动页面。" },
+  { kind: "point", bit: 16, sign: "point", title: "食指指示", description: "竖起食指，在页面上移动一个光点。" },
+  { kind: "zoom", bit: 32, sign: "victory", title: "双指缩放", description: "竖起食指和中指，上移放大，下移缩小。" },
 ];
+/** What turns pages reliably. The others are off until the reader wants them. */
+const ESSENTIAL: GestureKind[] = ["pinch", "drag"];
+/** Settings of an older version, which had every gesture on, start over with the essential ones. */
+const SETTINGS_VERSION = 2;
 const SOURCE_KIND: Record<GestureSource, GestureKind | null> = { none: null, hold: "hold", pinch: "pinch", drag: "drag" };
 const MODE_KIND: Record<GestureMode, GestureKind | null> = {
-  idle: null, pinching: "pinch", turning: "drag", scrolling: "drag", pointing: "point", zooming: "zoom",
+  idle: null, pinching: "pinch", turning: "drag", scrolling: "scroll", pointing: "point", zooming: "zoom",
 };
 
 export const gestureSetupOpen = signal(false);
@@ -40,6 +47,10 @@ export const handVisible = signal(false);
 export const pointer = signal<{ x: number; y: number } | null>(null);
 
 const landmarks = signal<number[]>([]);
+const cameras = signal<string[]>([]);
+const activeCamera = signal("");
+/** The camera the reader chose, or an empty text for the automatic choice. */
+const preferredCamera = signal("");
 const cameraAspect = signal(4 / 3);
 const cameraReady = signal(false);
 const mode = signal<GestureMode>("idle");
@@ -49,7 +60,7 @@ const awaitingSecondPinch = signal(false);
 const turnProgress = signal(0);
 const feedback = signal("");
 const practiced = signal<GestureKind[]>([]);
-const switchedOff = signal<GestureKind[]>([]);
+const switchedOn = signal<GestureKind[]>(ESSENTIAL);
 
 let timer: ReturnType<typeof setInterval> | undefined;
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +70,12 @@ let zoomRemainder = 0;
 /** The gestures were turned on once, so the G key does not need the guide again. */
 let configured = false;
 
-const allows = (kind: GestureKind | null) => kind !== null && !switchedOff().includes(kind);
+const allows = (kind: GestureKind | null) => kind !== null && switchedOn().includes(kind);
+
+/** Gestures that are off are not even looked for, so that they cannot disturb the others. */
+function applyChoice() {
+  Gestures.allow(GESTURES.reduce((sum, { kind, bit }) => sum + (allows(kind) ? bit : 0), 0));
+}
 
 export async function loadGestureSettings() {
   try {
@@ -67,8 +83,10 @@ export async function loadGestureSettings() {
     configured = saved.configured === true;
     if (typeof saved.sensitivity === "number")
       sensitivity.set(Math.max(0.5, Math.min(2, saved.sensitivity)));
-    if (Array.isArray(saved.switchedOff))
-      switchedOff.set(GESTURES.map(({ kind }) => kind).filter((kind) => saved.switchedOff.includes(kind)));
+    if (typeof saved.camera === "string")
+      preferredCamera.set(saved.camera);
+    if (saved.version === SETTINGS_VERSION && Array.isArray(saved.switchedOn))
+      switchedOn.set(GESTURES.map(({ kind }) => kind).filter((kind) => saved.switchedOn.includes(kind)));
   } catch {
     // Unreadable settings are the same as none.
   }
@@ -76,7 +94,7 @@ export async function loadGestureSettings() {
 
 function saveGestureSettings() {
   void Storage.setItem(STORAGE_KEY, JSON.stringify({
-    configured, sensitivity: sensitivity(), switchedOff: switchedOff(),
+    version: SETTINGS_VERSION, configured, sensitivity: sensitivity(), switchedOn: switchedOn(), camera: preferredCamera(),
   })).catch(() => undefined);
 }
 
@@ -109,7 +127,9 @@ function practice(update: GestureSnapshot) {
   const kind = update.event !== 0 ? SOURCE_KIND[update.source]
     : update.mode === "pointing" || update.mode === "zooming" || update.mode === "scrolling" ? MODE_KIND[update.mode]
     : null;
-  if (kind && !practiced().includes(kind))
+  if (update.event !== 0 && allows(kind))
+    showFeedback(`识别到：${update.event > 0 ? "下一页" : "上一页"}`);
+  if (kind && allows(kind) && !practiced().includes(kind))
     practiced.set([...practiced(), kind]);
 }
 
@@ -122,7 +142,7 @@ function control(update: GestureSnapshot) {
     if (update.event === 0)
       releasePage();
   }
-  if (update.scrollDelta !== 0 && allows("drag"))
+  if (update.scrollDelta !== 0 && allows("scroll"))
     scrollDocument(update.scrollDelta * SCROLL_PER_PALM);
   if (update.mode === "zooming" && allows("zoom")) {
     zoomRemainder += update.zoomDelta * ZOOM_STEPS_PER_PALM;
@@ -165,6 +185,9 @@ async function pollGestures() {
     batch(() => {
       gestureStatus.set(update.status);
       handVisible.set(update.handVisible);
+      activeCamera.set(update.camera);
+      if (update.cameras.join("\n") !== cameras().join("\n"))
+        cameras.set(update.cameras);
       landmarks.set(update.handVisible ? update.landmarks : []);
       cameraAspect.set(update.aspect);
       mode.set(update.mode);
@@ -200,7 +223,8 @@ async function startCamera(preview: boolean) {
   });
   const models = JSON.parse(Gestures.models());
   Gestures.rotation(screenRotation());
-  await Gestures.start(models.palm, models.landmark, sensitivity(), preview);
+  applyChoice();
+  await Gestures.start(models.palm, models.landmark, sensitivity(), preview, preferredCamera());
   // The controller exists only now: it needs the angle, whatever happened while it started.
   Gestures.rotation(screenRotation());
   if (gestureSetupOpen() || gestureEnabled())
@@ -262,7 +286,7 @@ function describe() {
   if (mode() === "turning" && allows("drag"))
     return Math.abs(turnProgress()) >= 1 ? `松手翻到${turnProgress() > 0 ? "下一页" : "上一页"}`
       : turnProgress() > 0 ? "继续向左拉：下一页" : "继续向右拉：上一页";
-  if (mode() === "scrolling" && allows("drag"))
+  if (mode() === "scrolling" && allows("scroll"))
     return "正在滚动";
   if (mode() === "zooming" && allows("zoom"))
     return `缩放 ${Math.round(zoom() * 100)}%`;
@@ -326,6 +350,47 @@ export function GesturePointer() {
   );
 }
 
+function chooseCamera(value: string) {
+  preferredCamera.set(value === AUTOMATIC_CAMERA ? "" : value);
+  batch(() => {
+    cameraReady.set(false);
+    handVisible.set(false);
+    landmarks.set([]);
+    gesturePreview.set(null);
+  });
+  Gestures.selectCamera(preferredCamera());
+  saveGestureSettings();
+}
+
+function CameraChoice() {
+  const items = () => {
+    const missing = preferredCamera() !== "" && !cameras().includes(preferredCamera());
+    return [
+      {
+        value: AUTOMATIC_CAMERA,
+        label: preferredCamera() === "" && activeCamera() ? `自动选择（${activeCamera()}）` : "自动选择",
+      },
+      ...cameras().map((name) => ({ value: name, label: name })),
+      ...(missing ? [{ value: preferredCamera(), label: `${preferredCamera()}（未连接）` }] : []),
+    ];
+  };
+  return (
+    <View class="gap-2">
+      <Text class="text-sm font-semibold text-foreground">摄像头</Text>
+      <View class="flex-row items-center gap-2">
+        <Select
+          class="flex-1" accessibilityLabel="摄像头" items={items()}
+          value={preferredCamera() || AUTOMATIC_CAMERA} onChange={({ value }) => chooseCamera(value)}
+        />
+        <Button label="重新检测" accessibilityLabel="重新检测摄像头" variant="ghost" onPress={() => startCamera(true)} />
+      </View>
+      <If when={preferredCamera() !== "" && activeCamera() !== "" && activeCamera() !== preferredCamera()}>
+        <Caption>{`所选摄像头未连接，暂用 ${activeCamera()}。`}</Caption>
+      </If>
+    </View>
+  );
+}
+
 function CameraPreview(props: { width: number }) {
   const height = () => Math.round(props.width / cameraAspect());
   return (
@@ -359,9 +424,10 @@ function GestureRow(props: { gesture: (typeof GESTURES)[number] }) {
         <Caption>{description}</Caption>
       </View>
       <Switch
-        label="" accessibilityLabel={`启用${title}`} checked={!switchedOff().includes(kind)}
+        label="" accessibilityLabel={`启用${title}`} checked={allows(kind)}
         onChange={({ checked }) => {
-          switchedOff.set(checked ? switchedOff().filter((other) => other !== kind) : [...switchedOff(), kind]);
+          switchedOn.set(checked ? [...switchedOn(), kind] : switchedOn().filter((other) => other !== kind));
+          applyChoice();
           saveGestureSettings();
         }}
       />
@@ -378,11 +444,13 @@ export function GestureSetupPage() {
   const previewWidth = () => wide()
     ? Math.min(480, Math.round(size().width * 0.42))
     : Math.min(400, size().width - 64);
+  const practicedCount = () => practiced().filter(allows).length;
   const instruction = () => !cameraReady()
-    ? "把手放到摄像头前，直到画面里出现手部骨架。"
-    : practiced().length === 0
+    ? "把手举到摄像头前，直到画面里出现手部骨架。"
+    : feedback() ? feedback()
+    : practicedCount() === 0
       ? "已识别到手。照着清单练习，此时不会翻动文档。"
-      : `已完成 ${practiced().length} / ${GESTURES.length} 个练习，可以随时启用。`;
+      : `已完成 ${practicedCount()} / ${switchedOn().length} 个练习，可以随时启用。`;
   return (
     <View class="flex-1 bg-background">
       <View
@@ -404,6 +472,7 @@ export function GestureSetupPage() {
               <Text class="flex-1 text-sm text-foreground">{instruction()}</Text>
             </View>
             <If when={!handVisible()}><Caption>{gestureStatus()}</Caption></If>
+            <CameraChoice />
             <Text class="text-sm font-semibold text-foreground">识别灵敏度</Text>
             <Slider
               value={sensitivity()} min={0.5} max={2} step={0.1} showValue
@@ -419,7 +488,14 @@ export function GestureSetupPage() {
             <Caption>灵敏度越高，反应越快，也越容易误触。建议距离摄像头 40–80 厘米。</Caption>
           </View>
           <View style={{ width: wide() ? 400 : previewWidth() }}>
-            {GESTURES.map((gesture) => <GestureRow gesture={gesture} />)}
+            <Text class="text-sm font-semibold text-foreground">翻页</Text>
+            {GESTURES.filter(({ kind }) => ESSENTIAL.includes(kind)).map((gesture) => <GestureRow gesture={gesture} />)}
+            <View class="gap-1 py-2">
+              <Caption>手举起来、稳住再捏。打字、放在桌上或挥动中的手不会翻页。</Caption>
+            </View>
+            <Text class="pt-4 text-sm font-semibold text-foreground">更多手势</Text>
+            <Caption>默认关闭。开得越多，越容易误触。</Caption>
+            {GESTURES.filter(({ kind }) => !ESSENTIAL.includes(kind)).map((gesture) => <GestureRow gesture={gesture} />)}
           </View>
         </View>
       </Scroll>

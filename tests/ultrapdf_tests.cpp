@@ -2,10 +2,12 @@
 #include "gesture_engine.h"
 #include "gesture_setup.h"
 #include "gesture_tracker.h"
+#include "gesture_camera.h"
 #include "hand_pose.h"
 #include "page_layout.h"
 #include "pdf_document.h"
 #include "render_worker.h"
+#include "unicode.h"
 
 #include <algorithm>
 #include <array>
@@ -67,6 +69,7 @@ public:
     float scrolled = 0.0f;
     float zoomed = 0.0f;
     float farthestTurn = 0.0f;
+    bool raised = true;
 
     // Moves the hand from its position to (x, y) over the given time.
     void play(HandPose pose, double seconds, Pinch pinch = {}, float x = 0.5f, float y = 0.5f) {
@@ -75,7 +78,9 @@ public:
         for (int i = 1; i <= frames; ++i) {
             x_ = startX + (x - startX) * i / frames;
             y_ = startY + (y - startY) * i / frames;
-            step(hand(pose, now, x_, y_, pinch));
+            auto observation = hand(pose, now, x_, y_, pinch);
+            observation.raised = raised;
+            step(observation);
         }
     }
 
@@ -122,6 +127,82 @@ void testPdf(const std::filesystem::path &root) {
     require(second.bgra != portrait.bgra, "Pages should have different content");
     require(!document.open(root / "tests/data/missing.pdf", error), "Missing PDF should fail");
     require(!error.empty(), "Missing PDF should explain the error");
+    require(document.pageCount() == 2, "A failed open should keep the open document");
+}
+
+void testPdfContent(const std::filesystem::path &root) {
+    ultrapdf::PdfDocument document;
+    std::string error;
+    require(document.outline().empty() && document.search(0, "a").empty(), "nothing is open yet");
+    require(document.open(root / "tests/data/book.pdf", error), error);
+    require(document.title() == "Geometry 几何", "the title should be read as UTF-8");
+    const auto sizes = document.pageSizes();
+    require(sizes.size() == 6 && sizes[4].width > sizes[4].height, "each page has its own size");
+
+    const auto outline = document.outline();
+    require(outline.size() == 6 && outline[2].title == "Spirals" && outline[2].depth == 1 && outline[2].page == 2,
+            "the outline should keep its order, levels and pages");
+    require(outline[3].title == "几何" && outline[3].depth == 0, "the outline should return to the upper level");
+
+    require(document.search(0, "golden").empty() && document.search(1, "").empty(), "no match, no result");
+    const auto matches = document.search(1, "GOLDEN");
+    require(matches.size() == 1 && matches[0].text == "golden", "search should ignore the case");
+    require(matches[0].before.ends_with("The ") && matches[0].after.starts_with(" ratio"),
+            "a match should show its surroundings");
+    require(matches[0].rects.size() == 1, "one word is one rectangle");
+    const auto word = matches[0].rects[0];
+    // Drawn at 60 + "The " of 400 points across, 450 of 600 points up.
+    require(word.x > 0.2f && word.x < 0.27f && word.y > 0.21f && word.y < 0.26f && word.width > 0.08f,
+            "a match should lie where the word is");
+    require(document.search(3, "五边形").size() == 1, "Chinese text can be found");
+    require(document.search(99, "a").empty() && document.search(-1, "a").empty(), "a missing page has no text");
+
+    const ultrapdf::PagePoint middle{word.x + word.width / 2, word.y + word.height / 2};
+    require(document.select(1, middle, middle, true).text == "golden", "a double click selects a word");
+    const auto line = document.select(1, {0.0f, middle.y}, {1.0f, middle.y}, false);
+    require(line.text == "The golden ratio appears here", "a drag past both ends selects the line");
+    require(document.select(1, {0.9f, 0.5f}, {0.0f, middle.y}, false).text == line.text,
+            "a drag from below a line selects up to its end");
+    require(document.select(1, {1.0f, middle.y}, {0.0f, middle.y}, false).text == line.text,
+            "a drag can go backwards");
+
+    const auto inside = document.linkAt(0, {0.25f, 0.49f});
+    require(inside && inside->page == 5 && inside->address.empty(), "a link can lead to a page");
+    const auto outside = document.linkAt(0, {0.2f, 0.575f});
+    require(outside && outside->page == -1 && outside->address == "https://example.com/book",
+            "a link can lead to a website");
+    require(!document.linkAt(0, {0.9f, 0.9f}), "an empty place is no link");
+
+    require(!document.open(root / "tests/data/locked.pdf", error) && error.find("密码") != std::string::npos,
+            "a locked PDF should ask for its password");
+    require(!document.open(root / "tests/data/locked.pdf", error, "wrong") && error.find("不正确") != std::string::npos,
+            "a wrong password should be named");
+    require(document.open(root / "tests/data/locked.pdf", error, "open sesame"), error);
+    require(document.pageCount() == 6, "the password should open the PDF");
+}
+
+void testPageColors() {
+    const auto recolored = [](std::array<std::uint8_t, 3> color, ultrapdf::PageColors colors) {
+        ultrapdf::Image image{1, 1, {color[0], color[1], color[2], 255}};
+        ultrapdf::applyPageColors(image, colors);
+        require(image.bgra[3] == 255, "a page stays opaque");
+        return std::array<int, 3>{image.bgra[0], image.bgra[1], image.bgra[2]};
+    };
+    require(recolored({1, 2, 3}, ultrapdf::PageColors::Original) == std::array{1, 2, 3}, "original stays as it is");
+    const auto night = recolored({255, 255, 255}, ultrapdf::PageColors::Dark);
+    const auto text = recolored({0, 0, 0}, ultrapdf::PageColors::Dark);
+    require(night[0] < 40 && text[0] > 200, "a dark page has light text");
+    const auto red = recolored({0, 0, 200}, ultrapdf::PageColors::Dark);
+    require(red[2] > red[1] + 80 && red[2] > red[0] + 80, "red stays red on a dark page");
+    const auto paper = recolored({255, 255, 255}, ultrapdf::PageColors::Sepia);
+    require(paper[2] > paper[0] && paper[0] > 200, "sepia paper is warm and light");
+}
+
+void testUnicode() {
+    const std::string text = "a é 几何 😀";
+    require(ultrapdf::toUtf8(ultrapdf::toUtf16(text)) == text, "text should survive both ways");
+    require(ultrapdf::toUtf8(u"\xd83d!") == "\xef\xbf\xbd!", "half a character is replaced");
+    require(ultrapdf::toUtf16("\xe5\x87") == u"\xfffd", "a cut character is replaced");
 }
 
 void testRenderWorker(const std::filesystem::path &root) {
@@ -234,6 +315,7 @@ void testDoublePinch() {
             "A double pinch with the middle finger should go back");
 
     Player single;
+    single.play(HandPose::Neutral, 0.3);
     single.tap(indexPinch);
     single.play(HandPose::Neutral, 0.8);
     single.tap(indexPinch);
@@ -241,6 +323,7 @@ void testDoublePinch() {
     require(single.events.empty(), "Two separate pinches are not a double pinch");
 
     Player mixed;
+    mixed.play(HandPose::Neutral, 0.3);
     mixed.tap(indexPinch);
     mixed.tap(middlePinch);
     mixed.play(HandPose::Neutral, 0.8);
@@ -251,12 +334,56 @@ void testDoublePinch() {
     slow.tap(indexPinch);
     slow.play(HandPose::Neutral, 0.8);
     require(slow.events.empty(), "A long pinch is not a tap");
+
+    // Between quick taps the fingers open only a little, and they need not touch.
+    Player quick;
+    quick.play(HandPose::Neutral, 0.4, {0.8f, 0.9f});
+    for (int i = 0; i < 2; ++i) {
+        quick.play(HandPose::Neutral, 0.1, {0.28f, 0.6f});
+        quick.play(HandPose::Neutral, 0.07, {0.48f, 0.7f});
+    }
+    require(quick.events.size() == 1 && quick.events[0].event == GestureEvent::NextPage,
+            "Quick, loose taps should count");
+
+    // The middle finger comes along with the index finger. That is no way back.
+    Player together;
+    together.play(HandPose::Neutral, 0.3);
+    together.tap({0.15f, 0.12f});
+    together.tap({0.12f, 0.1f});
+    require(together.events.size() == 1 && together.events[0].event == GestureEvent::NextPage,
+            "Three fingers together should turn to the next page");
+
+    Player wobble;
+    wobble.play(HandPose::Neutral, 0.4, {0.8f, 0.9f});
+    for (int i = 0; i < 8; ++i)
+        wobble.play(HandPose::Neutral, 0.067, {i % 2 ? 0.28f : 0.2f, 0.6f});
+    wobble.play(HandPose::Neutral, 0.5, {0.8f, 0.9f});
+    require(wobble.events.empty(), "Fingers that tremble around the threshold pinch once");
+
+    Player glitches;
+    for (int i = 0; i < 12; ++i) {
+        glitches.play(HandPose::Neutral, 0.2, {0.7f, 0.8f});
+        glitches.play(HandPose::Neutral, 0.033, {0.1f, 0.6f});
+    }
+    require(glitches.events.empty(), "Single misread frames are no taps");
+
+    Player lowered;
+    lowered.raised = false;
+    lowered.play(HandPose::Neutral, 0.3);
+    for (int i = 0; i < 6; ++i)
+        lowered.tap(indexPinch);
+    require(lowered.events.empty(), "Hands on the keyboard should not turn pages");
+
+    Player holding;
+    holding.tap(indexPinch);
+    holding.tap(indexPinch);
+    require(holding.events.empty(), "A hand that comes with closed fingers holds something");
 }
 
 void testPinchDrag() {
     // The palm is a quarter of the frame height, so 0.3 of a 4:3 frame's width is 1.6 palms.
     Player next;
-    next.play(HandPose::Neutral, 0.2);
+    next.play(HandPose::Neutral, 0.3);
     next.play(HandPose::Neutral, 0.5, indexPinch, 0.2f);
     require(next.last.mode == GestureMode::Turning && next.last.turnProgress >= 1.0f,
             "Pulling a pinched page to the left should show the next page coming");
@@ -267,14 +394,14 @@ void testPinchDrag() {
             "Letting go of a pulled page should turn it once");
 
     Player previous;
-    previous.play(HandPose::Neutral, 0.2);
+    previous.play(HandPose::Neutral, 0.3);
     previous.play(HandPose::Neutral, 0.5, indexPinch, 0.8f);
     previous.play(HandPose::Neutral, 0.2, {}, 0.8f);
     require(previous.events.size() == 1 && previous.events[0].event == GestureEvent::PreviousPage,
             "Pulling a page to the right should go back");
 
     Player undecided;
-    undecided.play(HandPose::Neutral, 0.2);
+    undecided.play(HandPose::Neutral, 0.3);
     undecided.play(HandPose::Neutral, 0.4, indexPinch, 0.4f);
     require(undecided.farthestTurn > 0.2f, "A small pull should already move the page");
     undecided.play(HandPose::Neutral, 0.4, indexPinch, 0.5f);
@@ -282,14 +409,50 @@ void testPinchDrag() {
     require(undecided.events.empty(), "Putting a page back should not turn it");
 
     Player lost;
-    lost.play(HandPose::Neutral, 0.2);
+    lost.play(HandPose::Neutral, 0.3);
     lost.play(HandPose::Neutral, 0.5, indexPinch, 0.2f);
     lost.hide(0.5);
     require(lost.events.empty() && lost.last.turnProgress == 0.0f,
             "Losing the hand should put the page back");
 
+    Player flick;
+    flick.play(HandPose::Neutral, 0.3);
+    flick.play(HandPose::Neutral, 0.1, indexPinch);
+    flick.play(HandPose::Neutral, 0.13, indexPinch, 0.38f);
+    flick.play(HandPose::Neutral, 0.2, {}, 0.38f);
+    require(flick.events.size() == 1 && flick.events[0].event == GestureEvent::NextPage,
+            "A short, quick pull should turn the page");
+
+    Player pen;
+    pen.play(HandPose::Neutral, 0.3);
+    pen.play(HandPose::Neutral, 1.5, indexPinch);
+    pen.play(HandPose::Neutral, 0.4, indexPinch, 0.2f);
+    pen.play(HandPose::Neutral, 0.3, {}, 0.2f);
+    require(pen.events.empty(), "Moving something held for a while should not turn a page");
+
+    Player waving;
+    waving.play(HandPose::Neutral, 0.3);
+    waving.play(HandPose::Neutral, 0.4, {}, 0.8f);
+    waving.play(HandPose::Neutral, 0.4, indexPinch, 0.3f);
+    waving.play(HandPose::Neutral, 0.3, {}, 0.3f);
+    require(waving.events.empty(), "Fingers that close while the hand moves about do not pull");
+
+    Player turnsOnly;
+    turnsOnly.tracker.setAllowed(ultrapdf::DoublePinchGesture | ultrapdf::DragGesture);
+    turnsOnly.play(HandPose::OpenPalm, 1.5);
+    turnsOnly.play(HandPose::Fist, 1.5);
+    turnsOnly.play(HandPose::Victory, 0.6);
+    turnsOnly.play(HandPose::Point, 0.6);
+    require(turnsOnly.events.empty() && turnsOnly.last.mode == GestureMode::Idle,
+            "Gestures that are off should not do anything");
+    turnsOnly.play(HandPose::Neutral, 0.4, indexPinch, 0.5f, 0.35f);
+    require(turnsOnly.scrolled == 0.0f, "A pull up does not scroll when that is off");
+    turnsOnly.play(HandPose::Neutral, 0.4, indexPinch, 0.2f, 0.35f);
+    turnsOnly.play(HandPose::Neutral, 0.2, {}, 0.2f, 0.35f);
+    require(turnsOnly.events.size() == 1, "It can still become a pull to the side");
+
     Player scroll;
-    scroll.play(HandPose::Neutral, 0.2);
+    scroll.play(HandPose::Neutral, 0.3);
     scroll.play(HandPose::Neutral, 0.6, indexPinch, 0.5f, 0.25f);
     require(scroll.last.mode == GestureMode::Scrolling && scroll.scrolled > 0.4f,
             "Pulling a pinched page up should scroll down");
@@ -367,6 +530,16 @@ void testHandPoses() {
     middle[3] = {-0.6f, -0.95f};
     middle[4] = {-0.58f, -1.25f};
 
+    HandLandmarks straight = makeHand({true, false, false, false});
+    for (const int i : {3, 4, 10, 11, 12})
+        straight[i] = middle[i];
+
+    const HandLandmarks open = makeHand({true, true, true, true});
+    require(ultrapdf::isRaised(turned(open, 0.0f, 100.0f)) && ultrapdf::isRaised(turned(open, -0.9f, 100.0f)),
+            "A hand held up, also at an angle");
+    require(!ultrapdf::isRaised(turned(open, 1.6f, 100.0f)) && !ultrapdf::isRaised(turned(open, 3.1f, 100.0f)),
+            "A hand that lies or hangs down is not raised");
+
     for (const float angle : {0.0f, 1.5708f, 3.1416f, -1.5708f, 0.5f}) {
         for (const float scale : {30.0f, 150.0f}) {
             const auto analyze = [&](const HandLandmarks &points) {
@@ -383,6 +556,7 @@ void testHandPoses() {
             require(analyze(index).indexPinch < 0.2f && analyze(index).middlePinch > 0.4f, "Index pinch");
             require(analyze(curled).indexPinch < 0.2f && analyze(curled).pose != HandPose::Fist,
                     "A pinch with curled fingers is not a fist");
+            require(analyze(straight).middlePinch < 0.2f, "Middle pinch beside a straight index finger");
             require(analyze(middle).middlePinch < 0.2f && analyze(middle).indexPinch > 0.25f, "Middle pinch");
         }
     }
@@ -468,6 +642,25 @@ void testGestureModel(const std::filesystem::path &root) {
 
 } // namespace
 
+void testCameraChoice() {
+    using Names = std::vector<std::string>;
+    const Names mac{"FaceTime HD Camera", "Studio Display Camera"};
+    require(ultrapdf::chooseCamera(mac, "") == 1u, "an external camera comes before the built-in one");
+    require(ultrapdf::chooseCamera(mac, "FaceTime HD Camera") == 0u, "the preferred camera wins");
+    require(ultrapdf::chooseCamera(mac, "Unplugged Camera") == 1u, "a missing camera falls back");
+    require(ultrapdf::chooseCamera({"OBS Virtual Camera", "Integrated Camera"}, "") == 1u,
+            "a virtual camera is the last choice");
+    require(!ultrapdf::chooseCamera({}, "").has_value(), "no camera, no choice");
+    require(ultrapdf::uniqueCameraNames({"Webcam", "Webcam"}) == Names{"Webcam", "Webcam (2)"},
+            "cameras of one model can be told apart");
+
+    require(ultrapdf::chooseCameraFormat({{1920, 1080, 30}, {640, 480, 30}, {640, 480, 15}}) == 1u,
+            "a small and fast format is enough");
+    require(ultrapdf::chooseCameraFormat({{1920, 1080, 30}, {1280, 720, 30}, {320, 180, 30}}) == 1u,
+            "a wide camera keeps its shape and enough detail");
+    require(ultrapdf::chooseCameraFormat({{640, 480, 5}, {1280, 720, 30}}) == 1u, "speed comes first");
+}
+
 int main(int argc, char **argv) {
     if (argc != 3) {
         std::cerr << "usage: ultrapdf_tests SOURCE_DIR BUILD_DIR\n";
@@ -476,6 +669,9 @@ int main(int argc, char **argv) {
     try {
         const std::filesystem::path root = argv[1];
         testPdf(root);
+        testPdfContent(root);
+        testPageColors();
+        testUnicode();
         testRenderWorker(root);
         testPageLayout();
         testHandPoses();
@@ -484,6 +680,7 @@ int main(int argc, char **argv) {
         testPinchDrag();
         testContinuousPoses();
         testGestureSetup();
+        testCameraChoice();
         testFrameRotation();
         testGestureModel(root);
         std::cout << "PDF, render worker, gesture tracking, and ONNX model tests passed\n";

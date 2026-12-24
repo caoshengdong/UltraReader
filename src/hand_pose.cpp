@@ -59,9 +59,14 @@ HandFeatures analyzeHand(const HandLandmarks &p) {
     // The thumb also rests on folded fingers in a fist, a pointing hand and a victory sign.
     if (indexOut && features.pose != HandPose::Victory)
         features.indexPinch = distance(p[4], p[8]) / features.palmSize;
-    if (middleOut && features.pose != HandPose::Point && features.pose != HandPose::Victory)
+    // Pinching with the middle finger often leaves the index finger straight, which looks like pointing.
+    if (middleOut && features.pose != HandPose::Victory)
         features.middlePinch = distance(p[4], p[12]) / features.palmSize;
     return features;
+}
+
+bool isRaised(const HandLandmarks &p) {
+    return p[0].y - p[9].y > 0.42f * distance(p[0], p[9]);
 }
 
 } // namespace ultrapdf

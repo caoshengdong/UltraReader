@@ -32,4 +32,7 @@ struct HandFeatures {
 // Classifies a hand from its landmarks alone. The result does not depend on hand rotation or size.
 HandFeatures analyzeHand(const HandLandmarks &points);
 
+// The fingers point up, give or take 65 degrees. Takes the landmarks as the frame shows them.
+bool isRaised(const HandLandmarks &points);
+
 } // namespace ultrapdf

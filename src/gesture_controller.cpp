@@ -1,5 +1,6 @@
 #include "gesture_controller.h"
 
+#include "gesture_camera.h"
 #include "gesture_engine.h"
 #include "frame_rotation.h"
 
@@ -9,6 +10,8 @@
 
 #include <SDL3/SDL_camera.h>
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
 
@@ -16,6 +19,60 @@ namespace ultrapdf {
 namespace {
 
 constexpr int previewWidth = 360;
+constexpr auto retryDelay = std::chrono::seconds(2);
+// An unplugged camera sends no images, and SDL does not report it on every system.
+constexpr auto cameraTimeout = std::chrono::seconds(4);
+
+// SDL lists the cameras when its camera part starts, and on macOS never again.
+class CameraSystem {
+public:
+    CameraSystem() {
+        // SDL would otherwise swallow SIGTERM and SIGINT, and the reader could not be ended.
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+        started_ = SDL_InitSubSystem(SDL_INIT_CAMERA);
+    }
+    ~CameraSystem() {
+        if (started_)
+            SDL_QuitSubSystem(SDL_INIT_CAMERA);
+    }
+    CameraSystem(const CameraSystem &) = delete;
+    CameraSystem &operator=(const CameraSystem &) = delete;
+
+private:
+    bool started_ = false;
+};
+
+std::vector<SDL_CameraID> connectedCameras() {
+    int count = 0;
+    SDL_CameraID *cameras = SDL_GetCameras(&count);
+    std::vector<SDL_CameraID> result;
+    if (cameras)
+        result.assign(cameras, cameras + count);
+    SDL_free(cameras);
+    return result;
+}
+
+SDL_Camera *openCamera(SDL_CameraID cameraId) {
+    int count = 0;
+    SDL_CameraSpec **specs = SDL_GetCameraSupportedFormats(cameraId, &count);
+    std::vector<CameraFormat> formats;
+    for (int i = 0; specs && i < count; ++i) {
+        const double denominator = std::max(1, specs[i]->framerate_denominator);
+        formats.push_back({specs[i]->width, specs[i]->height, specs[i]->framerate_numerator / denominator});
+    }
+    SDL_CameraSpec spec{};
+    spec.width = 640;
+    spec.height = 480;
+    spec.framerate_numerator = 30;
+    spec.framerate_denominator = 1;
+    if (const auto chosen = chooseCameraFormat(formats))
+        spec = *specs[*chosen];
+    SDL_free(specs);
+    spec.format = SDL_PIXELFORMAT_RGB24;
+    spec.colorspace = SDL_COLORSPACE_SRGB;
+    SDL_Camera *camera = SDL_OpenCamera(cameraId, &spec);
+    return camera ? camera : SDL_OpenCamera(cameraId, nullptr);
+}
 
 // The camera image as a mirror shows it.
 VideoFrame mirroredFrame(const SDL_Surface &surface) {
@@ -113,6 +170,18 @@ void GestureController::setSensitivity(float sensitivity) {
     sensitivity_ = sensitivity;
 }
 
+void GestureController::setAllowed(unsigned gestures) {
+    allowed_ = gestures;
+}
+
+void GestureController::setCamera(const std::string &name) {
+    std::lock_guard lock(mutex_);
+    if (preferredCamera_ == name)
+        return;
+    preferredCamera_ = name;
+    cameraChanged_ = true;
+}
+
 void GestureController::setPreviewEnabled(bool enabled) {
     previewEnabled_ = enabled;
     if (!enabled) {
@@ -156,39 +225,75 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
         return;
     }
 
-    int count = 0;
-    SDL_CameraID *cameras = SDL_GetCameras(&count);
-    if (!cameras || count == 0) {
-        setStatus("没有检测到摄像头");
-        SDL_free(cameras);
-        running_ = false;
-        return;
+    while (!stopToken.stop_requested()) {
+        const CameraSystem system;
+        cameraChanged_ = false;
+        const std::vector<SDL_CameraID> cameras = connectedCameras();
+        std::vector<std::string> names;
+        for (const SDL_CameraID camera : cameras) {
+            const char *name = SDL_GetCameraName(camera);
+            names.emplace_back(name && *name ? name : "未命名摄像头");
+        }
+        names = uniqueCameraNames(std::move(names));
+        std::optional<std::size_t> chosen;
+        {
+            std::lock_guard lock(mutex_);
+            chosen = chooseCamera(names, preferredCamera_);
+            state_.camera = chosen ? names[*chosen] : "";
+            state_.cameras = std::move(names);
+            state_.handVisible = false;
+            state_.output = {};
+            state_.preview.reset();
+        }
+        if (!chosen) {
+            setStatus("没有检测到摄像头，连接后会自动开始");
+            waitBeforeRetry(stopToken);
+        } else if (!capture(stopToken, cameras[*chosen], engine)) {
+            break;
+        }
     }
-    const SDL_CameraID cameraId = cameras[0];
-    SDL_free(cameras);
+    running_ = false;
+}
 
-    SDL_CameraSpec spec{};
-    spec.format = SDL_PIXELFORMAT_RGB24;
-    spec.width = 640;
-    spec.height = 480;
-    spec.framerate_numerator = 30;
-    spec.framerate_denominator = 1;
-    SDL_Camera *camera = SDL_OpenCamera(cameraId, &spec);
-    if (!camera)
-        camera = SDL_OpenCamera(cameraId, nullptr);
+void GestureController::waitBeforeRetry(std::stop_token stopToken) {
+    const auto end = std::chrono::steady_clock::now() + retryDelay;
+    while (!stopToken.stop_requested() && !cameraChanged_ && std::chrono::steady_clock::now() < end)
+        SDL_Delay(20);
+}
+
+bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraId, GestureEngine &engine) {
+    SDL_Camera *camera = openCamera(cameraId);
     if (!camera) {
-        setStatus(std::string("摄像头启动失败：") + SDL_GetError());
-        running_ = false;
-        return;
+        setStatus(std::string("摄像头启动失败，正在重试：") + SDL_GetError());
+        waitBeforeRetry(stopToken);
+        return true;
     }
 
-    setStatus("摄像头已启动，请把手放到摄像头前");
+    engine.resetTracking();
+    bool chooseAgain = true;
+    bool approved = false;
+    setStatus("正在等待摄像头画面…");
     GestureTracker tracker;
     auto lastInference = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     auto lastPreview = lastInference;
-    while (!stopToken.stop_requested()) {
-        if (SDL_GetCameraPermissionState(camera) == SDL_CAMERA_PERMISSION_STATE_DENIED) {
+    std::chrono::steady_clock::time_point lastHand{};
+    auto lastFrame = std::chrono::steady_clock::now();
+    while (!stopToken.stop_requested() && !cameraChanged_) {
+        const auto permission = SDL_GetCameraPermissionState(camera);
+        if (permission == SDL_CAMERA_PERMISSION_STATE_DENIED) {
             setStatus("摄像头权限被拒绝，请在系统设置中允许访问");
+            chooseAgain = false;
+            break;
+        }
+        if (permission == SDL_CAMERA_PERMISSION_STATE_PENDING) {
+            // SDL learns the answer from the first image after it.
+            if (std::chrono::steady_clock::now() - lastFrame > cameraTimeout)
+                setStatus("请在系统弹窗中允许使用摄像头");
+        } else if (!approved) {
+            approved = true;
+            lastFrame = std::chrono::steady_clock::now();
+        } else if (std::chrono::steady_clock::now() - lastFrame > cameraTimeout) {
+            setStatus("摄像头没有画面，正在重新连接…");
             break;
         }
 
@@ -198,6 +303,7 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
             SDL_Delay(12);
             continue;
         }
+        lastFrame = std::chrono::steady_clock::now();
         SDL_Surface *rgbSurface = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGB24);
         SDL_ReleaseCameraFrame(camera, surface);
         if (!rgbSurface) {
@@ -207,7 +313,11 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
 
         const auto now = std::chrono::steady_clock::now();
         // A camera frame every 33 ms: taps are short. The tolerance keeps a 30 fps camera at 30 fps.
-        if (now - lastInference >= std::chrono::milliseconds(28)) {
+        // Without a hand for a while, a look now and then is enough to notice one.
+        if (tracker.handVisible() || lastHand == std::chrono::steady_clock::time_point{})
+            lastHand = now;
+        const bool waiting = !previewEnabled_ && now - lastHand > std::chrono::seconds(2);
+        if (now - lastInference >= std::chrono::milliseconds(waiting ? 95 : 28)) {
             lastInference = now;
             const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
             if (resetRequested_.exchange(false)) {
@@ -215,6 +325,7 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
                 engine.resetTracking();
             }
             tracker.setSensitivity(sensitivity_.load());
+            tracker.setAllowed(allowed_.load());
 
             // Everything below uses the frame as the reader sees the interface. The interface is
             // turned clockwise on a laptop turned counterclockwise. In the mirrored camera image the
@@ -262,6 +373,7 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
             }
             if (!engine.error().empty()) {
                 SDL_DestroySurface(rgbSurface);
+                chooseAgain = false;
                 break;
             }
         }
@@ -269,7 +381,7 @@ void GestureController::run(std::stop_token stopToken, std::filesystem::path pal
     }
 
     SDL_CloseCamera(camera);
-    running_ = false;
+    return chooseAgain;
 }
 
 } // namespace ultrapdf

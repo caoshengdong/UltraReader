@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <path d="M288.25 195.57H735.75V539.2A289.23 289.23 0 0 0 446.52 828.43H288.25Z" fill="#14161f" fill-opacity=".14"/>
+  <path d="M735.75 551.86A276.57 276.57 0 0 1 459.18 828.43A276.57 276.57 0 0 1 735.75 551.86Z" fill="#f5b82e" fill-opacity=".75"/>
+  <rect x="288.25" y="195.57" width="447.5" height="632.87" fill="none" stroke="#5b8def" stroke-width="2.5"/>
+  <circle cx="735.75" cy="828.43" r="276.57" fill="none" stroke="#5b8def" stroke-width="2.5" stroke-dasharray="10 8"/>
+  <circle cx="459.18" cy="551.86" r="276.57" fill="none" stroke="#5b8def" stroke-width="2.5" stroke-dasharray="10 8"/>
+  <path d="M459.18 551.86H735.75M459.18 551.86V828.43M288.25 828.43L735.75 195.57" fill="none" stroke="#5b8def" stroke-width="2.5" stroke-opacity=".6"/>
+  <text x="512" y="177.57" text-anchor="middle" fill="#5b8def" font-family="Helvetica, Arial, sans-serif" font-size="30">1</text>
+  <text x="268.25" y="512" text-anchor="end" fill="#5b8def" font-family="Helvetica, Arial, sans-serif" font-size="30">√2</text>
+  <text x="597.47" y="870.43" text-anchor="middle" fill="#5b8def" font-family="Helvetica, Arial, sans-serif" font-size="30">1/φ</text>
+  <text x="373.71" y="870.43" text-anchor="middle" fill="#5b8def" font-family="Helvetica, Arial, sans-serif" font-size="30">1/φ²</text>
+</svg>

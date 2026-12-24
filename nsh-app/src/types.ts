@@ -3,9 +3,42 @@ export interface PageInfo {
   height: number;
 }
 
+/** A heading of the document's outline. Pages count from 0; -1 is a heading that leads nowhere. */
+export interface OutlineItem {
+  title: string;
+  page: number;
+  depth: number;
+}
+
 export interface DocumentInfo {
+  /** Names the document by its content, wherever its file is. */
+  id: string;
   title: string;
   pages: PageInfo[];
+  outline: OutlineItem[];
+}
+
+/** A part of a page, 0..1 from its top left corner, before the reader rotates it. */
+export interface PageRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface TextMatch {
+  /** From 0. */
+  page: number;
+  before: string;
+  text: string;
+  after: string;
+  rects: PageRect[];
+}
+
+export interface TextSelection {
+  page: number;
+  text: string;
+  rects: PageRect[];
 }
 
 /** What turned the page: a held palm or fist, a double pinch, or a page pulled between two fingers. */
@@ -36,9 +69,18 @@ export interface GestureSnapshot {
   /** x and y of the 21 MediaPipe hand landmarks. */
   landmarks: number[];
   status: string;
+  /** The camera in use, or an empty text. */
+  camera: string;
+  /** The names of the connected cameras. */
+  cameras: string[];
   preview: string | null;
 }
 
 export type FitMode = "auto" | "page" | "width" | "height";
+/** One screen at a time, or all pages below each other. */
 export type ViewMode = "continuous" | "single";
-export type GestureKind = "pinch" | "drag" | "hold" | "point" | "zoom";
+/** `cover`: two pages side by side, the first one alone as in a printed book. */
+export type PageLayout = "single" | "double" | "cover";
+export type PageColors = "original" | "sepia" | "dark";
+export type SidebarTab = "pages" | "outline" | "search";
+export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";

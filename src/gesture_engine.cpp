@@ -236,6 +236,7 @@ std::optional<HandObservation> GestureEngine::readHand(const VideoFrame &frame, 
     observation.pose = features.pose;
     observation.indexPinch = features.indexPinch;
     observation.middlePinch = features.middlePinch;
+    observation.raised = isRaised(pixels);
     observation.palmSize = features.palmSize / frame.height;
     observation.aspect = static_cast<float>(frame.width) / frame.height;
     observation.x = pixels[9].x / frame.width;
