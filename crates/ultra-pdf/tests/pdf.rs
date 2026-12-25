@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ultra_pdf::{
-    Document, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
+    Document, Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
     apply_page_colors, shared, unicode, warm_up_renderer,
 };
 
@@ -160,6 +160,18 @@ fn the_content_of_a_pdf_is_read() {
 #[test]
 fn one_document_is_shared_by_the_process() {
     let parsed = |json: String| serde_json::from_str::<serde_json::Value>(&json).unwrap();
+    // One call searches for a limited time. On a busy computer that is a page, so go on to the end.
+    let search_all = |query: &str| {
+        let (mut matches, mut page) = (Vec::new(), 0);
+        while page < shared::page_count() {
+            let found = parsed(shared::search_json(query, page));
+            matches.extend(found["matches"].as_array().unwrap().iter().cloned());
+            let next = found["next"].as_i64().unwrap() as i32;
+            assert!(next > page);
+            page = next;
+        }
+        matches
+    };
 
     // Nothing is open yet.
     assert!(shared::document().is_none());
@@ -198,20 +210,33 @@ fn one_document_is_shared_by_the_process() {
     assert_eq!((before.page_count(), shared::page_count()), (2, 6));
     assert_eq!(shared::title(), "Geometry 几何");
     assert_eq!(parsed(shared::outline_json())[3]["title"], "几何");
-    let found = parsed(shared::search_json("golden", 0));
-    assert!(found["matches"][0]["page"] == 1 && found["next"].as_i64().unwrap() > 1);
-    assert_eq!(found["matches"][0]["text"], "golden");
+    let found = search_all("golden");
+    assert_eq!(found[0]["page"], 1);
+    assert_eq!(found[0]["text"], "golden");
     assert_eq!(parsed(shared::link_json(0, 0.25, 0.49))["page"], 5);
     assert_eq!(parsed(shared::link_json(0, 0.2, 0.575))["address"], "https://example.com/book");
     assert_eq!(shared::link_json(0, 0.9, 0.9), "null");
     let content = parsed(shared::content_box_json(1));
     assert!(content["x"].as_f64().unwrap() > 0.02 && content["width"].as_f64().unwrap() < 0.96);
     assert_eq!(shared::content_box_json(99), "null");
-    let middle = &found["matches"][0]["rects"][0];
+    let middle = &found[0]["rects"][0];
     let (x, y) = ((middle["x"].as_f64().unwrap() + 0.01) as f32, (middle["y"].as_f64().unwrap() + 0.01) as f32);
     assert_eq!(parsed(shared::select_json(1, x, y, x, y, true))["text"], "golden");
 
+    // The engine is chosen for the open document and for those opened later.
+    let answers = || (search_all("golden"), shared::link_json(0, 0.25, 0.49), shared::content_box_json(1));
+    let by_pdfium = answers();
+    assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, Engine::Pdfium));
+    shared::set_engine(Engine::PdfiumRs);
+    assert_eq!(shared::document().unwrap().engine_of_page(1), Engine::PdfiumRs);
+    let by_the_other = answers();
+    assert_eq!((&by_pdfium.0, &by_pdfium.1), (&by_the_other.0, &by_the_other.1));
     shared::open(fixture("locked.pdf"), "open sesame").unwrap();
+    assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::PdfiumRs);
+    assert!(!shared::render(0, 400, 700, 0, 1.0, 0).unwrap().is_empty());
+    shared::set_engine(Engine::Pdfium);
+    assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::Pdfium);
+
     assert_eq!(shared::page_count(), 6);
     shared::close();
     assert!(shared::document().is_none() && shared::page_count() == 0 && shared::title().is_empty());
@@ -316,4 +341,33 @@ fn documents_are_used_from_several_threads() {
             });
         }
     });
+}
+
+/// The second engine is chosen for the open document too, and PDFium takes over what it leaves out.
+#[test]
+fn the_engine_can_be_changed() {
+    let book = Document::open(fixture("book.pdf"), "").unwrap();
+    assert_eq!((book.engine(), book.engine_of_page(0)), (Engine::Pdfium, Engine::Pdfium));
+    book.set_engine(Engine::PdfiumRs);
+    assert_eq!((book.engine_of_page(0), book.engine_of_page(5)), (Engine::PdfiumRs, Engine::PdfiumRs));
+    assert_eq!((book.engine_of_page(-1), book.engine_of_page(6)), (Engine::Pdfium, Engine::Pdfium));
+    assert_eq!(book.render(6, 400, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap_err(), "没有可渲染的 PDF 页面");
+    assert!(book.search(6, "a").is_empty() && book.content_box(6).is_none());
+    let page = book.render_page(0, 400, 700, 0, 1.0, 2).unwrap();
+    assert!(page.pixels.len() == page.width as usize * page.height as usize * 4 && page.pixels[3] == 255);
+
+    // A form is drawn by PDFium, whichever engine is chosen: with its field.
+    let form = Document::open(fixture("form.pdf"), "").unwrap();
+    let expected = form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    form.set_engine(Engine::PdfiumRs);
+    assert_eq!(form.engine_of_page(0), Engine::Pdfium);
+    assert!(form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap() == expected);
+
+    let locked = [Engine::Pdfium, Engine::PdfiumRs].map(|engine| {
+        let document = Document::open(fixture("locked.pdf"), "open sesame").unwrap();
+        document.set_engine(engine);
+        assert_eq!(document.engine_of_page(0), engine, "a locked document opens in both");
+        document.search(0, "e")
+    });
+    assert_eq!(locked[0], locked[1]);
 }

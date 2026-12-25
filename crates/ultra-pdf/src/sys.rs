@@ -25,9 +25,12 @@ pub const FPDF_ERR_SECURITY: c_ulong = 5;
 pub const FPDF_ERR_PAGE: c_ulong = 6;
 
 pub const FPDF_ANNOT: c_int = 0x01;
+#[cfg(test)]
+pub const FPDF_NO_NATIVETEXT: c_int = 0x04;
 pub const FPDF_REVERSE_BYTE_ORDER: c_int = 0x10;
 #[allow(non_upper_case_globals)]
 pub const FPDFBitmap_BGRx: c_int = 3;
+pub const PDFACTION_GOTO: c_ulong = 1;
 pub const PDFACTION_URI: c_ulong = 3;
 pub const FORMTYPE_NONE: c_int = 0;
 
@@ -125,7 +128,6 @@ unsafe extern "C" {
     pub fn FPDFBookmark_GetDest(document: *mut Document, bookmark: *mut Bookmark) -> *mut Dest;
     pub fn FPDFBookmark_GetAction(bookmark: *mut Bookmark) -> *mut Action;
     pub fn FPDFBookmark_GetTitle(bookmark: *mut Bookmark, buffer: *mut c_void, buflen: c_ulong) -> c_ulong;
-    pub fn FPDFAction_GetDest(document: *mut Document, action: *mut Action) -> *mut Dest;
     pub fn FPDFAction_GetType(action: *mut Action) -> c_ulong;
     pub fn FPDFAction_GetURIPath(document: *mut Document, action: *mut Action, buffer: *mut c_void,
                                  buflen: c_ulong) -> c_ulong;

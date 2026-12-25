@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Nie udało się wyrenderować PDF",
   "PDF 没有可以显示的页面": "PDF nie ma stron, które można wyświetlić",
   "没有可渲染的 PDF 页面": "Brak strony PDF do wyrenderowania",
-  "无法分配页面图像": "Nie można przydzielić pamięci na obraz strony"
+  "无法分配页面图像": "Nie można przydzielić pamięci na obraz strony",
+  "PDF 引擎": "Silnik PDF",
+  "使用 pdfium-rs（实验性）": "Używaj pdfium-rs (eksperymentalne)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium przepisany w języku Rust. Formularze i strony, których nie potrafi narysować, nadal wyświetla PDFium."
 }

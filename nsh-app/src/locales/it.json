@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Impossibile eseguire il rendering del PDF",
   "PDF 没有可以显示的页面": "Il PDF non ha pagine da mostrare",
   "没有可渲染的 PDF 页面": "Non c'è alcuna pagina del PDF di cui eseguire il rendering",
-  "无法分配页面图像": "Impossibile allocare l'immagine della pagina"
+  "无法分配页面图像": "Impossibile allocare l'immagine della pagina",
+  "PDF 引擎": "Motore PDF",
+  "使用 pdfium-rs（实验性）": "Usa pdfium-rs (sperimentale)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium riscritto in Rust. I moduli e le pagine che non riesce a disegnare sono ancora mostrati da PDFium."
 }

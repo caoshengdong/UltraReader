@@ -329,5 +329,8 @@
   "PDF 渲染失败": "De PDF kon niet worden weergegeven",
   "PDF 没有可以显示的页面": "De PDF bevat geen pagina’s om te tonen",
   "没有可渲染的 PDF 页面": "Er is geen PDF-pagina om weer te geven",
-  "无法分配页面图像": "Kan geen geheugen toewijzen voor de pagina-afbeelding"
+  "无法分配页面图像": "Kan geen geheugen toewijzen voor de pagina-afbeelding",
+  "PDF 引擎": "PDF-engine",
+  "使用 pdfium-rs（实验性）": "pdfium-rs gebruiken (experimenteel)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium, herschreven in Rust. PDFium toont nog steeds formulieren en pagina’s die het niet kan tekenen."
 }

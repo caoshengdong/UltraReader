@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Le rendu du PDF a échoué",
   "PDF 没有可以显示的页面": "Le PDF ne contient aucune page à afficher",
   "没有可渲染的 PDF 页面": "Il n’y a aucune page PDF à afficher",
-  "无法分配页面图像": "Impossible d’allouer de la mémoire pour l’image de la page"
+  "无法分配页面图像": "Impossible d’allouer de la mémoire pour l’image de la page",
+  "PDF 引擎": "Moteur PDF",
+  "使用 pdfium-rs（实验性）": "Utiliser pdfium-rs (expérimental)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium réécrit en Rust. PDFium affiche toujours les formulaires et les pages qu’il ne peut pas dessiner."
 }

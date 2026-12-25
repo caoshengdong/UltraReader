@@ -15,8 +15,8 @@ import { loadNotes } from "./src/notes";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  applyTypeset, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
-  pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, screenRotation, selection,
+  applyEngine, applyTypeset, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
+  pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
 } from "./src/store";
 
@@ -93,7 +93,7 @@ function App() {
   const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes()]).then(() => {
     savePending = keepPreferences();
     // Before any book opens: it is laid out as the reader left the settings.
-    return applyTypeset();
+    return Promise.all([applyTypeset(), rustEngine() ? applyEngine() : undefined]);
   });
   Application.on("openFiles", ({ paths }) => {
     void ready.then(() => openPaths(paths));

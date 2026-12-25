@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Không thể kết xuất PDF",
   "PDF 没有可以显示的页面": "PDF không có trang nào để hiển thị",
   "没有可渲染的 PDF 页面": "Không có trang PDF nào để kết xuất",
-  "无法分配页面图像": "Không thể cấp phát hình ảnh trang"
+  "无法分配页面图像": "Không thể cấp phát hình ảnh trang",
+  "PDF 引擎": "Bộ máy PDF",
+  "使用 pdfium-rs（实验性）": "Dùng pdfium-rs (thử nghiệm)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium được viết lại bằng Rust. PDFium vẫn hiển thị biểu mẫu và những trang mà nó không vẽ được."
 }

@@ -4,11 +4,16 @@
 //! into it, from any document, waits for one lock that the whole process shares: documents can
 //! be used from any thread, one call at a time.
 //!
+//! A document can be told to use [`Engine::PdfiumRs`] instead. That engine is young, so PDFium has
+//! the document open as well and does what the other one leaves out.
+//!
 //! [`shared`] holds one document for the whole process, as an application with one open
 //! document wants it, and [`json`] writes the answers as the text the interface reads.
 
 mod colors;
 mod document;
+mod rust_engine;
+mod words;
 pub mod json;
 pub mod shared;
 mod sys;
@@ -16,6 +21,23 @@ pub mod unicode;
 
 pub use colors::{PageColors, apply_page_colors, recolor};
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer};
+
+/// What draws the pages of a PDF and reads their text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(u8)]
+pub enum Engine {
+    #[default]
+    Pdfium = 0,
+    /// PDFium rewritten in Rust: <https://github.com/caoshengdong/pdfium-rs>.
+    PdfiumRs = 1,
+}
+
+impl Engine {
+    /// The engine of a number, PDFium for one that is unknown.
+    pub fn from_index(index: i32) -> Self {
+        if index == 1 { Self::PdfiumRs } else { Self::Pdfium }
+    }
+}
 
 /// The order of the four bytes of a pixel: blue or red first, alpha last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

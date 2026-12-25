@@ -5,12 +5,15 @@ use std::ffi::{CString, c_int, c_ulong, c_void};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null, null_mut};
-use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::rust_engine::RustDocument;
 use crate::unicode::{to_utf8, to_utf16};
+use crate::words::{LineBox, TOLERANCE, Words};
 use crate::{
-    Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
+    Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
     PageSize, PixelOrder, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
 };
 
@@ -61,10 +64,9 @@ fn last_error(_pdfium: &Pdfium) -> c_ulong {
 }
 
 // Page positions are measured on a square this wide, which hides the page's own box and rotation.
-const PAGE_UNITS: c_int = 100_000;
+pub(crate) const PAGE_UNITS: c_int = 100_000;
 const MAXIMUM_OUTLINE_ITEMS: usize = 10_000;
 const MAXIMUM_OUTLINE_DEPTH: i32 = 32;
-const SNIPPET_LENGTH: c_int = 24;
 
 /// How long [`Document::search_from`] goes on to further pages, so that pages can be drawn in
 /// between.
@@ -72,15 +74,15 @@ pub const SEARCH_TIME: Duration = Duration::from_millis(30);
 
 // The smaller and the larger of two as C++ tells them, so that every size comes out as it did
 // there: the first of two that are equal or cannot be compared.
-fn lesser<T: PartialOrd>(a: T, b: T) -> T {
+pub(crate) fn lesser<T: PartialOrd>(a: T, b: T) -> T {
     if b < a { b } else { a }
 }
 
-fn greater<T: PartialOrd>(a: T, b: T) -> T {
+pub(crate) fn greater<T: PartialOrd>(a: T, b: T) -> T {
     if a < b { b } else { a }
 }
 
-fn clamped<T: PartialOrd>(value: T, low: T, high: T) -> T {
+pub(crate) fn clamped<T: PartialOrd>(value: T, low: T, high: T) -> T {
     if value < low {
         low
     } else if high < value {
@@ -97,7 +99,7 @@ fn c_text(bytes: &[u8]) -> CString {
 }
 
 /// UTF-16 up to its first zero.
-fn until_zero(text: &[u16]) -> &[u16] {
+pub(crate) fn until_zero(text: &[u16]) -> &[u16] {
     &text[..text.iter().position(|unit| *unit == 0).unwrap_or(text.len())]
 }
 
@@ -114,33 +116,6 @@ fn read_utf16(read: impl Fn(*mut c_void, c_ulong) -> c_ulong) -> String {
         *unit = u16::from_le(*unit);
     }
     to_utf8(until_zero(&buffer))
-}
-
-fn single_line(text: &[u16]) -> String {
-    const SPACE: u16 = b' ' as u16;
-    let mut result: Vec<u16> = Vec::with_capacity(text.len());
-    for &c in text {
-        let space = c <= SPACE || c == 0x00a0 || c == 0xfffe || c == 0xffff;
-        if !space {
-            result.push(c);
-        } else if result.last() != Some(&SPACE) {
-            result.push(SPACE);
-        }
-    }
-    to_utf8(&result)
-}
-
-fn is_word_character(c: u32) -> bool {
-    if c < 0x80 {
-        return matches!(c as u8, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' | b'_' | b'\'');
-    }
-    // General punctuation, CJK punctuation and full width punctuation end a word.
-    !(c == 0xa0
-        || ((0x2000..=0x206f).contains(&c) && c != 0x2019)
-        || (0x3000..=0x303f).contains(&c)
-        || (0xff00..=0xff0f).contains(&c)
-        || (0xff1a..=0xff20).contains(&c)
-        || c >= 0xfffe)
 }
 
 /// A loaded page, closed when it is dropped. It lives no longer than the lock and its document.
@@ -220,7 +195,9 @@ impl<'a> PageText<'a> {
     fn get(&self) -> *mut sys::TextPage {
         self.handle.as_ptr()
     }
+}
 
+impl Words for PageText<'_> {
     fn count(&self) -> i32 {
         // SAFETY: the text is loaded.
         unsafe { sys::FPDFText_CountChars(self.get()) }.max(0)
@@ -259,36 +236,39 @@ impl<'a> PageText<'a> {
         result
     }
 
-    /// The character at a point, or the nearest one on the page.
-    fn character_at(&self, point: PagePoint) -> i32 {
-        let (x, y) = self.page.position(point);
+    fn position(&self, point: PagePoint) -> (f64, f64) {
+        self.page.position(point)
+    }
+
+    fn index_at(&self, x: f64, y: f64) -> i32 {
         // SAFETY: the text is loaded.
-        let exact = unsafe { sys::FPDFText_GetCharIndexAtPos(self.get(), x, y, 2.0, 2.0) };
-        if exact >= 0 {
-            return exact;
+        unsafe { sys::FPDFText_GetCharIndexAtPos(self.get(), x, y, TOLERANCE, TOLERANCE) }
+    }
+
+    fn line_box(&self, index: i32) -> Option<LineBox> {
+        let mut area = sys::RectF::default();
+        // SAFETY: the text is loaded, and the result is written to the rectangle given.
+        let found = unsafe { sys::FPDFText_GetLooseCharBox(self.get(), index, &mut area) } != 0;
+        found.then_some(LineBox { left: area.left, bottom: area.bottom, right: area.right, top: area.top })
+    }
+
+    fn find(&self, wanted: &[u16]) -> Vec<(i32, i32)> {
+        // What PDFium reads ends with a zero, and at the first one.
+        let mut ended: Vec<u16> = wanted.to_vec();
+        ended.push(0);
+        let mut found = Vec::new();
+        // SAFETY: the text is loaded, and `ended` ends with a zero.
+        let Some(handle) = NonNull::new(unsafe { sys::FPDFText_FindStart(self.get(), ended.as_ptr(), 0, 0) }) else {
+            return found;
+        };
+        let search = Search { handle, _text: PhantomData };
+        // SAFETY: the search is open.
+        while unsafe { sys::FPDFText_FindNext(search.handle.as_ptr()) } != 0 {
+            found.push(unsafe {
+                (sys::FPDFText_GetSchResultIndex(search.handle.as_ptr()), sys::FPDFText_GetSchCount(search.handle.as_ptr()))
+            });
         }
-        let mut nearest = -1;
-        let mut nearest_distance = 0.0;
-        for index in 0..self.count() {
-            // As high as the line, so that no letter with a descender is nearer than its neighbors.
-            let mut area = sys::RectF::default();
-            // SAFETY: the text is loaded, and the result is written to the rectangle given.
-            let found = unsafe { sys::FPDFText_GetLooseCharBox(self.get(), index, &mut area) } != 0;
-            if !found || area.right <= area.left || area.top <= area.bottom {
-                continue;
-            }
-            let (left, right) = (f64::from(area.left), f64::from(area.right));
-            let (bottom, top) = (f64::from(area.bottom), f64::from(area.top));
-            let dx = greater(greater(left - x, 0.0), x - right);
-            // Lines count more than columns: beside a line, its end is meant.
-            let dy = greater(greater(bottom - y, 0.0), y - top) * 4.0;
-            let distance = dx * dx + dy * dy;
-            if nearest < 0 || distance < nearest_distance {
-                nearest = index;
-                nearest_distance = distance;
-            }
-        }
-        nearest
+        found
     }
 }
 
@@ -325,6 +305,61 @@ impl Drop for WebLinks<'_> {
     }
 }
 
+/// The part of an image that is not empty paper, with a little room around it.
+fn printed_area(image: &Image) -> Option<PageRect> {
+    let (width, height) = (image.width as usize, image.height as usize);
+    // The paper is the color of the corners, where nothing is printed as a rule.
+    let paper = [i32::from(image.pixels[0]), i32::from(image.pixels[1]), i32::from(image.pixels[2])];
+    let printed = |pixel: &[u8; 4]| {
+        (i32::from(pixel[0]) - paper[0]).abs() + (i32::from(pixel[1]) - paper[1]).abs()
+            + (i32::from(pixel[2]) - paper[2]).abs() > 48
+    };
+    let (mut left, mut top, mut right, mut bottom) = (width, height, None, 0);
+    for (y, row) in image.pixels.chunks_exact(width * 4).enumerate() {
+        for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
+            if !printed(pixel) {
+                continue;
+            }
+            left = left.min(x);
+            right = Some(right.map_or(x, |right: usize| right.max(x)));
+            top = top.min(y);
+            bottom = y;
+        }
+    }
+    let right = right?;
+    let room = 0.015f32;
+    let x = greater(0.0, left as f32 / width as f32 - room);
+    let y = greater(0.0, top as f32 / height as f32 - room);
+    Some(PageRect {
+        x,
+        y,
+        width: lesser(1.0, (right + 1) as f32 / width as f32 + room) - x,
+        height: lesser(1.0, (bottom + 1) as f32 / height as f32 + room) - y,
+    })
+}
+
+/// What a page is drawn for.
+pub(crate) struct Viewport {
+    pub width: i32,
+    pub height: i32,
+    pub zoom: f32,
+    pub pixel_ratio: f32,
+}
+
+/// The pixels of a page of that size in points, `sideways` when it is turned by a quarter.
+pub(crate) fn image_size((page_width, page_height): (f32, f32), sideways: bool, viewport: &Viewport) -> (i32, i32) {
+    let oriented_width = if sideways { page_height } else { page_width };
+    let oriented_height = if sideways { page_width } else { page_height };
+    let fit = lesser(viewport.width as f32 / oriented_width, viewport.height as f32 / oriented_height);
+    let mut scale = clamped(fit * clamped(viewport.zoom, 0.5, 4.0) * viewport.pixel_ratio, 0.1, 16.0);
+    // A page larger than the limits is drawn with fewer pixels instead of not at all.
+    scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_width);
+    scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_height);
+    scale = lesser(scale, (MAXIMUM_IMAGE_PIXELS as f32 / (oriented_width * oriented_height)).sqrt());
+    (((oriented_width * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE),
+     ((oriented_height * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE))
+}
+
 /// A bitmap of PDFium, destroyed when dropped. It draws into memory that is not its own.
 struct Bitmap<'a> {
     handle: NonNull<sys::Bitmap>,
@@ -340,7 +375,7 @@ impl Drop for Bitmap<'_> {
 
 /// A PDF without text of its own to show: a page with a line in each of the standard fonts, none
 /// of which it carries.
-fn warm_up_pdf() -> String {
+pub(crate) fn warm_up_pdf() -> String {
     let mut pdf = String::from("%PDF-1.4\n");
     let mut offsets = Vec::new();
     let mut object = |pdf: &mut String, body: &str| {
@@ -447,10 +482,15 @@ pub struct Document {
     // What draws the fields of a form. None for a document without one.
     forms: Option<Forms>,
     path: PathBuf,
+    // What the second engine opens the file with, when it is asked for.
+    password: String,
+    engine: AtomicU8,
+    // Opened when it is first used. None inside for a file it does not open.
+    second: OnceLock<Option<RustDocument>>,
 }
 
 // SAFETY: the handles are only ever passed to PDFium while the process-wide lock is held, by
-// whichever thread, and nothing else of a document changes once it is open.
+// whichever thread. The second engine keeps its document on a thread of its own.
 unsafe impl Send for Document {}
 unsafe impl Sync for Document {}
 
@@ -500,7 +540,14 @@ impl Document {
             return Err(OpenError { failure, message: message.to_owned() });
         };
         // From here on the document is closed when it is dropped, which waits for the lock.
-        let mut document = Self { handle, forms: None, path: path.to_owned() };
+        let mut document = Self {
+            handle,
+            forms: None,
+            path: path.to_owned(),
+            password: password.to_owned(),
+            engine: AtomicU8::new(Engine::default() as u8),
+            second: OnceLock::new(),
+        };
         if document.count(&pdfium) <= 0 {
             drop(pdfium);
             return Err(OpenError { failure: OpenFailure::Failed, message: "PDF 没有可以显示的页面".to_owned() });
@@ -516,6 +563,41 @@ impl Document {
         }
         drop(pdfium);
         Ok(document)
+    }
+
+    /// The engine that is asked first.
+    pub fn engine(&self) -> Engine {
+        Engine::from_index(self.engine.load(Ordering::Relaxed).into())
+    }
+
+    /// Chooses the engine that draws the pages and reads their text from now on. PDFium does what
+    /// the other one cannot do, and always reads the page sizes, the title and the outline.
+    pub fn set_engine(&self, engine: Engine) {
+        self.engine.store(engine as u8, Ordering::Relaxed);
+    }
+
+    /// The second engine for a page, where it is chosen and able to do it.
+    fn second(&self, page: i32) -> Option<&RustDocument> {
+        if self.engine() != Engine::PdfiumRs {
+            return None;
+        }
+        self.second
+            .get_or_init(|| {
+                let document = RustDocument::open(&self.path, &self.password)?;
+                // The file may have become another one since it was opened.
+                (document.page_count() == self.page_count()).then_some(document)
+            })
+            .as_ref()
+            .filter(|document| document.can_read(page))
+    }
+
+    /// The engine that draws a page: PDFium also where the other one is chosen but leaves the page
+    /// to it.
+    pub fn engine_of_page(&self, page: i32) -> Engine {
+        match self.second(page) {
+            Some(second) if second.can_draw(page) => Engine::PdfiumRs,
+            _ => Engine::Pdfium,
+        }
     }
 
     fn count(&self, _pdfium: &Pdfium) -> i32 {
@@ -573,7 +655,17 @@ impl Document {
     #[allow(clippy::too_many_arguments)]
     pub fn render(&self, page: i32, viewport_width: i32, viewport_height: i32, rotation: i32, zoom: f32,
                   pixel_ratio: f32, order: PixelOrder) -> Result<Image, String> {
-        self.render_locked(&pdfium(), page, viewport_width, viewport_height, rotation, zoom, pixel_ratio, order)
+        if let Some(second) = self.second(page) {
+            let viewport = Viewport { width: viewport_width, height: viewport_height, zoom, pixel_ratio };
+            if let Some(mut image) = second.render(page, viewport, rotation.rem_euclid(360) / 90) {
+                if order == PixelOrder::Bgra {
+                    image.pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
+                    image.order = order;
+                }
+                return Ok(image);
+            }
+        }
+        self.render_locked(&pdfium(), page, viewport_width, viewport_height, rotation, zoom, pixel_ratio, order, 0)
     }
 
     /// The page as the interface shows it: red first, at the size that fits, in the page colors
@@ -589,7 +681,7 @@ impl Document {
 
     #[allow(clippy::too_many_arguments)]
     fn render_locked(&self, pdfium: &Pdfium, page_number: i32, viewport_width: i32, viewport_height: i32,
-                     rotation: i32, zoom: f32, pixel_ratio: f32, order: PixelOrder) -> Result<Image, String> {
+                     rotation: i32, zoom: f32, pixel_ratio: f32, order: PixelOrder, more_flags: c_int) -> Result<Image, String> {
         if page_number < 0 || page_number >= self.count(pdfium) {
             return Err("没有可渲染的 PDF 页面".to_owned());
         }
@@ -602,17 +694,8 @@ impl Document {
         // SAFETY: the page is loaded.
         let (page_width, page_height) =
             unsafe { (sys::FPDF_GetPageWidth(page.get()) as f32, sys::FPDF_GetPageHeight(page.get()) as f32) };
-        let oriented_width = if sideways { page_height } else { page_width };
-        let oriented_height = if sideways { page_width } else { page_height };
-        let fit = lesser(viewport_width as f32 / oriented_width, viewport_height as f32 / oriented_height);
-        let mut scale = clamped(fit * clamped(zoom, 0.5, 4.0) * pixel_ratio, 0.1, 16.0);
-        // A page larger than the limits is drawn with fewer pixels instead of not at all.
-        scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_width);
-        scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_height);
-        scale = lesser(scale, (MAXIMUM_IMAGE_PIXELS as f32 / (oriented_width * oriented_height)).sqrt());
-
-        let width = ((oriented_width * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE);
-        let height = ((oriented_height * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE);
+        let (width, height) = image_size((page_width, page_height), sideways,
+                                         &Viewport { width: viewport_width, height: viewport_height, zoom, pixel_ratio });
         // PDFium draws into the image itself: a page is tens of megabytes, too many to copy.
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
         // The paper is opaque, so nothing needs blending with what is behind the page: PDFium
@@ -628,7 +711,7 @@ impl Document {
         let bitmap = Bitmap { handle, _held: PhantomData::<&Pdfium> };
         // No text smoothed for the stripes of an LCD: its colored edges are wrong on a screen that
         // is turned, and on one with pixels too small to see, and the page colors would tint them.
-        let flags = sys::FPDF_ANNOT | if order == PixelOrder::Rgba { sys::FPDF_REVERSE_BYTE_ORDER } else { 0 };
+        let flags = sys::FPDF_ANNOT | more_flags | if order == PixelOrder::Rgba { sys::FPDF_REVERSE_BYTE_ORDER } else { 0 };
         // SAFETY: the lock is held; the bitmap, the page and the form belong to this document
         // and are alive.
         unsafe {
@@ -669,13 +752,9 @@ impl Document {
                 pending.push((unsafe { sys::FPDFBookmark_GetFirstChild(document, bookmark) }, depth + 1));
             }
 
-            let mut destination = unsafe { sys::FPDFBookmark_GetDest(document, bookmark) };
-            if destination.is_null() {
-                let action = unsafe { sys::FPDFBookmark_GetAction(bookmark) };
-                if !action.is_null() {
-                    destination = unsafe { sys::FPDFAction_GetDest(document, action) };
-                }
-            }
+            let action = unsafe { sys::FPDFBookmark_GetAction(bookmark) };
+            let elsewhere = !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_GOTO;
+            let destination = if elsewhere { null_mut() } else { unsafe { sys::FPDFBookmark_GetDest(document, bookmark) } };
             let title = read_utf16(|buffer, size| unsafe { sys::FPDFBookmark_GetTitle(bookmark, buffer, size) });
             let page = if destination.is_null() {
                 -1
@@ -689,19 +768,18 @@ impl Document {
 
     /// Where `query` is on a page, whatever its case.
     pub fn search(&self, page: i32, query: &str) -> Vec<TextMatch> {
-        self.search_locked(&pdfium(), page, &to_utf16(query.as_bytes()))
+        self.search_page(page, &to_utf16(query.as_bytes()))
     }
 
     /// Searches from `page` on for as long as `time` allows, and one page at the least.
     pub fn search_from(&self, query: &str, page: i32, time: Duration) -> SearchResults {
-        let pdfium = pdfium();
         let end = Instant::now() + time;
         let wanted = to_utf16(query.as_bytes());
-        let count = self.count(&pdfium);
+        let count = self.page_count();
         let mut matches = Vec::new();
         let mut page = page.max(0);
         loop {
-            matches.extend(self.search_locked(&pdfium, page, &wanted).into_iter().map(|found| (page, found)));
+            matches.extend(self.search_page(page, &wanted).into_iter().map(|found| (page, found)));
             page = page.saturating_add(1);
             if page >= count || Instant::now() >= end {
                 break;
@@ -710,127 +788,51 @@ impl Document {
         SearchResults { matches, next: page }
     }
 
+    fn search_page(&self, page: i32, wanted: &[u16]) -> Vec<TextMatch> {
+        if let Some(found) = self.second(page).and_then(|second| second.search(page, wanted)) {
+            return found;
+        }
+        self.search_locked(&pdfium(), page, wanted)
+    }
+
     fn search_locked(&self, pdfium: &Pdfium, page_number: i32, wanted: &[u16]) -> Vec<TextMatch> {
-        let mut matches = Vec::new();
+        let matches = Vec::new();
         if wanted.is_empty() {
             return matches;
         }
         let Some(page) = Page::load(pdfium, self, page_number) else {
             return matches;
         };
-        let Some(text) = PageText::load(&page) else {
-            return matches;
-        };
-        // What PDFium reads ends with a zero, and at the first one.
-        let mut ended: Vec<u16> = wanted.to_vec();
-        ended.push(0);
-        // SAFETY: the text is loaded, and `ended` ends with a zero.
-        let Some(handle) = NonNull::new(unsafe { sys::FPDFText_FindStart(text.get(), ended.as_ptr(), 0, 0) }) else {
-            return matches;
-        };
-        let search = Search { handle, _text: PhantomData };
-        // SAFETY: the search is open.
-        while unsafe { sys::FPDFText_FindNext(search.handle.as_ptr()) } != 0 {
-            let (start, length) = unsafe {
-                (sys::FPDFText_GetSchResultIndex(search.handle.as_ptr()), sys::FPDFText_GetSchCount(search.handle.as_ptr()))
-            };
-            if length <= 0 {
-                break;
-            }
-            let before = (start - SNIPPET_LENGTH).max(0);
-            matches.push(TextMatch {
-                rects: text.rects(start, length),
-                before: single_line(&text.text(before, start - before)),
-                text: single_line(&text.text(start, length)),
-                after: single_line(&text.text(start + length, SNIPPET_LENGTH * 2)),
-            });
-        }
-        matches
+        PageText::load(&page).map_or(matches, |text| text.search(wanted))
     }
 
     /// The text between two points in reading order, or the word at the first one. A point with
     /// x below 0 stands for the start of the page, one with x above 1 for its end.
     pub fn select(&self, page: i32, from: PagePoint, to: PagePoint, word: bool) -> TextSelection {
+        if let Some(selected) = self.second(page).and_then(|second| second.select(page, from, to, word)) {
+            return selected;
+        }
         let pdfium = pdfium();
         let Some(page) = Page::load(&pdfium, self, page) else {
             return TextSelection::default();
         };
-        let Some(text) = PageText::load(&page) else {
-            return TextSelection::default();
-        };
-        // A point left of the page is the page's first character and one right of it the last: a
-        // selection that goes on over several pages takes the pages between whole.
-        let character_at = |point: PagePoint| {
-            if point.x < 0.0 {
-                0
-            } else if point.x > 1.0 {
-                text.count() - 1
-            } else {
-                text.character_at(point)
-            }
-        };
-        let mut first = character_at(from);
-        let mut last = if word { first } else { character_at(to) };
-        if first < 0 || last < 0 {
-            return TextSelection::default();
-        }
-        if first > last {
-            std::mem::swap(&mut first, &mut last);
-        }
-        if word {
-            let in_word = |index: i32| is_word_character(text.unicode(index));
-            if in_word(first) {
-                while first > 0 && in_word(first - 1) {
-                    first -= 1;
-                }
-                while last + 1 < text.count() && in_word(last + 1) {
-                    last += 1;
-                }
-            }
-        }
-        let length = last - first + 1;
-        TextSelection { text: to_utf8(&text.text(first, length)), rects: text.rects(first, length) }
+        PageText::load(&page).map(|text| text.select(from, to, word)).unwrap_or_default()
     }
 
     /// The part of a page that is not empty paper, with a little room around it. None for an
     /// empty page.
     pub fn content_box(&self, page: i32) -> Option<PageRect> {
         // A small image is enough to tell the margins, and quick.
-        let image = self.render_locked(&pdfium(), page, 240, 240, 0, 1.0, 1.0, PixelOrder::Bgra).ok()?;
-        let (width, height) = (image.width as usize, image.height as usize);
-        // The paper is the color of the corners, where nothing is printed as a rule.
-        let paper = [i32::from(image.pixels[0]), i32::from(image.pixels[1]), i32::from(image.pixels[2])];
-        let printed = |pixel: &[u8; 4]| {
-            (i32::from(pixel[0]) - paper[0]).abs() + (i32::from(pixel[1]) - paper[1]).abs()
-                + (i32::from(pixel[2]) - paper[2]).abs() > 48
-        };
-        let (mut left, mut top, mut right, mut bottom) = (width, height, None, 0);
-        for (y, row) in image.pixels.chunks_exact(width * 4).enumerate() {
-            for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
-                if !printed(pixel) {
-                    continue;
-                }
-                left = left.min(x);
-                right = Some(right.map_or(x, |right: usize| right.max(x)));
-                top = top.min(y);
-                bottom = y;
-            }
-        }
-        let right = right?;
-        let room = 0.015f32;
-        let x = greater(0.0, left as f32 / width as f32 - room);
-        let y = greater(0.0, top as f32 / height as f32 - room);
-        Some(PageRect {
-            x,
-            y,
-            width: lesser(1.0, (right + 1) as f32 / width as f32 + room) - x,
-            height: lesser(1.0, (bottom + 1) as f32 / height as f32 + room) - y,
-        })
+        let image = self.render(page, 240, 240, 0, 1.0, 1.0, PixelOrder::Bgra).ok()?;
+        printed_area(&image)
     }
 
     /// The link at a point of a page: one of the document's own, or else an address written in
     /// the text.
     pub fn link_at(&self, page: i32, point: PagePoint) -> Option<PageLink> {
+        if let Some(link) = self.second(page).and_then(|second| second.link_at(page, point)) {
+            return link;
+        }
         let pdfium = pdfium();
         let document = self.handle.as_ptr();
         let page = Page::load(&pdfium, self, page)?;
@@ -839,11 +841,11 @@ impl Document {
         // destination belongs to them and is not null where used.
         let link = unsafe { sys::FPDFLink_GetLinkAtPoint(page.get(), x, y) };
         if !link.is_null() {
-            let (mut destination, action) =
-                unsafe { (sys::FPDFLink_GetDest(document, link), sys::FPDFLink_GetAction(link)) };
-            if destination.is_null() && !action.is_null() {
-                destination = unsafe { sys::FPDFAction_GetDest(document, action) };
-            }
+            let action = unsafe { sys::FPDFLink_GetAction(link) };
+            // Not a page of another file, whose number means nothing here. PDFium answers with
+            // the destination of the action where the link has none of its own.
+            let elsewhere = !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_GOTO;
+            let destination = if elsewhere { null_mut() } else { unsafe { sys::FPDFLink_GetDest(document, link) } };
             if !destination.is_null() {
                 let target = unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) };
                 if target >= 0 {
@@ -950,27 +952,87 @@ mod tests {
     }
 
     #[test]
-    fn words_end_at_punctuation() {
-        for c in "aZ09_'é几\u{2019}".chars() {
-            assert!(is_word_character(c as u32), "{c}");
-        }
-        for c in " .,-\u{a0}\u{2014}\u{3002}\u{ff0c}\u{ff1a}\u{fffe}".chars() {
-            assert!(!is_word_character(c as u32), "{c}");
-        }
-    }
-
-    #[test]
-    fn a_snippet_is_one_line() {
-        let text: Vec<u16> = "  a\r\n b\u{a0}\u{fffe}c \u{ffff}".encode_utf16().collect();
-        assert_eq!(single_line(&text), " a b c ");
-    }
-
-    #[test]
     fn sizes_are_compared_as_in_cpp() {
         assert_eq!(lesser(1.0, f32::NAN), 1.0);
         assert!(lesser(f32::NAN, 1.0).is_nan());
         assert_eq!(greater(0.0, -1.0), 0.0);
         assert_eq!(clamped(5.0, 0.5, 4.0), 4.0);
         assert!(clamped(f32::NAN, 0.5, 4.0).is_nan());
+    }
+
+    /// Both engines on every page of a file, as different as they may be: not at all. macOS draws
+    /// the text itself for PDFium unless told not to, and pdfium-rs draws it as on other systems.
+    /// Returns how many pages the second engine drew and how many it left to PDFium.
+    fn compare_engines(path: &Path) -> (usize, usize) {
+        let pdfium_first = Document::open(path, "").unwrap();
+        let rust_first = Document::open(path, "").unwrap();
+        rust_first.set_engine(Engine::PdfiumRs);
+        let (mut drawn, mut left) = (0, 0);
+        for page in 0..pdfium_first.page_count() {
+            let name = format!("{} page {page}", path.display());
+            if rust_first.engine_of_page(page) == Engine::PdfiumRs {
+                for (rotation, zoom, order) in [(0, 1.0, PixelOrder::Rgba), (90, 2.0, PixelOrder::Bgra), (180, 0.7, PixelOrder::Rgba)] {
+                    let one = pdfium_first
+                        .render_locked(&pdfium(), page, 400, 500, rotation, zoom, 1.0, order, sys::FPDF_NO_NATIVETEXT)
+                        .unwrap();
+                    let other = rust_first.render(page, 400, 500, rotation, zoom, 1.0, order).unwrap();
+                    assert_eq!((one.width, one.height, one.order), (other.width, other.height, other.order), "{name}");
+                    assert!(one.pixels == other.pixels, "{name}, turned by {rotation}");
+                }
+                assert_eq!(rust_first.engine_of_page(page), Engine::PdfiumRs, "{name} was drawn by PDFium after all");
+                drawn += 1;
+            } else {
+                left += 1;
+            }
+            for query in ["a", "golden", "HELLO", "几何", "e t"] {
+                assert_eq!(pdfium_first.search(page, query), rust_first.search(page, query), "{name}: {query}");
+            }
+            for step in 0..60 {
+                let from = PagePoint::new((step % 10) as f32 / 9.0, (step / 10) as f32 / 5.0);
+                let to = PagePoint::new((step * 7 % 11) as f32 / 9.0 - 0.1, (step * 3 % 7) as f32 / 6.0);
+                for word in [false, true] {
+                    assert_eq!(pdfium_first.select(page, from, to, word), rust_first.select(page, from, to, word), "{name}: {from:?} {to:?}");
+                }
+                assert_eq!(pdfium_first.link_at(page, from), rust_first.link_at(page, from), "{name}: {from:?}");
+            }
+        }
+        (drawn, left)
+    }
+
+    #[test]
+    fn both_engines_give_the_same() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data");
+        assert_eq!(compare_engines(&data.join("book.pdf")), (6, 0));
+        assert_eq!(compare_engines(&data.join("two-pages.pdf")), (2, 0));
+        // The fields of a form are PDFium's to draw.
+        assert_eq!(compare_engines(&data.join("form.pdf")).0, 0);
+        compare_engines(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/extras.pdf"));
+    }
+
+    /// `ULTRA_PDF_COMPARE=<folder> cargo test --release -- --ignored every_file`
+    #[test]
+    #[ignore = "for a folder of PDFs of one's own"]
+    fn every_file_of_a_folder_gives_the_same() {
+        let folder = std::env::var("ULTRA_PDF_COMPARE").expect("ULTRA_PDF_COMPARE names a folder");
+        let mut files: Vec<PathBuf> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+        files.sort();
+        let (mut opened, mut drawn, mut left, mut different) = (0, 0, 0, Vec::new());
+        for file in files.iter().filter(|file| file.extension().is_some_and(|kind| kind == "pdf")) {
+            // The last one named is the one that ended the program, if one does.
+            println!("{}", file.display());
+            if Document::open(file, "").is_err() {
+                continue;
+            }
+            opened += 1;
+            match std::panic::catch_unwind(|| compare_engines(file)) {
+                Ok(pages) => {
+                    drawn += pages.0;
+                    left += pages.1;
+                }
+                Err(_) => different.push(file),
+            }
+        }
+        println!("{opened} files: {drawn} pages drawn by pdfium-rs, {left} left to PDFium");
+        assert!(different.is_empty(), "different: {different:#?}");
     }
 }

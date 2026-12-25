@@ -310,3 +310,22 @@ headless("the last page is kept when the window closes right after it", async ()
   await app.waitUntil(() => app.quit());
   expect(documents(app)[0].page).toBe(2);
 });
+
+headless("the PDF engine can be changed while a document is open, and the choice is kept", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.press("阅读设置");
+  await app.press("使用 pdfium-rs（实验性）");
+  await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").rustEngine === true);
+  await app.press("关闭设置");
+  // It searches, and what it draws is shown.
+  await app.keyboard.press("mod+f");
+  await app.type("搜索文档", "golden");
+  await app.waitUntil(() => app.texts().some((text) => /^1 \/ \d+$/.test(text)));
+
+  const again = await openFixture("book.pdf", { storage: app.storage() });
+  await again.waitFor("Geometry 几何");
+  await again.press("阅读设置");
+  await again.press("使用 pdfium-rs（实验性）");
+  await again.waitUntil(() => JSON.parse(again.storage().reading ?? "{}").rustEngine === false);
+});

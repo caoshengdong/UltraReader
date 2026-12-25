@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Could not render the PDF",
   "PDF 没有可以显示的页面": "The PDF has no pages to show",
   "没有可渲染的 PDF 页面": "There is no PDF page to render",
-  "无法分配页面图像": "Cannot allocate the page image"
+  "无法分配页面图像": "Cannot allocate the page image",
+  "PDF 引擎": "PDF engine",
+  "使用 pdfium-rs（实验性）": "Use pdfium-rs (experimental)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium rewritten in Rust. PDFium still shows forms and the pages it cannot draw."
 }

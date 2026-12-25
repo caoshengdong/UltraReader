@@ -329,5 +329,8 @@
   "PDF 渲染失败": "PDF görüntülenemedi",
   "PDF 没有可以显示的页面": "PDF'de gösterilecek sayfa yok",
   "没有可渲染的 PDF 页面": "Görüntülenecek PDF sayfası yok",
-  "无法分配页面图像": "Sayfa görüntüsü için bellek ayrılamıyor"
+  "无法分配页面图像": "Sayfa görüntüsü için bellek ayrılamıyor",
+  "PDF 引擎": "PDF motoru",
+  "使用 pdfium-rs（实验性）": "pdfium-rs kullan (deneysel)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "Rust ile yeniden yazılmış PDFium. Formları ve çizemediği sayfaları yine PDFium gösterir."
 }

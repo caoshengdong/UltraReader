@@ -329,5 +329,8 @@
   "PDF 渲染失败": "Das PDF konnte nicht dargestellt werden",
   "PDF 没有可以显示的页面": "Das PDF enthält keine Seiten, die angezeigt werden können",
   "没有可渲染的 PDF 页面": "Es gibt keine PDF-Seite zum Darstellen",
-  "无法分配页面图像": "Für das Seitenbild kann kein Speicher reserviert werden"
+  "无法分配页面图像": "Für das Seitenbild kann kein Speicher reserviert werden",
+  "PDF 引擎": "PDF-Engine",
+  "使用 pdfium-rs（实验性）": "pdfium-rs verwenden (experimentell)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium, neu geschrieben in Rust. Formulare und Seiten, die es nicht zeichnen kann, zeigt weiterhin PDFium an."
 }

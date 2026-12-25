@@ -5,9 +5,10 @@
 //! until the call ends, whatever is opened or closed meanwhile.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::{Document, Image, OpenError, PageSize, SearchResults, TextSelection, json};
+use crate::{Document, Engine, Image, OpenError, PageSize, SearchResults, TextSelection, json};
 
 struct Open {
     document: Arc<Document>,
@@ -17,6 +18,7 @@ struct Open {
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+static ENGINE: AtomicU8 = AtomicU8::new(0);
 
 fn open_now<T>(read: impl FnOnce(Option<&Open>) -> T) -> T {
     read(OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref())
@@ -31,11 +33,29 @@ pub fn document() -> Option<Arc<Document>> {
 /// another one cannot be opened. An empty password is none.
 pub fn open(path: impl AsRef<Path>, password: &str) -> Result<(), OpenError> {
     let document = Document::open(path, password)?;
+    document.set_engine(engine());
     let opened = Open { sizes: document.page_sizes(), title: document.title(), document: Arc::new(document) };
     let before = OPEN.lock().unwrap_or_else(PoisonError::into_inner).replace(opened);
     // Closed here, where nothing waits for it.
     drop(before);
     Ok(())
+}
+
+/// The engine for the open document and those opened later.
+pub fn engine() -> Engine {
+    Engine::from_index(ENGINE.load(Ordering::Relaxed).into())
+}
+
+/// Chooses the engine, also for the open document. Call it from a thread that may wait: the first
+/// time, an engine finds the fonts of the computer.
+pub fn set_engine(engine: Engine) {
+    ENGINE.store(engine as u8, Ordering::Relaxed);
+    if engine == Engine::PdfiumRs {
+        crate::rust_engine::warm_up();
+    }
+    if let Some(document) = document() {
+        document.set_engine(engine);
+    }
 }
 
 /// Closes the open document.

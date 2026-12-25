@@ -949,6 +949,167 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfium-rs"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fpdfdoc",
+ "pdfium-rs-fpdftext",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-fxge",
+ "pdfium-rs-page",
+ "pdfium-rs-parser",
+ "pdfium-rs-render",
+]
+
+[[package]]
+name = "pdfium-rs-agg"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-cmaps"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-face"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fxcrt",
+]
+
+[[package]]
+name = "pdfium-rs-fdrm"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fxcrt",
+]
+
+[[package]]
+name = "pdfium-rs-font"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-cmaps",
+ "pdfium-rs-fontdata",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-fxge",
+ "pdfium-rs-parser",
+]
+
+[[package]]
+name = "pdfium-rs-fontdata"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-fpdfdoc"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-parser",
+]
+
+[[package]]
+name = "pdfium-rs-fpdftext"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-font",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-page",
+ "pdfium-rs-parser",
+]
+
+[[package]]
+name = "pdfium-rs-fxcodec"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-lcms",
+ "pdfium-rs-openjpeg",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pdfium-rs-fxcrt"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-fxge"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-agg",
+ "pdfium-rs-face",
+ "pdfium-rs-fontdata",
+ "pdfium-rs-fxcrt",
+]
+
+[[package]]
+name = "pdfium-rs-jbig2"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fxcodec",
+ "pdfium-rs-fxcrt",
+]
+
+[[package]]
+name = "pdfium-rs-lcms"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-openjpeg"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+
+[[package]]
+name = "pdfium-rs-page"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-font",
+ "pdfium-rs-fxcodec",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-fxge",
+ "pdfium-rs-jbig2",
+ "pdfium-rs-parser",
+]
+
+[[package]]
+name = "pdfium-rs-parser"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-fdrm",
+ "pdfium-rs-fxcodec",
+ "pdfium-rs-fxcrt",
+]
+
+[[package]]
+name = "pdfium-rs-render"
+version = "0.1.0"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=4069eb9bdb12a747ea85e9e78d7cb947af55587f#4069eb9bdb12a747ea85e9e78d7cb947af55587f"
+dependencies = [
+ "pdfium-rs-font",
+ "pdfium-rs-fpdfdoc",
+ "pdfium-rs-fxcodec",
+ "pdfium-rs-fxcrt",
+ "pdfium-rs-fxge",
+ "pdfium-rs-page",
+ "pdfium-rs-parser",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1212,7 +1373,7 @@ version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3c7c96f8a08ee34eff8857b11b49b07d71d1c3f4e88f8a88d4c9e9f90b1702"
 dependencies = [
- "bitflags",
+ "bitflags 2.13.2",
  "bytemuck",
  "core_maths",
  "log",
@@ -1607,6 +1768,9 @@ version = "1.0.0"
 [[package]]
 name = "ultra-pdf"
 version = "1.0.0"
+dependencies = [
+ "pdfium-rs",
+]
 
 [[package]]
 name = "ultra-reader-native"

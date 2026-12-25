@@ -14,8 +14,8 @@ import {
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
   documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
-  pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, screenRotation,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, spreadIndexOf, spreads, viewMode, zoom,
+  pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
+  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, spreadIndexOf, spreads, viewMode, zoom,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
@@ -401,6 +401,10 @@ export function SettingsPanel() {
         </Section>
         <Section title={t("启动")}>
           <Switch label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
+        </Section>
+        <Section title={t("PDF 引擎")}>
+          <Switch label={t("使用 pdfium-rs（实验性）")} checked={rustEngine()} onChange={({ checked }) => setRustEngine(checked)} />
+          <Caption>{t("用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。")}</Caption>
         </Section>
         <If when={recentDocuments().length > 0}>
           <Section title={t("最近打开")}>

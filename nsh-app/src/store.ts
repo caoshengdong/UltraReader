@@ -32,6 +32,8 @@ export const typeset = signal<TypesetSettings>(TYPESET_DEFAULT);
 export const afterLayout: (() => void)[] = [];
 /** A book is being laid out anew. */
 export const typesetting = signal(false);
+/** Whether pdfium-rs draws PDFs instead of PDFium. */
+export const rustEngine = signal(false);
 /** What the reader opens: a PDF, and the books that are laid out on pages here. */
 export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz"];
 export const pages = signal<PageInfo[]>([]);
@@ -373,6 +375,21 @@ export function closeDocument(id = documentId()) {
  * Sets how books are laid out. The open book is laid out anew, and stays at the words the
  * reader was at; its bookmarks and highlights go where their text is now.
  */
+/** Tells the native side which engine to use, and draws the open PDF anew. */
+export function applyEngine() {
+  return inTurn(async () => {
+    await Pdf.engine(rustEngine() ? 1 : 0);
+    documentVersion.update((version) => version + 1);
+  }).catch(() => undefined);
+}
+
+export function setRustEngine(on: boolean) {
+  if (on === rustEngine())
+    return;
+  rustEngine.set(on);
+  void applyEngine();
+}
+
 export function setTypeset(changes: Partial<TypesetSettings>) {
   typeset.set({ ...typeset(), ...changes });
   return applyTypeset();

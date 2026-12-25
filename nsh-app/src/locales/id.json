@@ -329,5 +329,8 @@
   "PDF 渲染失败": "PDF gagal dirender",
   "PDF 没有可以显示的页面": "PDF tidak memiliki halaman untuk ditampilkan",
   "没有可渲染的 PDF 页面": "Tidak ada halaman PDF untuk dirender",
-  "无法分配页面图像": "Tidak dapat mengalokasikan gambar halaman"
+  "无法分配页面图像": "Tidak dapat mengalokasikan gambar halaman",
+  "PDF 引擎": "Mesin PDF",
+  "使用 pdfium-rs（实验性）": "Gunakan pdfium-rs (eksperimental)",
+  "用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。": "PDFium yang ditulis ulang dalam Rust. Formulir dan halaman yang tidak dapat digambarnya tetap ditampilkan oleh PDFium."
 }

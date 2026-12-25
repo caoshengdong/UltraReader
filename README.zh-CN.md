@@ -9,6 +9,7 @@
 ## 功能
 
 - **PDFium 渲染** PDF，与 Chrome 的 PDF 引擎同源。
+- **可以试用的第二个 PDF 引擎**：[pdfium-rs](https://github.com/caoshengdong/pdfium-rs)，用 Rust 重写的 PDFium。在设置的“PDF 引擎”里打开，文档开着时也能切换。它还是实验性的，默认关闭。PDFium 始终在后台：页面尺寸和目录由它读取，表单、没有自带外观的批注，以及另一个引擎出错的页面也由它显示。
 - **电子书排成页面**：EPUB 2 和 3、MOBI 和 AZW3（KF8）、FB2（含压缩包）、常见编码的纯文本，以及 CBZ 漫画。书由阅读器自己排成一页一页，所以缩略图、双页、搜索、选字、高亮、书签、标签页和手势都和 PDF 一样可用。
 - **电子书排版**：字号、行距、页边距、衬线或无衬线字体、两端对齐。调整之后，阅读位置、书签和高亮仍然跟着原来的文字。
 - **单页、双页和封面单独一页的双页**，均可逐页翻阅或连续滚动。
@@ -197,7 +198,7 @@ crates/
   ultra-book-model/               书的模型：章节、段落、文字片段、图片、目录
   ultra-book/                     读取 EPUB、MOBI / AZW3、FB2、TXT 和 CBZ
   ultra-typeset/                  把书排成页面：字形、断行、绘制、搜索、选字
-  ultra-pdf/                      通过 PDFium 的 C 接口读取 PDF
+  ultra-pdf/                      通过 PDFium 的 C 接口或 pdfium-rs 读取 PDF
 src/
   hand_pose.cpp                   根据关键点判断手部姿势
   gesture_*.cpp                   摄像头、手部跟踪与手势识别

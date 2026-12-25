@@ -414,6 +414,15 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())
     }
 
+    /// Chooses what draws PDFs and reads their text, also for the open one: 0 PDFium, 1 pdfium-rs,
+    /// which leaves to PDFium what it cannot do.
+    pub async fn engine(index: u32) -> Result<(), String> {
+        blocking(move || {
+            pdf::set_engine(ultra_pdf::Engine::from_index(index as i32));
+            forget_pages();
+        }).await.map_err(|error| error.to_string())
+    }
+
     /// Closes the open document, when the reader closed its last tab.
     pub async fn close() -> Result<(), String> {
         blocking(|| {

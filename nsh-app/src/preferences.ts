@@ -2,7 +2,7 @@ import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
 import {
   currentPage, documentId, documentPath, documentTitle, fitMode, FONT_SIZES, LINE_HEIGHTS, MARGINS, pageColors, pageLayout,
-  pagePlaces, pagePosition, pages, reopenLast, rotation, showSidebar, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, zoom,
+  pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, zoom,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
@@ -39,6 +39,7 @@ export async function loadPreferences() {
       restore(saved.pageColors, PAGE_COLORS, (value) => pageColors.set(value));
       restore(saved.showSidebar, [true, false], (value) => showSidebar.set(value));
       restore(saved.reopenLast, [true, false], (value) => reopenLast.set(value));
+      restore(saved.rustEngine, [true, false], (value) => rustEngine.set(value));
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
       if (saved.sidebarSize >= 140 && saved.sidebarSize <= 300)
         sidebarSize.set(saved.sidebarSize);
@@ -77,7 +78,8 @@ export function keepPreferences() {
     const value = JSON.stringify({
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
       showSidebar: showSidebar(), sidebarSize: Math.round(sidebarSize()),
-      sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(), typeset: typeset(),
+      sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
+      rustEngine: rustEngine(), typeset: typeset(),
     });
     preferences.schedule(() => Storage.setItem(STORAGE_KEY, value).catch(() => undefined));
   });
