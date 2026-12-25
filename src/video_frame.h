@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 struct VideoFrame {
     int width = 0;
@@ -11,4 +11,4 @@ struct VideoFrame {
     std::vector<std::uint8_t> rgb;
 };
 
-} // namespace ultrapdf
+} // namespace ultrareader

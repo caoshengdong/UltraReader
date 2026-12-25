@@ -32,6 +32,23 @@ headless("two pages lie side by side, with or without a cover", async () => {
   await app.waitUntil(() => app.count("第 6 页") === 1 && app.count("第 5 页") === 0);
 });
 
+headless("a page shows once it is drawn, at every zoom and after a turn", async () => {
+  const app = await openFixture("book.pdf");
+  const drawn = (page: number) => app.count(`id:page-image-${page}`) === 1 && app.viewStyle(`id:page-image-${page}`)?.opacity === 1;
+  await app.waitUntil(() => drawn(1));
+  const before = app.layout("第 1 页");
+  for (let step = 0; step < 2; ++step)
+    await app.press("放大");
+  await app.waitUntil(() => (app.layout("第 1 页")?.width ?? 0) > (before?.width ?? 0) * 1.3);
+  // The page before stays in place while the larger one is drawn.
+  expect(drawn(1)).toBe(true);
+  await app.press("下一页");
+  await app.waitUntil(() => drawn(2));
+  await app.keyboard.press("n");
+  await app.wait(50);
+  await app.waitUntil(() => drawn(2));
+});
+
 headless("switching to continuous scrolling keeps the page", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
@@ -141,7 +158,7 @@ headless("the reader comes back to the last page and settings", async () => {
     const saved = app.storage();
     return JSON.parse(saved.library ?? "[]")[0]?.zoom === 1.25 && JSON.parse(saved.reading ?? "{}").pageColors === "sepia";
   });
-  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage: app.storage() });
+  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
   await again.press("打开 Geometry 几何");
   await again.waitFor("第 2 页，共 6 页");
   expect(again.texts()).toContain("125%");
@@ -153,7 +170,7 @@ headless("a broken file leaves the open document alone", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
   await app.dropFiles("id:app", [fixtureUri("missing.pdf")]);
-  await app.waitFor("text:无法打开 PDF");
+  await app.waitFor("text:无法打开文件");
   expect(app.count("第 1 页，共 6 页")).toBe(1);
   await app.press("下一页");
   await app.waitFor("第 2 页，共 6 页");
@@ -177,7 +194,7 @@ headless("the space bar reads on before it turns the page", async () => {
 });
 
 test("marks turn with the page", async () => {
-  await open("./App.tsx", { width: 800, height: 600, platform: "linux" });
+  await open("./App.tsx", { width: 800, height: 600, platform: "linux", locale: "zh-CN" });
   const { toPage, toShown } = await import("./src/reader");
   const rect = { x: 0.1, y: 0.2, width: 0.3, height: 0.05 };
   for (const angle of [0, 90, 180, 270]) {
@@ -190,12 +207,12 @@ test("marks turn with the page", async () => {
 const documents = (app: { storage(): Record<string, string> }) => JSON.parse(app.storage().library ?? "[]");
 
 headless("a chosen file is listed, and can be removed or brought back", async () => {
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", modules: picking("book.pdf") });
-  await app.press("选择 PDF 文件");
+  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules: picking("book.pdf") });
+  await app.press("选择文件");
   await app.waitFor("第 1 页，共 6 页");
   await app.waitUntil(() => documents(app)[0]?.path.endsWith("tests/data/book.pdf") === true);
   const storage = app.storage();
-  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage });
+  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage });
   await again.waitFor("打开 Geometry 几何");
   expect(again.texts().some((text) => /^第 1 \/ 6 页 · 今天 \d+:\d\d$/.test(text))).toBe(true);
   await again.press("清除阅读记录");
@@ -208,11 +225,11 @@ headless("a chosen file is listed, and can be removed or brought back", async ()
 });
 
 headless("cancelling the open dialog changes nothing", async () => {
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", modules: picking("") });
-  await app.press("选择 PDF 文件");
+  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules: picking("") });
+  await app.press("选择文件");
   await app.wait(100);
-  expect(app.count("选择 PDF 文件")).toBe(1);
-  expect(app.count("text:无法打开 PDF")).toBe(0);
+  expect(app.count("选择文件")).toBe(1);
+  expect(app.count("text:无法打开文件")).toBe(0);
 });
 
 headless("each document keeps its own layout", async () => {
@@ -238,7 +255,7 @@ headless("a page comes back scrolled as it was", async () => {
   await app.scroll("id:single-page-viewport", 300);
   const before = app.layout("第 1 页")?.y ?? 0;
   await app.waitUntil(() => documents(app)[0]?.position > 0.1);
-  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage: app.storage() });
+  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
   await again.press("打开 Geometry 几何");
   await again.waitUntil(() => Math.abs((again.layout("第 1 页")?.y ?? 0) - before) <= 3);
   await again.press("下一页");
@@ -252,7 +269,7 @@ headless("a moved file says so, and its place waits for it", async () => {
   await app.waitUntil(() => documents(app)[0]?.page === 2);
   const [known] = documents(app);
   const again = await open("./App.tsx", {
-    width: 1200, height: 800, platform: "linux", modules: picking("book.pdf"),
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules: picking("book.pdf"),
     storage: { library: JSON.stringify([{ ...known, path: "/nowhere/book.pdf" }]) },
   });
   await again.press("打开 Geometry 几何");
@@ -269,7 +286,7 @@ headless("the reader goes on with the last document when asked to", async () => 
   await app.press("阅读设置");
   await app.press("启动时继续上次的文档");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").reopenLast === true && documents(app)[0]?.page === 2);
-  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage: app.storage() });
+  const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
   await again.waitFor("第 2 页，共 6 页");
 });
 
@@ -278,7 +295,7 @@ headless("records of an older version still work", async () => {
     id: "1-2", title: "Old", path: fixturePath("book.pdf"), page: 3, pageCount: 6, zoom: 1, rotation: 0,
   };
   const app = await open("./App.tsx", {
-    width: 1200, height: 800, platform: "linux", storage: { library: JSON.stringify([old, { id: 5 }, null]) },
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: { library: JSON.stringify([old, { id: 5 }, null]) },
   });
   await app.waitFor("打开 Old");
   expect(app.texts()).toContain("第 3 / 6 页");

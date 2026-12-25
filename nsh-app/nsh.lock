@@ -10,10 +10,10 @@
       "module": "nsh-omarchy"
     },
     {
-      "name": "ultra-pdf-reader-native",
-      "version": "0.1.0",
-      "path": "ext/ultra-pdf-reader-native",
-      "module": "ultra-pdf-reader-native"
+      "name": "ultra-reader-native",
+      "version": "1.0.0",
+      "path": "ext/ultra-reader-native",
+      "module": "ultra-reader-native"
     }
   ]
 }

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <tuple>
 
-namespace ultrapdf {
+namespace ultrareader {
 namespace {
 
 bool contains(const std::string &name, std::string_view part) {
@@ -61,4 +61,4 @@ std::optional<std::size_t> chooseCameraFormat(const std::vector<CameraFormat> &f
     return std::ranges::min_element(formats, {}, cost) - formats.begin();
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

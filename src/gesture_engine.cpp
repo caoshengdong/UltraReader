@@ -5,7 +5,7 @@
 #include <cmath>
 #include <utility>
 
-namespace ultrapdf {
+namespace ultrareader {
 namespace {
 
 // Below this score the landmark model is not looking at a hand.
@@ -17,7 +17,7 @@ constexpr float minimumPalmScore = 0.45f;
 GestureEngine::GestureEngine(const std::filesystem::path &palmModel,
                              const std::filesystem::path &landmarkModel,
                              const std::filesystem::path &classifierModel)
-    : environment_(ORT_LOGGING_LEVEL_WARNING, "ultrapdf") {
+    : environment_(ORT_LOGGING_LEVEL_WARNING, "ultrareader") {
     try {
         options_.SetIntraOpNumThreads(1);
         options_.SetInterOpNumThreads(1);
@@ -275,4 +275,4 @@ std::optional<HandObservation> GestureEngine::process(const VideoFrame &frame, d
     }
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

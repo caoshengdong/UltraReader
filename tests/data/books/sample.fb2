@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>prose</genre>
+<author><first-name>Вера</first-name><middle-name>Н.</middle-name><last-name>Орлова</last-name></author>
+<author><nickname>second hand</nickname></author>
+<book-title>Письма с маяка</book-title>
+<annotation><p>Короткая повесть для проверки чтения.</p></annotation>
+<coverpage><image l:href="#cover.png"/></coverpage>
+<lang>ru</lang>
+</title-info>
+<document-info><author><nickname>ultra</nickname></author><id>ultra-sample-fb2</id><version>1.0</version></document-info>
+</description>
+<body>
+<title><p>Письма с маяка</p></title>
+<epigraph><p>Свет не спрашивает, кто плывёт.</p><text-author>Старая смотрительница</text-author></epigraph>
+<section id="part1">
+<title><p>Часть первая</p><p>Осень</p></title>
+<section id="letter1">
+<title><p>Письмо первое</p></title>
+<p>Дорогая Лида! Здесь всё по-прежнему: ветер <emphasis>западный</emphasis>, лампа <strong>горит</strong>, а чайки воруют хлеб<a l:href="#note1" type="note">[1]</a>.</p>
+<p>Вчера я пересчитала ступени: их <strikethrough>девяносто одна</strikethrough> девяносто. H<sub>2</sub>O здесь солёная, а E = mc<sup>2</sup> никого не волнует. Запись в журнале: <code>ветер 7 м/с</code>.</p>
+<empty-line/>
+<subtitle>* * *</subtitle>
+<cite><p>«Маяк — это обещание».</p><text-author>Из журнала</text-author></cite>
+<poem><title><p>Прилив</p></title>
+<stanza><v>Вода приходит в свой черёд,</v><v>и свет её у камня ждёт.</v></stanza>
+<text-author>Неизвестный автор</text-author></poem>
+<image l:href="#seal.png"/>
+</section>
+<section>
+<title><p>Письмо второе</p></title>
+<p>Сегодня пришла лодка без рыбы <image l:href="#seal.png"/> и с одним пассажиром. Подробности на <a l:href="https://example.org/lighthouse">сайте</a>, а начало — <a l:href="#letter1">в первом письме</a>.</p>
+<table><tr><th>Час</th><th>Вода</th></tr><tr><td>полночь</td><td>прилив</td></tr></table>
+</section>
+</section>
+<section>
+<title><p>Часть вторая</p></title>
+<p>Зима наступила за одну ночь.</p>
+</section>
+</body>
+<body name="notes">
+<title><p>Примечания</p></title>
+<section id="note1"><title><p>1</p></title><p>Особенно ржаной.</p></section>
+</body>
+<binary id="cover.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAHgAAAC0CAIAAADQLH9KAAAB00lEQVR4nO3QRU4eUAAGQA7RVKgu
+qOHWFqm3uLPA3fXanIAVK87AFx78eZlkTjBNT1qaeQBNCkSLRrRo0RYeMXr4co6Y6MaLHrqYJSZa
+tGhEVxE9eD5DTLRo0ZSNHjibJiZatGhEVxH97XSKmGjRoikb/fVkkpho0aIRXUX0l+MJYqJFi6Zs
+dP/RODHRokUjuorovsMxYqJFi6ZsdO/BKDHRokUjuoronv0RYqJFi6ZsdPfef2KiRYtGdBXRXbv/
+iIkWLZqy0Z07f4mJFi0a0VVEd2z/ISZatGjKRrdv/SYmWrRoRFcR3bb5i5ho0aIpG9268ZOYaNGi
+EV1F9Of1H8REixZN2ehPa9+JiRYtGtFVRH9cHSYmWrRoykZ/WBkiJlq0aERXEf1+eZCYaNGiKRvd
+sjRA7A7RN9dXxESLFo1o0aJFixaNaNGiRYsWjWjRokU3WPS7xX5iokWLRnQV0W8X+oiJFi2astFv
+5nuJiRYtGtFVRL+e6yEmWrRoyka/mu0mJlq0aERXEf1ypouYaNGiKRvdPN1JTLRo0YiuIvrFVAcx
+0aJFUzb6+WQ7MdGiRSO6iuhnE23ERIsWTdnop+OtxEQ3XjT3TrRo0YgWLVrBw7gF+RKgIn4ggjcA
+AAAASUVORK5CYII=</binary>
+<binary id="seal.png" content-type="image/png">
+iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAgklEQVR4nJ3LMQqCAABAUQcREQUR
+EREREfEAHS0ioiEiIiIiIjpjJ2hy0uGf4MP74w82WaYFa99pEpg/4ygwv4dBYH71vcD87DqB+dG2
+AvO9aQTmW10LzNeqEpgvZSkwn4tCYD7lucA8/38C8zFNBeZDkgjM+zgWmHdRJDBvw1Bg1hY4dxnM
+tVglQQAAAABJRU5ErkJggg==
+</binary>
+</FictionBook>

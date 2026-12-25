@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 VideoFrame rotateFrame(const VideoFrame &input, int degrees) {
     const int rotation = ((degrees % 360) + 360) % 360;
@@ -34,4 +34,4 @@ VideoFrame rotateFrame(const VideoFrame &input, int degrees) {
     return output;
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

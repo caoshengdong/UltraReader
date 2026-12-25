@@ -1,6 +1,6 @@
-# Ultra PDF Reader · NSH
+# UltraReader · NSH
 
-This directory contains the NSH/TSX application. `App.tsx` is the entry point, `src/` contains the native interface components, and `ext/ultra-pdf-reader-native` is the Rust nshm module that connects the interface to PDFium and the local gesture engine.
+This directory contains the NSH/TSX application. `App.tsx` is the entry point, `src/` contains the native interface components, and `ext/ultra-reader-native` is the Rust nshm module that connects the interface to PDFium and the local gesture engine.
 
 From the repository root:
 
@@ -8,7 +8,7 @@ From the repository root:
 export LD_LIBRARY_PATH="$PWD/third_party/pdfium/lib:$PWD/third_party/onnxruntime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 nsh check nsh-app
 nsh test nsh-app
-ULTRAPDF_TEST_FILE="$PWD/tests/data/two-pages.pdf" nsh test nsh-app --target linux
+ULTRAREADER_TEST_FILE="$PWD/tests/data/two-pages.pdf" nsh test nsh-app --target linux
 nsh package nsh-app --target linux
 ```
 

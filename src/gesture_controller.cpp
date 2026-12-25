@@ -2,6 +2,7 @@
 
 #include "gesture_camera.h"
 #include "gesture_engine.h"
+#include "gesture_recorder.h"
 #include "frame_rotation.h"
 
 #include <algorithm>
@@ -15,7 +16,7 @@
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
 
-namespace ultrapdf {
+namespace ultrareader {
 namespace {
 
 constexpr int previewWidth = 360;
@@ -195,6 +196,16 @@ void GestureController::setFrameRotation(int degrees) {
     resetRequested_ = true;
 }
 
+void GestureController::setRecording(const std::filesystem::path &directory) {
+    std::lock_guard lock(mutex_);
+    recordings_ = directory;
+}
+
+void GestureController::setLabel(const std::string &label) {
+    std::lock_guard lock(mutex_);
+    label_ = label;
+}
+
 void GestureController::resetTracking() {
     resetRequested_ = true;
 }
@@ -274,6 +285,7 @@ bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraI
     bool approved = false;
     setStatus("正在等待摄像头画面…");
     GestureTracker tracker;
+    std::unique_ptr<GestureRecorder> recorder;
     auto lastInference = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     auto lastPreview = lastInference;
     std::chrono::steady_clock::time_point lastHand{};
@@ -316,7 +328,7 @@ bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraI
         // Without a hand for a while, a look now and then is enough to notice one.
         if (tracker.handVisible() || lastHand == std::chrono::steady_clock::time_point{})
             lastHand = now;
-        const bool waiting = !previewEnabled_ && now - lastHand > std::chrono::seconds(2);
+        const bool waiting = !recorder && !previewEnabled_ && now - lastHand > std::chrono::seconds(2);
         if (now - lastInference >= std::chrono::milliseconds(waiting ? 95 : 28)) {
             lastInference = now;
             const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
@@ -336,6 +348,20 @@ bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraI
             const bool cameraDark = isDark(frame);
             const auto observation = engine.process(frame, seconds);
             const GestureOutput output = tracker.update(observation, seconds);
+            std::filesystem::path recordings;
+            RecordedFrame record{seconds, {}, tracker.sensitivity(), allowed_, observation, output};
+            {
+                std::lock_guard lock(mutex_);
+                recordings = recordings_;
+                record.label = label_;
+            }
+            if (recordings.empty() || (recorder && !recorder->fits(frame)))
+                recorder.reset();
+            if (!recordings.empty()) {
+                if (!recorder)
+                    recorder = std::make_unique<GestureRecorder>(recordings, frame.width, frame.height);
+                recorder->write(frame, record);
+            }
             std::shared_ptr<VideoFrame> preview;
             if (previewEnabled_ && now - lastPreview >= std::chrono::milliseconds(80)) {
                 lastPreview = now;
@@ -349,6 +375,8 @@ bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraI
                 state_.output.scrollDelta = scrollDelta;
                 state_.output.zoomDelta = zoomDelta;
                 state_.handVisible = tracker.handVisible();
+                state_.recordingError = recorder ? recorder->error() : "";
+                state_.recording = recorder && recorder->error().empty();
                 state_.aspect = static_cast<float>(frame.width) / frame.height;
                 if (observation) {
                     state_.handX = observation->x;
@@ -384,4 +412,4 @@ bool GestureController::capture(std::stop_token stopToken, std::uint32_t cameraI
     return chooseAgain;
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

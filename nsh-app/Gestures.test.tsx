@@ -149,3 +149,98 @@ headless("settings from before start over with the gestures that turn pages", as
   expect(app.count(PAGE_ONE)).toBe(1);
   expect(app.count("id:gesture-pointer")).toBe(0);
 });
+
+headless("a guided test records what the reader was asked to do", async () => {
+  const camera = fakeCamera();
+  camera.state.handVisible = true;
+  const app = await openDocument({
+    modules: camera.modules,
+    storage: { gestures: JSON.stringify({ version: 2, configured: false, switchedOn: ["pinch"] }) },
+  });
+  await app.keyboard.press("g");
+  await app.waitFor("text:画面只在本机内存中处理，不保存，也不上传。");
+  await app.waitUntil(() => camera.allowed === 1);
+  await app.waitFor("text:已识别到手。照着清单练习，此时不会翻动文档。");
+  await app.press("开始录制测试");
+  await app.waitFor("正在录制摄像头画面");
+  expect(camera.allowed).toBe(1 + 2);
+  await app.waitUntil(() => camera.labels.length > 0);
+  expect(camera.labels).toEqual(["prepare"]);
+  await app.waitFor("text:现在做 · 第 1 / 10 次");
+  camera.next = { event: 1, source: "pinch" };
+  await app.waitFor("text:现在做 · 第 2 / 10 次");
+  await app.waitUntil(() => camera.labels.length === 3);
+  expect(camera.labels).toEqual(["prepare", "next-pinch 1", "next-pinch 2"]);
+  camera.next = { event: -1, source: "pinch" };
+  await app.waitFor("text:现在做 · 第 3 / 10 次");
+  await app.press("停止测试");
+  await app.waitFor("text:成功 1 / 2 · 翻错 1");
+  expect(camera.state.recording).toBe("");
+  expect(camera.allowed).toBe(1);
+  expect(app.count("正在录制摄像头画面")).toBe(0);
+  await app.waitFor("text:已保存 1 段录像，4 MB");
+  await app.press("删除全部录像…");
+  expect(camera.videos).toBe(1);
+  await app.press("永久删除");
+  await app.waitUntil(() => camera.videos === 0 && app.count("text:已保存 1 段录像，4 MB") === 0);
+});
+
+headless("reading is only recorded when asked for, and says so", async () => {
+  const camera = fakeCamera();
+  camera.state.handVisible = true;
+  const app = await openDocument({ modules: camera.modules });
+  await app.keyboard.press("g");
+  await app.waitFor("text:已识别到手。照着清单练习，此时不会翻动文档。");
+  expect(camera.state.recording).toBe("");
+  await app.press("阅读时也录制（关闭阅读器后停止）");
+  await app.press("启用手势");
+  await app.waitFor(PAGE_ONE);
+  await app.waitFor("正在录制摄像头画面");
+  camera.state.recording = "磁盘剩余空间不足 5 GB，录制已停止";
+  await app.waitUntil(() => app.count("正在录制摄像头画面") === 0);
+});
+
+headless("the toolbar records while gestures are on", async () => {
+  const camera = fakeCamera();
+  const app = await openDocument({
+    modules: camera.modules, storage: { gestures: JSON.stringify({ version: 2, configured: true, switchedOn: ["pinch"] }) },
+  });
+  expect(app.count("录制摄像头画面")).toBe(0);
+  await app.keyboard.press("g");
+  await app.press("录制摄像头画面");
+  await app.waitFor("正在录制摄像头画面");
+  await app.press("停止录制摄像头画面");
+  await app.waitFor("text:录像已保存在这台电脑上");
+  expect(app.count("正在录制摄像头画面")).toBe(0);
+  expect(camera.videos).toBe(1);
+  await app.press("录制摄像头画面");
+  await app.waitFor("正在录制摄像头画面");
+  camera.state.recording = "录制需要 ffmpeg，请先安装";
+  await app.waitFor("text:录制需要 ffmpeg，请先安装");
+  expect(app.count("录制摄像头画面")).toBe(1);
+});
+
+headless("the camera images are turned back as far as the screen is turned", async () => {
+  const camera = fakeCamera();
+  const native = camera.modules["ultra-reader-native"];
+  const app = await openDocument({
+    // The system has turned the display the window is on.
+    modules: { "ultra-reader-native": { ...native, "Gestures.screenTurn": 270 } },
+    storage: {
+      gestures: JSON.stringify({ version: 2, configured: true, switchedOn: ["pinch"], camera: "FaceTime HD Camera" }),
+    },
+  });
+  await app.keyboard.press("g");
+  // The system turned the display, and the camera sits in it.
+  await app.waitUntil(() => camera.running && camera.turn === 270);
+  // The reader turns the interface on top of that, and back.
+  await app.keyboard.press("mod+shift+r");
+  await app.waitUntil(() => camera.turn === 0);
+  await app.keyboard.press("mod+0");
+  await app.waitUntil(() => camera.turn === 270);
+  // A Studio Display keeps the picture of its own camera upright: only the interface counts.
+  camera.state.camera = "Studio Display Camera";
+  await app.waitUntil(() => camera.turn === 0);
+  await app.keyboard.press("mod+shift+r");
+  await app.waitUntil(() => camera.turn === 90);
+});

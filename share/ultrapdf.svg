@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Page 1:√2, 1/φ of the icon high. Its corner turns along circles of radius width/φ. -->
-  <rect width="1024" height="1024" rx="229.07" fill="#14161f"/>
-  <path d="M288.25 195.57H735.75V539.2A289.23 289.23 0 0 0 446.52 828.43H288.25Z" fill="#f6f3ea"/>
-  <path d="M735.75 551.86A276.57 276.57 0 0 1 459.18 828.43A276.57 276.57 0 0 1 735.75 551.86Z" fill="#f5b82e"/>
-</svg>

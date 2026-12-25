@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-namespace ultrapdf {
+namespace ultrareader {
 namespace {
 
 constexpr double pi = 3.14159265358979323846;
@@ -44,15 +44,32 @@ constexpr double steadyMemory = 0.12;
 
 // One frame is a misread, a long pinch is something else.
 constexpr double shortestTap = 0.045;
-constexpr double longestTap = 0.45;
+constexpr double longestTap = 0.6;
 constexpr double tapGap = 0.5;
+// Fingertips of a fist, or of a hand around something, flicker between folded and touching. A real
+// pinch closes from an open hand.
+constexpr double afterFist = 0.25;
+constexpr float unmeasured = 5.0f;
+constexpr float bumpHeight = 0.07f;
+constexpr double longestDouble = 0.9;
 constexpr float tapTravel = 0.35f;
 constexpr float tapDistance = 0.7f;
 
 constexpr float pullStart = 0.25f;
-// Who holds a pen for a while and then moves it does not turn a page.
+// Many readers pinch, wait a moment and only then pull. After the first moment the hand has to rest
+// before a pull: who writes with a pen keeps moving. Nobody waits longer than this.
 constexpr double pullDelay = 0.9;
+constexpr double restBeforePull = 0.5;
+constexpr float restRadius = 0.1f;
+// Who turns several pages in a row closes the fingers on the way back, and pulls right after. Hands
+// that talk do that as well, so such a pull only counts soon after another one the same way.
+constexpr double turnaroundTime = 0.6;
+constexpr double seriesTime = 2.0;
+constexpr double longestWait = 5.0;
 constexpr float turnDistance = 0.8f;
+// A pull after a rest is meant. This far, it turns the page at once: the hand often goes back before
+// the fingers open.
+constexpr float certainProgress = 1.5f;
 // A quick pull turns the page earlier, as a flick does on a touch screen.
 constexpr float flickProgress = 0.5f;
 constexpr float flickSpeed = 1.5f;
@@ -193,12 +210,27 @@ void GestureTracker::Gap::follow(float gap, double elapsed) {
     value = gap;
     closest = std::min(closest, gap);
     // A folded finger has no gap to measure.
-    if (gap < 5.0f)
+    if (gap < unmeasured)
         opened = std::max(gap, opened - static_cast<float>(0.25 * elapsed));
 }
 
 bool GestureTracker::Gap::closed(float ease) const {
     return value < touching * ease || (value < nearlyTouching * ease && value < closedShare * opened);
+}
+
+void GestureTracker::Bump::follow(float gap, double now) {
+    if (high > low + bumpHeight && gap < high - bumpHeight) {
+        ++count;
+        at = now;
+        low = gap;
+        high = gap;
+        return;
+    }
+    if (gap < low) {
+        low = gap;
+        high = gap;
+    }
+    high = std::max(high, gap);
 }
 
 void GestureTracker::showTap(double now, GestureOutput &output) {
@@ -216,11 +248,20 @@ void GestureTracker::startPinch(const HandObservation &hand, float ease) {
     if (std::min(index_.value, middle_.value) > reopened_ - reclosing)
         return;
     pinch_ = index && (!middle || index_.value <= middle_.value) ? Finger::Index : Finger::Middle;
-    pinchUse_ = armed_ && hand.raised && hand.timestamp - lastSteady_ <= steadyMemory ? PinchUse::Undecided : PinchUse::Spent;
-    pinchStart_ = hand.timestamp;
-    pinchX_ = x_;
-    pinchY_ = y_;
+    const bool fromFist = hand.timestamp - folded_ <= afterFist;
+    pinchUse_ = !armed_ || !hand.raised || fromFist ? PinchUse::Spent
+                : hand.timestamp - lastSteady_ <= steadyMemory ? PinchUse::Undecided : PinchUse::Moving;
+    pinchStart_ = restingSince_ = hand.timestamp;
+    pinchX_ = restX_ = x_;
+    pinchY_ = restY_ = y_;
     pinchTravel_ = 0.0f;
+    rested_ = false;
+    fluid_ = false;
+    turnaroundX_ = x_;
+    turnaroundY_ = y_;
+    turnaroundAt_ = hand.timestamp;
+    cameFrom_ = x_ < previousX_ ? -1.0f : 1.0f;
+    bump_ = {};
     openFrames_ = 0;
     turnProgress_ = 0.0f;
     turnSpeed_ = 0.0f;
@@ -234,6 +275,8 @@ void GestureTracker::updatePinch(const HandObservation &hand, GestureOutput &out
     const double elapsed = std::max(now - lastUpdate_, 1e-3);
     index_.follow(hand.indexPinch, elapsed);
     middle_.follow(hand.middlePinch, elapsed);
+    if (std::min(index_.value, middle_.value) >= unmeasured)
+        folded_ = now;
 
     if (pinch_ == Finger::None) {
         reopened_ = std::max(reopened_, std::min(index_.value, middle_.value));
@@ -245,15 +288,47 @@ void GestureTracker::updatePinch(const HandObservation &hand, GestureOutput &out
         }
     }
 
-    const float dx = (x_ - pinchX_) / palmSize_;
+    pinchTravel_ = std::max(pinchTravel_, std::hypot(x_ - pinchX_, y_ - pinchY_) / palmSize_);
+    const bool undecided = pinchUse_ == PinchUse::Undecided || pinchUse_ == PinchUse::Moving;
+    const bool waited = pinchUse_ == PinchUse::Moving || now - pinchStart_ > pullDelay;
+    if (undecided) {
+        rested_ = now - restingSince_ >= restBeforePull;
+        if (!rested_ && std::hypot(x_ - restX_, y_ - restY_) > restRadius * palmSize_) {
+            restX_ = x_;
+            restY_ = y_;
+            restingSince_ = now;
+        }
+        if (waited) {
+            // The pull starts where the hand rested, not where it wandered from.
+            pinchX_ = restX_;
+            pinchY_ = restY_;
+        }
+    }
+    float dx = (x_ - pinchX_) / palmSize_;
     const float dy = (y_ - pinchY_) / palmSize_;
-    pinchTravel_ = std::max(pinchTravel_, std::hypot(dx, dy));
-    if (pinchUse_ == PinchUse::Undecided && pinchTravel_ > pullStart) {
+    if (undecided && now - pinchStart_ > longestWait) {
+        pinchUse_ = PinchUse::Spent;
+    } else if (pinchUse_ == PinchUse::Moving && rested_) {
+        pinchUse_ = PinchUse::Undecided;
+    } else if (pinchUse_ == PinchUse::Moving) {
+        if ((x_ - turnaroundX_) * cameFrom_ >= 0) {
+            turnaroundX_ = x_;
+            turnaroundY_ = y_;
+            turnaroundAt_ = now;
+        } else if (allows(DragGesture) && turnaroundAt_ - pinchStart_ <= turnaroundTime &&
+                   std::abs(x_ - turnaroundX_) > pullStart * palmSize_ &&
+                   std::abs(x_ - turnaroundX_) > std::abs(y_ - turnaroundY_)) {
+            pinchUse_ = PinchUse::Turning;
+            fluid_ = true;
+            pinchX_ = turnaroundX_;
+            pinchY_ = turnaroundY_;
+            dx = (x_ - pinchX_) / palmSize_;
+            tap_ = {};
+        }
+    } else if (pinchUse_ == PinchUse::Undecided && (rested_ || !waited) && std::hypot(dx, dy) > pullStart) {
         // The first direction decides until the fingers open.
         const bool sideways = std::abs(dx) > std::abs(dy);
-        if (now - pinchStart_ > pullDelay)
-            pinchUse_ = PinchUse::Spent;
-        else if (sideways && allows(DragGesture) && std::abs(dx) > pullStart)
+        if (sideways && allows(DragGesture) && std::abs(dx) > pullStart)
             pinchUse_ = PinchUse::Turning;
         else if (!sideways && allows(ScrollGesture))
             pinchUse_ = PinchUse::Scrolling;
@@ -265,7 +340,13 @@ void GestureTracker::updatePinch(const HandObservation &hand, GestureOutput &out
         const float progress = std::clamp(-dx * ease / turnDistance, -1.5f, 1.5f);
         turnSpeed_ += 0.4f * ((progress - turnProgress_) / static_cast<float>(elapsed) - turnSpeed_);
         turnProgress_ = progress;
-        output.mode = GestureMode::Turning;
+        if (counts(now))
+            output.mode = GestureMode::Turning;
+        if (rested_ && std::abs(progress) >= certainProgress) {
+            finishPull(now, output);
+            pinchUse_ = PinchUse::Spent;
+            turnProgress_ = 0.0f;
+        }
     } else if (pinchUse_ == PinchUse::Scrolling) {
         // The page follows the hand here too: pulling it up scrolls down.
         output.scrollDelta = (previousY_ - y_) / palmSize_;
@@ -276,6 +357,7 @@ void GestureTracker::updatePinch(const HandObservation &hand, GestureOutput &out
 
     // The finger that came closest is the one that has to open again.
     const Gap &finger = index_.closest <= middle_.closest ? index_ : middle_;
+    bump_.follow(finger.value, now);
     const bool pulling = pinchUse_ == PinchUse::Turning || pinchUse_ == PinchUse::Scrolling;
     const bool open = finger.value > opened * ease || (!pulling && finger.value > finger.closest + reopening);
     openFrames_ = open ? openFrames_ + 1 : 0;
@@ -284,8 +366,19 @@ void GestureTracker::updatePinch(const HandObservation &hand, GestureOutput &out
         releasePinch(now, output);
         return;
     }
-    output.turnProgress = turnProgress_;
+    output.turnProgress = counts(now) ? turnProgress_ : 0.0f;
     output.awaitingSecondPinch = tap_.awaitsAnother;
+}
+
+bool GestureTracker::counts(double now) const {
+    return !fluid_ || (now - lastPull_ <= seriesTime && turnProgress_ * lastPullDirection_ > 0);
+}
+
+void GestureTracker::finishPull(double now, GestureOutput &output) {
+    if (counts(now))
+        fire(turnProgress_ > 0 ? GestureEvent::NextPage : GestureEvent::PreviousPage, GestureSource::Drag, now, output);
+    lastPull_ = now;
+    lastPullDirection_ = turnProgress_;
 }
 
 void GestureTracker::releasePinch(double now, GestureOutput &output) {
@@ -302,18 +395,19 @@ void GestureTracker::releasePinch(double now, GestureOutput &output) {
         const bool flick = std::abs(turnProgress_) >= flickProgress &&
                            turnSpeed_ * turnProgress_ > 0 && std::abs(turnSpeed_) >= flickSpeed;
         if (std::abs(turnProgress_) >= 1.0f || flick)
-            fire(turnProgress_ > 0 ? GestureEvent::NextPage : GestureEvent::PreviousPage,
-                 GestureSource::Drag, now, output);
+            finishPull(now, output);
     } else if (pinchUse_ == PinchUse::Undecided && allows(DoublePinchGesture) &&
-               duration >= shortestTap && duration <= longestTap && pinchTravel_ <= tapTravel) {
+               duration >= shortestTap && duration <= (bump_.count == 1 ? longestDouble : longestTap) &&
+               pinchTravel_ <= tapTravel) {
         const bool second = first.awaitsAnother && pinchStart_ - first.released <= tapGap &&
                             std::hypot(x_ - first.x, y_ - first.y) <= tapDistance * palmSize_;
         const bool opposite = first.lean * lean < 0 &&
                               std::min(std::abs(first.lean), std::abs(lean)) > oppositeLean;
-        if (second && !opposite) {
+        const bool tappedTwice = bump_.count == 1 && bump_.at - pinchStart_ >= shortestTap;
+        if ((second && !opposite) || (tappedTwice && !first.awaitsAnother)) {
             // Both taps together tell the finger. The index finger often brings the middle finger
             // along, so going back needs a clear middle finger.
-            const float both = (first.lean + lean) / 2;
+            const float both = second ? (first.lean + lean) / 2 : lean;
             fire(both > clearLean ? GestureEvent::PreviousPage : GestureEvent::NextPage,
                  GestureSource::DoublePinch, now, output);
         } else {
@@ -389,4 +483,4 @@ void GestureTracker::updateHold(double now, GestureOutput &output) {
          GestureSource::Hold, now, output);
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

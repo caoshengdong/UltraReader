@@ -1,6 +1,6 @@
 import { open, test } from "nsh/test";
 import type { App, OpenOptions } from "nsh/test";
-import { Gestures } from "ultra-pdf-reader-native";
+import { Gestures } from "ultra-reader-native";
 import type { GestureSnapshot } from "./types";
 
 export const PAGE_ONE = "第 1 页，共 2 页";
@@ -13,25 +13,25 @@ export const fixtureUri = (name: string) => `file://${fixturePath(name)}`;
 
 /** Lets the open dialog, which only a real platform shows, answer with a file of `tests/data`. */
 export function picking(name: string, modules: OpenOptions["modules"] = {}): OpenOptions["modules"] {
-  const native = { ...modules?.["ultra-pdf-reader-native"], "Pdf.pick": () => name && fixturePath(name) };
-  return { ...modules, "ultra-pdf-reader-native": native };
+  const native = { ...modules?.["ultra-reader-native"], "Pdf.pick": () => name && fixturePath(name) };
+  return { ...modules, "ultra-reader-native": native };
 }
 
 export async function openDocument(options: OpenOptions = {}) {
   const app = await open("./App.tsx", {
-    width: 1200, height: 800, platform: "linux", ...options,
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN", ...options,
     ...(onPlatform ? {} : { modules: picking("two-pages.pdf", options.modules) }),
   });
   if (!onPlatform)
-    await app.press("选择 PDF 文件");
+    await app.press("选择文件");
   await app.waitFor(PAGE_ONE);
   return app;
 }
 
 /** Opens a file of `tests/data`, as dropping it on the window does. */
 export async function openFixture(name: string, options: OpenOptions = {}) {
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", ...options });
-  await app.waitFor("选择 PDF 文件");
+  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", ...options });
+  await app.waitFor("选择文件");
   await app.dropFiles("id:app", [fixtureUri(name)]);
   return app;
 }
@@ -49,18 +49,22 @@ export function fakeCamera() {
     event: 0, source: "none", mode: "idle", handVisible: false, handX: 0.5, handY: 0.5, aspect: 4 / 3,
     holdProgress: 0, holdDirection: 0, awaitingSecondPinch: false, turnProgress: 0, scrollDelta: 0,
     zoomDelta: 0, pointerX: 0.5, pointerY: 0.5, landmarks: HAND, status: "正在寻找手", preview: null,
-    camera: "Studio Display Camera", cameras: ["FaceTime HD Camera", "Studio Display Camera"],
+    recording: "", camera: "Studio Display Camera", cameras: ["FaceTime HD Camera", "Studio Display Camera"],
   };
   const camera = {
     state,
     next: null as Partial<GestureSnapshot> | null,
     running: false,
     allowed: 0,
+    labels: [] as string[],
+    videos: 0,
+    /** The angle the camera images are turned back by. */
+    turn: 0,
     select(name: string) {
       state.camera = state.cameras.includes(name) ? name : "Studio Display Camera";
     },
     modules: {
-      "ultra-pdf-reader-native": {
+      "ultra-reader-native": {
         "Gestures.models": JSON.stringify({ palm: "palm.onnx", landmark: "landmark.onnx" }),
         "Gestures.start": (...args: unknown[]) => {
           camera.running = true;
@@ -74,7 +78,23 @@ export function fakeCamera() {
         "Gestures.allow": (kinds: unknown) => {
           camera.allowed = Number(kinds);
         },
-        "Gestures.rotation": () => undefined,
+        "Gestures.record": (on: unknown) => {
+          if (state.recording === "on" && !on)
+            camera.videos += 1;
+          state.recording = on ? "on" : "";
+        },
+        "Gestures.label": (label: unknown) => {
+          camera.labels.push(String(label));
+        },
+        "Gestures.recordings": () => JSON.stringify({ videos: camera.videos, bytes: camera.videos * 4e6, directory: "/recordings" }),
+        "Gestures.deleteRecordings": () => {
+          camera.videos = 0;
+        },
+        "Gestures.rotation": (degrees: unknown) => {
+          camera.turn = Number(degrees);
+        },
+        // A value, not a function: the app needs the answer at once.
+        "Gestures.screenTurn": 0,
         "Gestures.sensitivity": () => undefined,
         "Gestures.poll": () => {
           const update = { ...state, ...camera.next };
@@ -87,12 +107,12 @@ export function fakeCamera() {
   return camera;
 }
 
-/** Tests on a real platform open ULTRAPDF_TEST_FILE. Native modules and storage cannot be replaced there. */
-export const onPlatform = Boolean(process.env.ULTRAPDF_TEST_FILE);
+/** Tests on a real platform open ULTRAREADER_TEST_FILE. Native modules and storage cannot be replaced there. */
+export const onPlatform = Boolean(process.env.ULTRAREADER_TEST_FILE);
 
 export async function saveScreenshot(app: App, name: string) {
-  if (onPlatform && process.env.ULTRAPDF_SCREENSHOTS)
-    await app.screenshot(`${process.env.ULTRAPDF_SCREENSHOTS}/${name}.png`);
+  if (onPlatform && process.env.ULTRAREADER_SCREENSHOTS)
+    await app.screenshot(`${process.env.ULTRAREADER_SCREENSHOTS}/${name}.png`);
 }
 
 /** A test that plays files, storage or the pointer, which only the headless app takes. */

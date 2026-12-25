@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ultrapdf {
+namespace ultrareader {
 namespace {
 
 float distance(const HandPoint &a, const HandPoint &b) {
@@ -69,4 +69,4 @@ bool isRaised(const HandLandmarks &p) {
     return p[0].y - p[9].y > 0.42f * distance(p[0], p[9]);
 }
 
-} // namespace ultrapdf
+} // namespace ultrareader

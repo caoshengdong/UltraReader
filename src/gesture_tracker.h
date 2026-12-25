@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 struct HandObservation {
     // Palm center, 0..1 of the frame.
@@ -105,7 +105,8 @@ public:
 private:
     enum class Finger { None, Index, Middle };
     // A pinch turns out to be a tap, a pull to the side or a pull up or down. A spent one is none.
-    enum class PinchUse { Undecided, Turning, Scrolling, Spent };
+    // One that began while the hand moved waits for the hand to rest or to turn around.
+    enum class PinchUse { Undecided, Turning, Scrolling, Moving, Spent };
 
     // How far one finger is from the thumb, and how far it was lately.
     struct Gap {
@@ -114,6 +115,15 @@ private:
         float closest = 10.0f;
         void follow(float gap, double elapsed);
         bool closed(float ease) const;
+    };
+
+    // Fingers that open a little and close again within one pinch: a quick double tap often looks so.
+    struct Bump {
+        float low = 10.0f;
+        float high = 0.0f;
+        double at = 0.0;
+        int count = 0;
+        void follow(float gap, double now);
     };
 
     // One quick pinch. A positive lean means the middle finger, a negative one the index finger.
@@ -131,6 +141,9 @@ private:
     void updatePose(const HandObservation &hand, GestureOutput &output);
     void updateHold(double now, GestureOutput &output);
     void releasePinch(double now, GestureOutput &output);
+    void finishPull(double now, GestureOutput &output);
+    // A fluid pull counts, or is even shown, only as a part of a series.
+    bool counts(double now) const;
     void fire(GestureEvent event, GestureSource source, double now, GestureOutput &output);
     void loseHand();
     void showTap(double now, GestureOutput &output);
@@ -163,12 +176,30 @@ private:
     Gap middle_;
     // How far the fingers opened since the last pinch.
     float reopened_ = 10.0f;
+    // When there was last no gap to measure, as in a fist.
+    double folded_ = -100.0;
     Finger pinch_ = Finger::None;
     PinchUse pinchUse_ = PinchUse::Undecided;
     double pinchStart_ = -100.0;
     float pinchX_ = 0.0f;
     float pinchY_ = 0.0f;
     float pinchTravel_ = 0.0f;
+    // Where the closed fingers rest, and since when.
+    float restX_ = 0.0f;
+    float restY_ = 0.0f;
+    double restingSince_ = -100.0;
+    bool rested_ = false;
+    // Where a hand that moved while the fingers closed turned around, and the way it came (-1 or 1).
+    float turnaroundX_ = 0.0f;
+    float turnaroundY_ = 0.0f;
+    float cameFrom_ = 0.0f;
+    double turnaroundAt_ = -100.0;
+    // This pull began at a turnaround.
+    bool fluid_ = false;
+    // The last pull that was far enough, whether or not it turned a page.
+    double lastPull_ = -100.0;
+    float lastPullDirection_ = 0.0f;
+    Bump bump_;
     int openFrames_ = 0;
     float turnProgress_ = 0.0f;
     float turnSpeed_ = 0.0f;
@@ -185,4 +216,4 @@ private:
     double rearmSince_ = -1.0;
 };
 
-} // namespace ultrapdf
+} // namespace ultrareader

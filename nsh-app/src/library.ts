@@ -18,6 +18,8 @@ export interface KnownDocument {
   position: number;
   /** When it was read last, in milliseconds, or 0 when that is not known. */
   readAt: number;
+  /** In a book: the place in the text the page starts with, which finds it again in another layout. */
+  place?: string;
   /** How its pages were shown. A document kept by an older version has none. */
   view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout };
 }
@@ -46,6 +48,7 @@ function complete(item: KnownDocument): KnownDocument {
     ...item,
     position: item.position >= 0 && item.position <= 1 ? item.position : 0,
     readAt: Number.isFinite(item.readAt) ? item.readAt : 0,
+    place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
     view: view && FIT_MODES.includes(view.fitMode) && VIEW_MODES.includes(view.viewMode) &&
       PAGE_LAYOUTS.includes(view.pageLayout) ? view : undefined,
   };

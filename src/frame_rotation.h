@@ -2,8 +2,8 @@
 
 #include "video_frame.h"
 
-namespace ultrapdf {
+namespace ultrareader {
 
 VideoFrame rotateFrame(const VideoFrame &input, int degrees);
 
-} // namespace ultrapdf
+} // namespace ultrareader

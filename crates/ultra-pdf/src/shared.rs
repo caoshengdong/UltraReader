@@ -1,0 +1,113 @@
+//! The one document of the process, for an application that shows one at a time: what
+//! `ultra_pdf_open` and its companions were. Every function may be called from any thread.
+//!
+//! A call works on the document that was open when it began, and that document stays alive
+//! until the call ends, whatever is opened or closed meanwhile.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::{Document, Image, OpenError, PageSize, SearchResults, TextSelection, json};
+
+struct Open {
+    document: Arc<Document>,
+    // Read once when the document is opened: both are asked for often.
+    sizes: Vec<PageSize>,
+    title: String,
+}
+
+static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+
+fn open_now<T>(read: impl FnOnce(Option<&Open>) -> T) -> T {
+    read(OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref())
+}
+
+/// The open document, if there is one.
+pub fn document() -> Option<Arc<Document>> {
+    open_now(|open| open.map(|open| open.document.clone()))
+}
+
+/// Opens the PDF at `path` in place of the open document. An open document stays open when
+/// another one cannot be opened. An empty password is none.
+pub fn open(path: impl AsRef<Path>, password: &str) -> Result<(), OpenError> {
+    let document = Document::open(path, password)?;
+    let opened = Open { sizes: document.page_sizes(), title: document.title(), document: Arc::new(document) };
+    let before = OPEN.lock().unwrap_or_else(PoisonError::into_inner).replace(opened);
+    // Closed here, where nothing waits for it.
+    drop(before);
+    Ok(())
+}
+
+/// Closes the open document.
+pub fn close() {
+    let before = OPEN.lock().unwrap_or_else(PoisonError::into_inner).take();
+    drop(before);
+}
+
+/// Draws a small page once, so that the first page of a document does not wait. Call it from
+/// another thread when the application starts.
+pub fn warm() {
+    crate::warm_up_renderer();
+}
+
+/// The number of pages, 0 without a document.
+pub fn page_count() -> i32 {
+    open_now(|open| open.map_or(0, |open| open.sizes.len() as i32))
+}
+
+/// The title of the document, empty without one.
+pub fn title() -> String {
+    open_now(|open| open.map(|open| open.title.clone()).unwrap_or_default())
+}
+
+/// The size of a page in points.
+pub fn page_size(page: i32) -> Option<PageSize> {
+    open_now(|open| usize::try_from(page).ok().and_then(|page| open?.sizes.get(page).copied()))
+}
+
+/// The size of every page in points.
+pub fn page_sizes() -> Vec<PageSize> {
+    open_now(|open| open.map(|open| open.sizes.clone()).unwrap_or_default())
+}
+
+/// `[{"title","page","depth"}]`, pages from 0 and -1 for a heading without one.
+pub fn outline_json() -> String {
+    document().map_or_else(|| json::outline(&[]), |document| document.outline_json())
+}
+
+/// Searches from `page` on for a short time, so that pages can be drawn in between.
+/// `{"matches": [{"page","before","text","after","rects"}], "next": the page to go on with}`
+pub fn search_json(query: &str, page: i32) -> String {
+    document().map_or_else(
+        || json::search(&SearchResults { matches: Vec::new(), next: page.max(0).saturating_add(1) }),
+        |document| document.search_json(query, page),
+    )
+}
+
+/// `{"text","rects"}` between two points of a page, or for the word at the first one.
+pub fn select_json(page: i32, from_x: f32, from_y: f32, to_x: f32, to_y: f32, word: bool) -> String {
+    document().map_or_else(
+        || json::selection(&TextSelection::default()),
+        |document| document.select_json(page, from_x, from_y, to_x, to_y, word),
+    )
+}
+
+/// `{"page","address"}`, or `null` where there is no link.
+pub fn link_json(page: i32, x: f32, y: f32) -> String {
+    document().map_or_else(|| json::link(None), |document| document.link_json(page, x, y))
+}
+
+/// `{"x","y","width","height"}` of what is printed on a page, 0..1, or `null` for an empty page.
+pub fn content_box_json(page: i32) -> String {
+    document().map_or_else(|| json::content_box(None), |document| document.content_box_json(page))
+}
+
+/// RGBA pixels of a page in the page colors of that number: 0 original, 1 sepia, 2 dark. A page
+/// too large for the limits comes with fewer pixels than asked for.
+pub fn render(page: i32, viewport_width: i32, viewport_height: i32, rotation: i32, pixel_ratio: f32,
+              colors: i32) -> Result<Image, String> {
+    match document() {
+        Some(document) => document.render_page(page, viewport_width, viewport_height, rotation, pixel_ratio, colors),
+        None => Err("没有可渲染的 PDF 页面".to_owned()),
+    }
+}

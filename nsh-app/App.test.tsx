@@ -4,8 +4,8 @@ import { fixtureUri, headless, onPlatform, openDocument, PAGE_ONE, PAGE_TWO, sav
 test("shows a clear empty state", async () => {
   if (onPlatform)
     return;
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux" });
-  expect(app.texts()).toContain("选择一个 PDF 开始阅读");
+  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN" });
+  expect(app.texts()).toContain("选择一本书或一份文档开始阅读");
   expect(app.count("下一页")).toBe(0);
   await saveScreenshot(app, "empty");
 });
@@ -50,7 +50,7 @@ test("opens, navigates and rotates a real PDF", async () => {
   await app.press("下一页");
   await app.waitFor(PAGE_TWO);
   await app.press("阅读设置");
-  await app.press("PDF 顺时针旋转");
+  await app.press("页面顺时针旋转");
   await app.press("页高");
   await app.press("连续滚动");
   await app.press("逐页翻阅");
@@ -88,18 +88,18 @@ test("a page wider than the window can be scrolled sideways", async () => {
 });
 
 headless("the start and error screens are centred", async () => {
-  const app = await open("./App.tsx", { width: 1000, height: 700, platform: "linux" });
+  const app = await open("./App.tsx", { width: 1000, height: 700, platform: "linux", locale: "zh-CN" });
   const expectCentred = (label: string) => {
     const box = app.layout(label);
     if (!box)
       throw new Error(`缺少“${label}”`);
     expect(Math.abs(box.x + box.width / 2 - 500)).toBeLessThanOrEqual(1);
   };
-  await app.waitFor("选择 PDF 文件");
-  expectCentred("text:选择一个 PDF 开始阅读");
-  expectCentred("选择 PDF 文件");
+  await app.waitFor("选择文件");
+  expectCentred("text:选择一本书或一份文档开始阅读");
+  expectCentred("选择文件");
   await app.dropFiles("id:app", [fixtureUri("missing.pdf")]);
-  await app.waitFor("text:无法打开 PDF");
+  await app.waitFor("text:无法打开文件");
   expectCentred("重新选择…");
 });
 
@@ -108,7 +108,7 @@ test("a narrow window keeps every main action", async () => {
   if (onPlatform)
     return;
   const app = await openDocument({ width: 640, height: 480 });
-  for (const label of ["上一页", "下一页", "开启手势", "打开 PDF…", "阅读设置"]) {
+  for (const label of ["上一页", "下一页", "开启手势", "打开文件…", "阅读设置"]) {
     const button = app.layout(label);
     if (!button)
       throw new Error(`窄窗口中缺少“${label}”`);
@@ -119,7 +119,7 @@ test("a narrow window keeps every main action", async () => {
 });
 
 test("fit modes include screen rotation and viewport limits", async () => {
-  const app = await open("./App.tsx", { width: 800, height: 600, platform: "linux" });
+  const app = await open("./App.tsx", { width: 800, height: 600, platform: "linux", locale: "zh-CN" });
   const store = await import("./src/store");
   store.readerSize.set({ width: 800, height: 600 });
   store.fitMode.set("auto");

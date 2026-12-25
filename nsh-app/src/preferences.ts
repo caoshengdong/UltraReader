@@ -1,15 +1,27 @@
 import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, documentId, documentPath, documentTitle, fitMode, pageColors, pageLayout, pagePosition, pages,
-  reopenLast, rotation, showSidebar, sidebarSize, sidebarTab, viewMode, zoom,
+  currentPage, documentId, documentPath, documentTitle, fitMode, FONT_SIZES, LINE_HEIGHTS, MARGINS, pageColors, pageLayout,
+  pagePlaces, pagePosition, pages, reopenLast, rotation, showSidebar, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, zoom,
 } from "./store";
-import type { PageColors, SidebarTab } from "./types";
+import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
 const STORAGE_KEY = "reading";
 const SAVE_DELAY = 400;
 const PAGE_COLORS: PageColors[] = ["original", "sepia", "dark"];
-const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline"];
+const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline", "notes"];
+
+/** What was kept of the book layout, as far as it is one the reader can choose. */
+function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSettings {
+  const one = <T,>(value: unknown, choices: T[], otherwise: T) => choices.find((choice) => choice === value) ?? otherwise;
+  return {
+    fontSize: one(saved?.fontSize, FONT_SIZES, TYPESET_DEFAULT.fontSize),
+    lineHeight: one(saved?.lineHeight, LINE_HEIGHTS, TYPESET_DEFAULT.lineHeight),
+    margin: one(saved?.margin, MARGINS, TYPESET_DEFAULT.margin),
+    family: one(saved?.family, ["serif", "sans"], TYPESET_DEFAULT.family),
+    justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
+  };
+}
 
 function restore<T>(value: unknown, choices: T[], apply: (choice: T) => void) {
   const choice = choices.find((candidate) => candidate === value);
@@ -30,6 +42,7 @@ export async function loadPreferences() {
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
       if (saved.sidebarSize >= 140 && saved.sidebarSize <= 300)
         sidebarSize.set(saved.sidebarSize);
+      typeset.set(knownTypeset(saved.typeset));
     });
   } catch {
     // Unreadable preferences are the same as none.
@@ -64,7 +77,7 @@ export function keepPreferences() {
     const value = JSON.stringify({
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
       showSidebar: showSidebar(), sidebarSize: Math.round(sidebarSize()),
-      sidebarTab: sidebarTab() === "outline" ? "outline" : "pages", reopenLast: reopenLast(),
+      sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(), typeset: typeset(),
     });
     preferences.schedule(() => Storage.setItem(STORAGE_KEY, value).catch(() => undefined));
   });
@@ -74,6 +87,7 @@ export function keepPreferences() {
       id: documentId(), title: documentTitle(), path: documentPath(), page: currentPage(),
       pageCount: pages().length, zoom: zoom(), rotation: rotation(), position: pagePosition(),
       view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout() },
+      place: pagePlaces()[currentPage() - 1],
     };
     if (item.id === "")
       return;

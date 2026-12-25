@@ -1,0 +1,9 @@
+[package]
+name = "ultra-book-model"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "What a book is made of, whatever file it came from"
+publish = false
+
+[workspace]

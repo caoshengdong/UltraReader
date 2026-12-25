@@ -1,0 +1,135 @@
+//! Reads PDFs through PDFium: pages as pixels, their text, links and the outline.
+//!
+//! A [`Document`] is an open PDF. PDFium is not safe to use from several threads, so every call
+//! into it, from any document, waits for one lock that the whole process shares: documents can
+//! be used from any thread, one call at a time.
+//!
+//! [`shared`] holds one document for the whole process, as an application with one open
+//! document wants it, and [`json`] writes the answers as the text the interface reads.
+
+mod colors;
+mod document;
+pub mod json;
+pub mod shared;
+mod sys;
+pub mod unicode;
+
+pub use colors::{PageColors, apply_page_colors, recolor};
+pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer};
+
+/// The order of the four bytes of a pixel: blue or red first, alpha last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PixelOrder {
+    #[default]
+    Bgra,
+    Rgba,
+}
+
+/// A rendered page: rows of pixels of four bytes from the top, opaque.
+///
+/// The pixels are the memory that PDFium drew into. Nothing copies them: a page on a large
+/// screen is tens of megabytes, and every copy of it takes longer than drawing it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+    pub order: PixelOrder,
+}
+
+impl Image {
+    /// The pixels alone, without a copy.
+    pub fn into_pixels(self) -> Vec<u8> {
+        self.pixels
+    }
+}
+
+impl std::ops::Deref for Image {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+impl AsRef<[u8]> for Image {
+    fn as_ref(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+/// The most pixels of one side of a rendered page. A page that would be larger is rendered with
+/// fewer pixels and shown enlarged.
+pub const MAXIMUM_IMAGE_SIDE: i32 = 8192;
+/// The most pixels of a rendered page.
+pub const MAXIMUM_IMAGE_PIXELS: usize = 32_000_000;
+
+/// The size of a page in points.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PageSize {
+    pub width: f32,
+    pub height: f32,
+}
+
+/// 0..1 of the page as it is shown without extra rotation, from its top left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PagePoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl PagePoint {
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// A part of a page, in the measure of [`PagePoint`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PageRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A heading of the outline. `page` is -1 for a heading that leads nowhere.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OutlineItem {
+    pub title: String,
+    pub page: i32,
+    pub depth: i32,
+}
+
+/// A place where the text searched for was found.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TextMatch {
+    pub rects: Vec<PageRect>,
+    /// The words around the match, to recognize it in a list.
+    pub before: String,
+    pub text: String,
+    pub after: String,
+}
+
+/// What a search found in a short time.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SearchResults {
+    /// The matches and the pages they are on, in reading order.
+    pub matches: Vec<(i32, TextMatch)>,
+    /// The page to go on with.
+    pub next: i32,
+}
+
+/// Selected text and where it is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TextSelection {
+    pub text: String,
+    pub rects: Vec<PageRect>,
+}
+
+/// A link leads to a page of the document, or to an address outside it and then `page` is -1.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PageLink {
+    pub page: i32,
+    pub address: String,
+}

@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 struct HandPoint {
     float x = 0.0f;
@@ -35,4 +35,4 @@ HandFeatures analyzeHand(const HandLandmarks &points);
 // The fingers point up, give or take 65 degrees. Takes the landmarks as the frame shows them.
 bool isRaised(const HandLandmarks &points);
 
-} // namespace ultrapdf
+} // namespace ultrareader

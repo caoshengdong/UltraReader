@@ -11,7 +11,7 @@
 
 #include <onnxruntime_cxx_api.h>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 class GestureEngine {
 public:
@@ -53,4 +53,4 @@ private:
     std::optional<Region> tracked_;
 };
 
-} // namespace ultrapdf
+} // namespace ultrareader

@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 class GestureEngine;
 
@@ -33,6 +33,9 @@ struct GestureUpdate {
     // Every connected camera, and the one in use.
     std::vector<std::string> cameras;
     std::string camera;
+    bool recording = false;
+    // Why nothing is recorded although it should be.
+    std::string recordingError;
 };
 
 class GestureController {
@@ -52,6 +55,10 @@ public:
     void setPreviewEnabled(bool enabled);
     void setFrameRotation(int degrees);
     void resetTracking();
+    // Keeps the camera images in this directory from now on. An empty path ends that.
+    void setRecording(const std::filesystem::path &directory);
+    // What the reader is asked to do right now, for the recording.
+    void setLabel(const std::string &label);
     GestureUpdate takeUpdate();
 
 private:
@@ -77,7 +84,9 @@ private:
     GestureSource source_ = GestureSource::None;
     GestureUpdate state_;
     std::string preferredCamera_;
+    std::filesystem::path recordings_;
+    std::string label_;
     std::jthread thread_;
 };
 
-} // namespace ultrapdf
+} // namespace ultrareader

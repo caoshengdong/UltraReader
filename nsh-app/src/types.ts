@@ -10,12 +10,34 @@ export interface OutlineItem {
   depth: number;
 }
 
+/** A PDF keeps its pages as they are; a book is laid out on pages here; a comic is a picture a page. */
+export type DocumentKind = "pdf" | "book" | "comic";
+
 export interface DocumentInfo {
   /** Names the document by its content, wherever its file is. */
   id: string;
   title: string;
   pages: PageInfo[];
   outline: OutlineItem[];
+  kind?: DocumentKind;
+  /** For a book: the place in its text that each page starts with. */
+  places?: string[];
+}
+
+/** How books are laid out. Sizes are in points. */
+export interface TypesetSettings {
+  fontSize: number;
+  lineHeight: number;
+  margin: number;
+  family: "serif" | "sans";
+  justify: boolean;
+}
+
+/** Where the notes of a book are once it is laid out anew. Pages count from 0. */
+export interface Located {
+  page: number;
+  bookmarks: number[];
+  highlights: { page: number; rects: PageRect[] }[][];
 }
 
 /** A part of a page, 0..1 from its top left corner, before the reader rotates it. */
@@ -35,10 +57,25 @@ export interface TextMatch {
   rects: PageRect[];
 }
 
+/** Selected text, with where it is on each of its pages, in reading order. */
 export interface TextSelection {
-  page: number;
   text: string;
+  parts: SelectedPart[];
+}
+
+/** The selected text of one page. In a book, `from` and `to` name it whatever the layout. */
+export interface SelectedPart {
+  page: number;
   rects: PageRect[];
+  from?: string;
+  to?: string;
+}
+
+/** A place on a page: `page` from 0, `x` and `y` 0..1 before the reader rotates the page. */
+export interface PagePlace {
+  page: number;
+  x: number;
+  y: number;
 }
 
 /** What turned the page: a held palm or fist, a double pinch, or a page pulled between two fingers. */
@@ -73,6 +110,8 @@ export interface GestureSnapshot {
   camera: string;
   /** The names of the connected cameras. */
   cameras: string[];
+  /** "on" while the camera images are kept, empty, or why they are not. */
+  recording: string;
   preview: string | null;
 }
 
@@ -82,5 +121,5 @@ export type ViewMode = "continuous" | "single";
 /** `cover`: two pages side by side, the first one alone as in a printed book. */
 export type PageLayout = "single" | "double" | "cover";
 export type PageColors = "original" | "sepia" | "dark";
-export type SidebarTab = "pages" | "outline" | "search";
+export type SidebarTab = "pages" | "outline" | "notes" | "search";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";

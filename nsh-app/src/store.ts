@@ -1,19 +1,39 @@
+import { t, tn } from "./i18n";
 import { batch, computed, createAnimatedValue, reduceMotion, signal } from "nsh";
 import { windowState } from "nsh/desktop";
 import type { ListRef, ScrollRef } from "nsh";
 import { toast } from "nsh-omarchy";
-import { Gestures, Pdf } from "ultra-pdf-reader-native";
+import { Pdf } from "ultra-reader-native";
+import { sendCameraTurn } from "./camera-turn";
 import { recall } from "./library";
+import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark } from "./notes";
 import type { KnownDocument } from "./library";
 import type {
-  DocumentInfo, FitMode, OutlineItem, PageColors, PageInfo, PageLayout, SidebarTab, TextSelection, ViewMode,
+  DocumentInfo, DocumentKind, FitMode, Located, OutlineItem, PageColors, PageInfo, PageLayout, PageRect, SidebarTab,
+  TextSelection, TypesetSettings, ViewMode,
 } from "./types";
 
-export const documentTitle = signal("Ultra PDF Reader");
+export const documentTitle = signal("UltraReader");
 /** The open document's `DocumentInfo.id`, or an empty text. */
 export const documentId = signal("");
 /** Where the open document's file is. */
 export const documentPath = signal("");
+export const documentKind = signal<DocumentKind>("pdf");
+/** For a book: the place in its text that each page starts with. */
+export const pagePlaces = signal<string[]>([]);
+export const TYPESET_DEFAULT: TypesetSettings = { fontSize: 11.5, lineHeight: 1.55, margin: 42, family: "serif", justify: true };
+/** What the reader chooses among. */
+export const FONT_SIZES = [8, 9, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28];
+export const LINE_HEIGHTS = [1.35, 1.55, 1.8];
+export const MARGINS = [28, 42, 60];
+/** How books are laid out. */
+export const typeset = signal<TypesetSettings>(TYPESET_DEFAULT);
+/** What has to follow a new layout of the open book, such as the places of what a search found. */
+export const afterLayout: (() => void)[] = [];
+/** A book is being laid out anew. */
+export const typesetting = signal(false);
+/** What the reader opens: a PDF, and the books that are laid out on pages here. */
+export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz"];
 export const pages = signal<PageInfo[]>([]);
 export const outline = signal<OutlineItem[]>([]);
 export const currentPage = signal(1);
@@ -42,6 +62,54 @@ export const passwordRequest = signal<{ source: DocumentSource; message: string 
 /** A web address in the document that the reader pressed. */
 export const linkRequest = signal("");
 
+/** What is printed on the pages, 0..1 of a page, while the white margins are cut off; else null. */
+export const cropBox = signal<PageRect | null>(null);
+const CROP_SAMPLES = 16;
+let cropGeneration = 0;
+
+/**
+ * Finds the margins that all pages have in common, from pages all over the document. One box
+ * for all of them keeps the pages the same size, and what is printed in a margin of some page.
+ */
+export async function findCropBox() {
+  const own = ++cropGeneration;
+  const count = pages().length;
+  if (!notes().crop || count === 0) {
+    cropBox.set(null);
+    return;
+  }
+  const samples = [...new Set(Array.from({ length: Math.min(count, CROP_SAMPLES) },
+    (_, index) => Math.floor(index * count / Math.min(count, CROP_SAMPLES))))];
+  let left = 1, top = 1, right = 0, bottom = 0;
+  for (const page of samples) {
+    const box = JSON.parse(await Pdf.contentBox(page).catch(() => "null")) as PageRect | null;
+    if (own !== cropGeneration)
+      return;
+    if (!box)
+      continue;
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  // Margins too thin to matter are left alone.
+  const worth = right > left && bottom > top && (right - left < 0.96 || bottom - top < 0.96);
+  cropBox.set(worth ? { x: left, y: top, width: right - left, height: bottom - top } : null);
+}
+
+/** Cuts the white margins off the pages of this document, or shows them again. */
+export function toggleCrop() {
+  if (pages().length === 0)
+    return;
+  setCrop(!notes().crop);
+  void findCropBox().then(() => {
+    if (notes().crop && cropBox() === null)
+      toast({ id: "crop", title: t("这份文档的页边已经很窄"), description: t("没有可以裁掉的白边。"), timeout: 2500 });
+  });
+}
+
+/** The height of the row of tabs, with its border. */
+export const TABS_HEIGHT = 33;
 /** The space between two pages side by side. */
 export const SPREAD_GAP = 4;
 const MIN_ZOOM = 0.5;
@@ -51,6 +119,18 @@ interface DocumentSource {
   path: string;
   open: (password: string) => Promise<string>;
 }
+
+/** A document in a tab. One of them is shown: the native side holds one document at a time. */
+export interface OpenDocument {
+  id: string;
+  path: string;
+  title: string;
+}
+
+/** The documents in tabs, in the order they were opened. */
+export const openDocuments = signal<OpenDocument[]>([]);
+/** The passwords typed since the reader started, by path, so that going back to a tab does not ask again. Never saved. */
+const sessionPasswords = new Map<string, string>();
 
 /** The pages that are shown together, by index. */
 export const spreads = computed<number[][]>(() => {
@@ -85,19 +165,27 @@ export const pageShift = createAnimatedValue(0);
 /** Where the document is scrolled to, as its scroll view last reported. */
 export const scrollOffset = { y: 0, max: 0 };
 
-/** The pages the reader jumped away from, to go back to. */
+/** The pages the reader jumped away from, to go back to, and the ones gone back from. */
 const history = signal<number[]>([]);
+const future = signal<number[]>([]);
 export const canGoBack = () => history().length > 0;
+export const canGoForward = () => future().length > 0;
 
 export function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
 }
 
-function applyMetadata(metadata: DocumentInfo, source: DocumentSource) {
+function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: Located | null) {
   const known = recall(metadata.id);
-  const page = Math.max(1, Math.min(metadata.pages.length, known?.page ?? 1));
+  // A book is found again by its text: its pages are others when it is set in another size.
+  const remembered = located && known?.place ? located.page + 1 : known?.page ?? 1;
+  const page = Math.max(1, Math.min(metadata.pages.length, remembered));
+  if (located)
+    moveNotes(metadata.id, located);
   batch(() => {
     documentId.set(metadata.id);
+    documentKind.set(metadata.kind ?? "pdf");
+    pagePlaces.set(metadata.places ?? []);
     documentPath.set(source.path);
     documentTitle.set(metadata.title);
     pages.set(metadata.pages);
@@ -114,18 +202,25 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource) {
     documentError.set("");
     selection.set(null);
     history.set([]);
+    future.set([]);
+    openNotes(metadata.id);
+    cropBox.set(null);
+    const tab = { id: metadata.id, path: source.path, title: metadata.title };
+    openDocuments.set(openDocuments().some(({ id }) => id === tab.id)
+      ? openDocuments().map((other) => other.id === tab.id ? tab : other) : [...openDocuments(), tab]);
     if (sidebarTab() === "search")
       sidebarTab.set("pages");
     documentVersion.update((version) => version + 1);
   });
   scrollOffset.y = 0;
+  void findCropBox();
   if (known && known.position > 0)
     restorePosition(known.position, openGeneration);
   if (page > 1) {
     setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: page - 1, animated: false }), 50);
     toast({
-      id: "resumed", title: `已回到上次读到的第 ${page} 页`,
-      action: { label: "从头开始", onAction: () => goToPage(1) },
+      id: "resumed", title: t("已回到上次读到的第 {0} 页", page),
+      action: { label: t("从头开始"), onAction: () => goToPage(1) },
     });
   }
 }
@@ -155,24 +250,53 @@ export function keepPosition() {
   }, 250);
 }
 
-export async function openDocument(source: DocumentSource, password = "") {
+/**
+ * What changes the open document on the native side goes one after the other, each with what
+ * it changes here: opening a file while a book is laid out anew would mix up the two.
+ */
+let turns: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = turns.then(work, work);
+  turns = turn.catch(() => undefined);
+  return turn;
+}
+
+/** Where a place of the open book and the notes of the book are in its layout. */
+async function locate(id: string, position: string) {
+  const answer = await Pdf.locate(JSON.stringify({ position, ...notePlaces(id) })).catch(() => "");
+  return answer === "" ? null : JSON.parse(answer) as Located;
+}
+
+export function openDocument(source: DocumentSource, password = "") {
   const generation = ++openGeneration;
   loading.set(true);
   documentError.set("");
+  return inTurn(() => openInTurn(source, password, generation));
+}
+
+async function openInTurn(source: DocumentSource, password: string, generation: number) {
   try {
-    const metadata = JSON.parse(await source.open(password)) as DocumentInfo;
+    const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
+    const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
+    const located = "locked" in metadata || metadata.kind !== "book" ? null
+      : await locate(metadata.id, recall(metadata.id)?.place ?? "");
     if (generation !== openGeneration)
       return;
+    if ("locked" in metadata) {
+      sessionPasswords.delete(source.path);
+      passwordRequest.set({ source, message: metadata.locked === "wrong" && password !== "" ? t("密码不正确，请重新输入") : "" });
+      return;
+    }
+    if (password !== "")
+      sessionPasswords.set(source.path, password);
     passwordRequest.set(null);
-    applyMetadata(metadata, source);
+    applyMetadata(metadata, source, located);
   } catch (error) {
     if (generation !== openGeneration)
       return;
     const message = errorText(error);
-    if (message.includes("密码"))
-      passwordRequest.set({ source, message: password ? message : "" });
-    else if (pages().length > 0)
-      toast({ id: "open-failed", title: "无法打开 PDF", description: message, kind: "error" });
+    if (pages().length > 0)
+      toast({ id: "open-failed", title: t("无法打开文件"), description: tn(message), kind: "error" });
     else
       documentError.set(message);
   } finally {
@@ -185,22 +309,139 @@ export function openPdfPath(path: string) {
   return openDocument({ path, open: (password) => Pdf.open(path, password) });
 }
 
-/** Opens the first PDF among dropped files. */
+/** Opens several files, each in a tab, and shows the first one. */
+export async function openPaths(paths: string[]) {
+  const files = paths.filter((path) => path !== "");
+  for (const path of files.slice(1))
+    await openPdfPath(path);
+  if (files[0])
+    await openPdfPath(files[0]);
+}
+
+/** Shows the document of another tab. Its place and layout come back as they were left. */
+export function switchDocument(id: string) {
+  const target = openDocuments().find((item) => item.id === id);
+  if (target && id !== documentId())
+    void openPdfPath(target.path);
+}
+
+/** To the tab after or before the shown one, around the ends. */
+export function cycleDocument(delta: number) {
+  const list = openDocuments();
+  const at = list.findIndex((item) => item.id === documentId());
+  if (at >= 0 && list.length > 1)
+    switchDocument(list[(at + delta + list.length) % list.length].id);
+}
+
+/** Closes a tab, the shown one by default. The tab beside it takes its place. */
+export function closeDocument(id = documentId()) {
+  const list = openDocuments();
+  const at = list.findIndex((item) => item.id === id);
+  if (at < 0)
+    return;
+  const rest = list.filter((item) => item.id !== id);
+  openDocuments.set(rest);
+  if (id !== documentId())
+    return;
+  const next = rest[Math.min(at, rest.length - 1)];
+  if (next) {
+    void openPdfPath(next.path);
+    return;
+  }
+  ++openGeneration;
+  batch(() => {
+    pages.set([]);
+    outline.set([]);
+    documentId.set("");
+    documentKind.set("pdf");
+    pagePlaces.set([]);
+    documentPath.set("");
+    documentTitle.set("UltraReader");
+    documentError.set("");
+    loading.set(false);
+    selection.set(null);
+    history.set([]);
+    future.set([]);
+    openNotes("");
+    cropBox.set(null);
+    documentVersion.update((version) => version + 1);
+  });
+  void inTurn(() => Pdf.close()).catch(() => undefined);
+}
+
+/**
+ * Sets how books are laid out. The open book is laid out anew, and stays at the words the
+ * reader was at; its bookmarks and highlights go where their text is now.
+ */
+export function setTypeset(changes: Partial<TypesetSettings>) {
+  typeset.set({ ...typeset(), ...changes });
+  return applyTypeset();
+}
+
+let typesetWaits = false;
+
+/** Tells the typesetter the settings. Changes that come while it works are laid out once, at the end. */
+export async function applyTypeset() {
+  if (typesetting()) {
+    typesetWaits = true;
+    return;
+  }
+  typesetting.set(true);
+  try {
+    do {
+      typesetWaits = false;
+      await inTurn(async () => {
+        const id = documentId();
+        const position = pagePlaces()[currentPage() - 1] ?? "";
+        const answer = await Pdf.typeset(JSON.stringify(typeset()));
+        if (answer === "" || id === "")
+          return;
+        const laidOut = JSON.parse(answer) as DocumentInfo;
+        const located = await locate(id, position);
+        if (located)
+          moveNotes(id, located);
+        batch(() => {
+          pages.set(laidOut.pages);
+          outline.set(laidOut.outline);
+          pagePlaces.set(laidOut.places ?? []);
+          currentPage.set(Math.max(1, Math.min(laidOut.pages.length, (located?.page ?? 0) + 1)));
+          pagePosition.set(0);
+          selection.set(null);
+          history.set([]);
+          future.set([]);
+          documentVersion.update((version) => version + 1);
+        });
+        scrollOffset.y = 0;
+        afterLayout.forEach((follow) => follow());
+        // The margins are part of the layout.
+        void findCropBox();
+        setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: currentPage() - 1, animated: false }), 50);
+      });
+    } while (typesetWaits);
+  } catch (error) {
+    toast({ id: "typeset-failed", title: t("无法重新排版"), description: tn(errorText(error)), kind: "error" });
+  } finally {
+    typesetting.set(false);
+  }
+}
+
+/** Opens the books and PDFs among dropped files. */
 export function openDropped(uris: string[]) {
-  const uri = uris.find((candidate) => /^file:.*\.pdf$/i.test(candidate));
-  if (uri)
-    void openPdfPath(decodeURIComponent(uri.replace(/^file:\/\/[^/]*/, "")));
+  const kinds = new RegExp(`^file:.*\\.(${FILE_TYPES.join("|")})$`, "i");
+  const files = uris.filter((candidate) => kinds.test(candidate));
+  if (files.length > 0)
+    void openPaths(files.map((uri) => decodeURIComponent(uri.replace(/^file:\/\/[^/]*/, ""))));
   else
-    toast({ id: "open-failed", title: "请拖入 PDF 文件", kind: "warning" });
+    toast({ id: "open-failed", title: t("请拖入电子书或 PDF 文件"), kind: "warning" });
 }
 
 export async function pickPdf() {
   try {
-    const path = await Pdf.pick();
+    const path = await Pdf.pick(t("打开文件"), t("电子书和 PDF"));
     if (path !== "")
       await openPdfPath(path);
   } catch (error) {
-    toast({ id: "open-failed", title: "无法显示文件选择窗口", description: errorText(error), kind: "error" });
+    toast({ id: "open-failed", title: t("无法显示文件选择窗口"), description: tn(errorText(error)), kind: "error" });
   }
 }
 
@@ -209,9 +450,9 @@ export async function openKnown({ path, title }: KnownDocument) {
   if (await Pdf.exists(path))
     return openPdfPath(path);
   toast({
-    id: "open-failed", title: `找不到“${title}”`,
-    description: "文件可能已移动或删除。重新选择后，会回到上次读到的位置。", kind: "warning",
-    action: { label: "重新选择…", onAction: () => void pickPdf() },
+    id: "open-failed", title: t("找不到“{0}”", title),
+    description: t("文件可能已移动或删除。重新选择后，会回到上次读到的位置。"), kind: "warning",
+    action: { label: t("重新选择…"), onAction: () => void pickPdf() },
   });
 }
 
@@ -248,8 +489,10 @@ export function goToPage(page: number) {
 export function jumpToPage(page: number) {
   const from = currentPage();
   goToPage(page);
-  if (currentPage() !== from)
+  if (currentPage() !== from) {
     history.set([...history().slice(-49), from]);
+    future.set([]);
+  }
 }
 
 export function goBack() {
@@ -257,7 +500,32 @@ export function goBack() {
   if (last === undefined)
     return;
   history.set(history().slice(0, -1));
+  future.set([...future(), currentPage()]);
   goToPage(last);
+}
+
+/** To the page that `goBack` left. */
+export function goForward() {
+  const next = future().at(-1);
+  if (next === undefined)
+    return;
+  future.set(future().slice(0, -1));
+  history.set([...history(), currentPage()]);
+  goToPage(next);
+}
+
+/** What a bookmark of a page is called: the heading the page is under, or its number. */
+export function bookmarkTitle(page: number) {
+  const heading = outline().filter((item) => item.page >= 0 && item.page <= page).at(-1);
+  return heading?.title.trim() || t("第 {0} 页", page + 1);
+}
+
+export function toggleCurrentBookmark() {
+  if (pages().length === 0)
+    return;
+  const page = currentPage() - 1;
+  const added = toggleBookmark(page, bookmarkTitle(page), pagePlaces()[page] ?? "");
+  toast({ id: "bookmark", title: added ? t("已为第 {0} 页添加书签", page + 1) : t("已移除第 {0} 页的书签", page + 1), timeout: 1500 });
 }
 
 /** Turns `delta` screens: two pages at a time where two are shown. */
@@ -319,12 +587,12 @@ export function rotateScreen(delta = 90) {
   const angle = (screenRotation() + delta + 360) % 360;
   screenRotation.set(angle);
   setViewMode("single");
-  Gestures.rotation(angle);
+  sendCameraTurn(angle);
 }
 
 export function resetScreenRotation() {
   screenRotation.set(0);
-  Gestures.rotation(0);
+  sendCameraTurn(0);
 }
 
 /** Keeps the reader's place when the pages are arranged anew. */
@@ -370,7 +638,7 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const availableWidth = Math.max(1, viewportWidth - 48 - gaps -
     (previewVisible && !bottomThumbnails ? sidebarSize() : 0));
   const availableHeight = Math.max(1, viewportHeight - 48 -
-    (bounds ? 56 : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
+    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
   const horizontal = availableWidth / spreadWidth;
   const vertical = availableHeight / spreadHeight;
   const scale = (fitMode() === "width" ? horizontal

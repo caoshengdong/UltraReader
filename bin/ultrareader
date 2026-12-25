@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+prefix="${ULTRAREADER_HOME:-$HOME/.local}"
+export LD_LIBRARY_PATH="$prefix/lib/ultrareader${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$prefix/lib/ultrareader/UltraReader" "$@"

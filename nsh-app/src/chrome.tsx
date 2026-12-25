@@ -1,21 +1,29 @@
+import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
 import { currentWindow, windowState } from "nsh/desktop";
 import {
-  Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Shortcut, Switch,
+  Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Select, Shortcut, Switch,
   Tab, Tabs, Title, toast, Tooltip as TooltipLabel,
 } from "nsh-omarchy";
 import { Tooltip } from "nsh/base";
 import type { IconName } from "nsh-omarchy";
+import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
-  canGoBack, changePage, changeZoom, currentPage, currentSpread, documentError, documentTitle, fitMode, goBack,
-  jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages, passwordRequest,
+  canGoBack, canGoForward, changePage, changeZoom, currentPage, currentSpread, documentError, documentTitle, fitMode, goBack,
+  closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
+  documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
+  passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, screenRotation,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, spreadIndexOf, spreads, viewMode, zoom,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
+import { bookmarkOn, notes } from "./notes";
 import { closeSearch, openSearch, searchOpen } from "./search";
 import { Logo } from "./logo";
+import { Sideways } from "./parts";
+import { GlyphButton } from "./icons";
+import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import type { FitMode, PageColors, PageLayout, ViewMode } from "./types";
 
@@ -54,10 +62,15 @@ function ToolButton(props: {
   );
 }
 
+/** A thin line between the groups of the toolbar. */
+function Divider() {
+  return <View class="bg-border" style={{ width: 1, height: 16, marginHorizontal: 4 }} />;
+}
+
 const LAYOUTS: { layout: PageLayout; label: string; shortcut: string; places: boolean[] }[] = [
-  { layout: "single", label: "单页", shortcut: "mod-1", places: [true] },
-  { layout: "double", label: "双页", shortcut: "mod-2", places: [true, true] },
-  { layout: "cover", label: "双页（封面单独一页）", shortcut: "mod-3", places: [false, true] },
+  { layout: "single", label: tr("单页"), shortcut: "mod-1", places: [true] },
+  { layout: "double", label: tr("双页"), shortcut: "mod-2", places: [true, true] },
+  { layout: "cover", label: tr("双页（封面单独一页）"), shortcut: "mod-3", places: [false, true] },
 ];
 
 /** The page layouts, each drawn as the pages it shows. */
@@ -68,10 +81,10 @@ function LayoutButtons() {
         const selected = () => pageLayout() === layout;
         return (
           <View
-            class={`flex-row items-center justify-center hover:bg-muted ${selected() ? "bg-muted" : ""}`}
+            class={`flex-row items-center justify-center hover:bg-accent ${selected() ? "bg-accent" : ""}`}
             style={{ width: 28, height: 28, gap: 1 }}
-            role="button" accessibilityLabel={label} accessibilityState={{ selected: selected() }}
-            tooltip={<Hint label={label} shortcut={shortcut} />} onPress={() => setPageLayout(layout)}
+            role="button" accessibilityLabel={t(label)} accessibilityState={{ selected: selected() }}
+            tooltip={<Hint label={t(label)} shortcut={shortcut} />} onPress={() => setPageLayout(layout)}
           >
             {places.map((filled) => (
               <View
@@ -94,71 +107,123 @@ export function ReaderToolbar() {
     <View>
       <View
         desktop={{ windowDrag: true }}
-        class="flex-row items-center gap-3 border-b border-border px-3 py-2"
-        style={{ paddingLeft: platform.os === "macos" && screenRotation() === 0 ? 80 : 12 }}
+        class="flex-row items-center gap-3 border-b border-border px-3"
+        style={{ height: 44, paddingLeft: platform.os === "macos" && screenRotation() === 0 ? 80 : 12 }}
       >
         <View class="flex-1 flex-row items-center gap-2" style={{ minWidth: 0 }}>
           <If when={hasDocument()}>
             <ToolButton
-              icon="menu" label="显示或隐藏侧栏" shortcut="mod-t" selected={showSidebar}
+              icon="menu" label={t("显示或隐藏侧栏")} shortcut="mod-t" selected={showSidebar}
               onPress={() => showSidebar.update((shown) => !shown)}
             />
           </If>
+          <If when={hasDocument() && (canGoBack() || canGoForward())}>
+            <View class="flex-row items-center">
+              <ToolButton icon="arrow-left" label={t("回到跳转前的页面")} shortcut="mod-[" disabled={() => !canGoBack()} onPress={goBack} />
+              <ToolButton icon="arrow-right" label={t("前进到返回前的页面")} shortcut="mod-]" disabled={() => !canGoForward()} onPress={goForward} />
+            </View>
+          </If>
           <If when={!narrow()}>
-            <Text class="flex-1 text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>{documentTitle()}</Text>
+            <Text class="flex-1 text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>{documentTitle()}</Text>
           </If>
         </View>
         <If when={hasDocument()}>
           <View class="flex-row items-center gap-1">
-            <ToolButton icon="chevron-left" label="上一页" shortcut="left" disabled={() => spreadIndexOf(currentPage()) <= 0} onPress={() => changePage(-1)} />
+            <ToolButton icon="chevron-left" label={t("上一页")} shortcut="left" disabled={() => spreadIndexOf(currentPage()) <= 0} onPress={() => changePage(-1)} />
             <Input
-              value={`${currentPage()}`} accessibilityLabel="当前页码" style={{ width: 52 }}
+              value={`${currentPage()}`} accessibilityLabel={t("当前页码")} style={{ width: 52 }}
               onSubmit={({ value }) => jumpToPage(Number.parseInt(value, 10))}
             />
             <Caption>{`/ ${pages().length}`}</Caption>
-            <ToolButton icon="chevron-right" label="下一页" shortcut="right" disabled={() => spreadIndexOf(currentPage()) >= spreads().length - 1} onPress={() => changePage(1)} />
+            <ToolButton icon="chevron-right" label={t("下一页")} shortcut="right" disabled={() => spreadIndexOf(currentPage()) >= spreads().length - 1} onPress={() => changePage(1)} />
           </View>
           <If when={!narrow()}>
-            <View class="flex-row items-center gap-1">
-              <ToolButton icon="minus" label="缩小" shortcut="minus" disabled={() => zoom() <= 0.5} onPress={() => changeZoom(-0.25)} />
+            <Divider />
+            <View class="flex-row items-center">
+              <ToolButton icon="minus" label={t("缩小")} shortcut="minus" disabled={() => zoom() <= 0.5} onPress={() => changeZoom(-0.25)} />
               <View class="items-center" style={{ width: 44 }}><Caption>{`${Math.round(zoom() * 100)}%`}</Caption></View>
-              <ToolButton icon="plus" label="放大" shortcut="plus" disabled={() => zoom() >= 4} onPress={() => changeZoom(0.25)} />
+              <ToolButton icon="plus" label={t("放大")} shortcut="plus" disabled={() => zoom() >= 4} onPress={() => changeZoom(0.25)} />
             </View>
           </If>
-          <If when={wide()}><LayoutButtons /></If>
+          <If when={wide()}><Divider /><LayoutButtons /></If>
         </If>
         <View class={narrow() ? "flex-row items-center gap-2" : "flex-1 flex-row items-center justify-end gap-2"}>
           <If when={hasDocument()}>
             <ToolButton
-              icon="search" label="搜索" shortcut="mod-f" selected={searchOpen}
+              icon="star" label={bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签")} shortcut="mod-d"
+              selected={() => bookmarkOn(currentPage() - 1) !== undefined} onPress={toggleCurrentBookmark}
+            />
+            <ToolButton
+              icon="search" label={t("搜索")} shortcut="mod-f" selected={searchOpen}
               onPress={() => searchOpen() ? closeSearch() : openSearch()}
             />
           </If>
-          <Button
-            label={wide() ? gestureEnabled() ? "手势已开启" : "手势" : "手势"}
-            accessibilityLabel={gestureEnabled() ? "关闭手势" : "开启手势"}
-            variant={gestureEnabled() ? "primary" : "ghost"} selected={gestureEnabled()}
-            tooltip={<Hint label={gestureEnabled() ? "关闭手势" : "开启手势"} shortcut="g" />}
+          <If when={hasDocument()}><Divider /></If>
+          <GlyphButton
+            name="hand" label={gestureEnabled() ? t("关闭手势") : t("开启手势")} selected={gestureEnabled()}
+            tooltip={<Hint label={gestureEnabled() ? t("关闭手势") : t("开启手势：捏两下翻页")} shortcut="g" />}
             onPress={toggleGestures}
           />
-          <If when={wide()} else={<ToolButton icon="folder" label="打开 PDF…" shortcut="mod-o" onPress={pickPdf} />}>
-            <Button label="打开 PDF…" icon="folder" onPress={pickPdf} />
+          <If when={gestureEnabled()}>
+            <GlyphButton
+              name={recordingWanted() ? "recording" : "record"} selected={recordingWanted()}
+              label={recordingWanted() ? t("停止录制摄像头画面") : t("录制摄像头画面")}
+              tooltip={<Hint label={recordingWanted() ? t("停止录制") : t("录制摄像头画面：只存在这台电脑上，用来改进手势识别")} />}
+              onPress={() => {
+                const stopping = recordingWanted();
+                record(!stopping);
+                if (stopping)
+                  toast({ id: "recorded", title: t("录像已保存在这台电脑上"), description: t("可在手势设置中查看位置或删除。") });
+              }}
+            />
           </If>
+          <Divider />
+          <ToolButton icon="folder" label={t("打开文件…")} shortcut="mod-o" onPress={pickPdf} />
           <ToolButton
-            icon="settings" label="阅读设置" shortcut="mod-period" selected={settingsOpen}
+            icon="settings" label={t("阅读设置")} shortcut="mod-period" selected={settingsOpen}
             onPress={() => settingsOpen.update((open) => !open)}
           />
         </View>
       </View>
       <If when={hasDocument()}>
         <View
-          accessibilityLabel={`第 ${currentPage()} 页，共 ${pages().length} 页`}
-          class="bg-muted" style={{ height: 2 }}
+          accessibilityLabel={t("第 {0} 页，共 {1} 页", currentPage(), pages().length)}
+          class="bg-accent" style={{ height: 2 }}
         >
           <View class="bg-primary" style={{ height: 2, width: `${((currentSpread().at(-1) ?? 0) + 1) / pages().length * 100}%` }} />
         </View>
       </If>
     </View>
+  );
+}
+
+/** The open documents, once there is more than one. */
+export function DocumentTabs() {
+  return (
+    <If when={openDocuments().length > 1}>
+      <Scroll horizontal testID="document-tabs" class="border-b border-border bg-background" style={{ flexGrow: 0 }} contentClass="flex-row px-2 gap-1">
+        {openDocuments().map((item) => {
+          const shown = () => item.id === documentId();
+          return (
+            <View
+              role="tab" accessibilityLabel={t("标签页：{0}", item.title)} accessibilityState={{ selected: shown() }}
+              class={`flex-row items-center gap-1 pl-3 pr-1 ${shown() ? "bg-accent" : "hover:bg-accent/50"}`}
+              style={{ height: TABS_HEIGHT - 9, marginVertical: 4, maxWidth: 240 }} onPress={() => switchDocument(item.id)}
+            >
+              <Text
+                class={`text-xs ${shown() ? "font-medium text-foreground" : "text-muted-foreground"}`}
+                style={{ numberOfLines: 1, flexShrink: 1 }}
+              >
+                {item.title}
+              </Text>
+              <View style={{ opacity: shown() ? 1 : 0.6 }}>
+                <IconButton icon="x" label={t("关闭 {0}", item.title)} size="small" onPress={() => closeDocument(item.id)} />
+              </View>
+            </View>
+          );
+        })}
+      </Scroll>
+    </If>
   );
 }
 
@@ -172,93 +237,182 @@ function Section(props: { title: string; children?: ViewProps["children"] }) {
 }
 
 /** The reading settings, beside the document so that every change shows at once. */
+/** How the open book is set: its pages are made anew whenever one of these changes. */
+function TypesetSection() {
+  const size = () => typeset().fontSize;
+  const step = (by: number) => {
+    const next = FONT_SIZES[FONT_SIZES.indexOf(size()) + by];
+    if (next !== undefined)
+      void setTypeset({ fontSize: next });
+  };
+  return (
+    <Section title={t("排版")}>
+      <View class="flex-row items-center justify-between">
+        <Text class="text-sm text-foreground">{t("字号 {0}", size())}</Text>
+        <View class="flex-row gap-2">
+          <Button label="A−" accessibilityLabel={t("减小字号")} size="small" disabled={size() === FONT_SIZES[0]} onPress={() => step(-1)} />
+          <Button label="A+" accessibilityLabel={t("增大字号")} size="small" disabled={size() === FONT_SIZES.at(-1)} onPress={() => step(1)} />
+        </View>
+      </View>
+      <Sideways>
+        <Tabs
+          variant="segmented" accessibilityLabel={t("行距")} value={`${typeset().lineHeight}`}
+          onChange={({ value }) => void setTypeset({ lineHeight: Number(value) })}
+        >
+          <Tab value={`${LINE_HEIGHTS[0]}`} label={t("行距：紧凑")} />
+          <Tab value={`${LINE_HEIGHTS[1]}`} label={t("适中")} />
+          <Tab value={`${LINE_HEIGHTS[2]}`} label={t("宽松")} />
+        </Tabs>
+      </Sideways>
+      <Sideways>
+        <Tabs
+          variant="segmented" accessibilityLabel={t("页边距")} value={`${typeset().margin}`}
+          onChange={({ value }) => void setTypeset({ margin: Number(value) })}
+        >
+          <Tab value={`${MARGINS[0]}`} label={t("页边距：窄")} />
+          <Tab value={`${MARGINS[1]}`} label={t("中")} />
+          <Tab value={`${MARGINS[2]}`} label={t("宽")} />
+        </Tabs>
+      </Sideways>
+      <Sideways>
+        <Tabs
+          variant="segmented" accessibilityLabel={t("字体")} value={typeset().family}
+          onChange={({ value }) => void setTypeset({ family: value === "sans" ? "sans" : "serif" })}
+        >
+          <Tab value="serif" label={t("衬线字体")} />
+          <Tab value="sans" label={t("无衬线字体")} />
+        </Tabs>
+      </Sideways>
+      <Switch label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
+      <Caption>{typesetting() ? t("正在重新排版…") : t("对所有电子书生效；书签和高亮会跟着文字移动。")}</Caption>
+    </Section>
+  );
+}
+
 export function SettingsPanel() {
   const win = currentWindow();
   const fullScreen = () => win.state()?.mode === "fullScreen";
   return (
     <View
       class="absolute border-l border-border bg-background"
-      style={{ top: 0, right: 0, bottom: 0, width: Math.min(320, interfaceWidth()) }}
+      style={{ top: 0, right: 0, bottom: 0, width: Math.min(340, interfaceWidth()) }}
     >
       <View class="flex-row items-center justify-between border-b border-border px-4 py-2">
-        <Title>阅读设置</Title>
-        <IconButton icon="x" label="关闭设置" onPress={() => settingsOpen.set(false)} />
+        <Title>{t("阅读设置")}</Title>
+        <IconButton icon="x" label={t("关闭设置")} onPress={() => settingsOpen.set(false)} />
       </View>
       <Scroll style={{ flex: 1, minHeight: 0 }}>
-        <Section title="页面适配">
-          <Tabs
-            variant="segmented" accessibilityLabel="页面适配" value={fitMode()}
-            onChange={({ value }) => fitMode.set(value as FitMode)}
-          >
-            <Tab value="auto" label="自动" />
-            <Tab value="page" label="整页" />
-            <Tab value="width" label="页宽" />
-            <Tab value="height" label="页高" />
-          </Tabs>
+        <Section title={t("外观")}>
+          <Select
+            accessibilityLabel={t("主题")} value={themeChoice()} onChange={({ value }) => chooseTheme(value)}
+            items={[
+              { value: "system", label: t("主题：跟随系统") },
+              ...THEMES.map(({ id, name }) => ({ value: id, label: t(name) })),
+              { value: "omarchy", label: t("Omarchy 系统主题") },
+            ]}
+          />
+          <Select
+            accessibilityLabel={t("语言")} value={languageChoice()} onChange={({ value }) => setLanguage(value)}
+            items={[
+              // Its own name beside the system's choice, so that it is found in a language one cannot read.
+              { value: "auto", label: `${t("语言：跟随系统")} (${LANGUAGES.find(({ code }) => code === language())?.name ?? ""})` },
+              ...LANGUAGES.map(({ code, name }) => ({ value: code, label: name })),
+            ]}
+          />
+        </Section>
+        <If when={documentKind() === "book"}><TypesetSection /></If>
+        <Section title={t("页面适配")}>
+          <Sideways>
+            <Tabs
+              variant="segmented" accessibilityLabel={t("页面适配")} value={fitMode()}
+              onChange={({ value }) => fitMode.set(value as FitMode)}
+            >
+              <Tab value="auto" label={t("自动")} />
+              <Tab value="page" label={t("整页")} />
+              <Tab value="width" label={t("页宽")} />
+              <Tab value="height" label={t("页高")} />
+            </Tabs>
+          </Sideways>
+          <Switch
+            label={t("裁掉白边")} checked={notes().crop} disabled={pages().length === 0}
+            onChange={({ checked }) => {
+              if (checked !== notes().crop)
+                toggleCrop();
+            }}
+          />
+          <If when={notes().crop && cropBox() !== null}>
+            <Caption>{t("只对这份文档生效，文字会更大。")}</Caption>
+          </If>
           <View class="flex-row items-center justify-between">
-            <Text class="text-sm text-foreground">{`缩放 ${Math.round(zoom() * 100)}%`}</Text>
-            <Button label="恢复 100%" size="small" disabled={zoom() === 1} onPress={() => zoom.set(1)} />
+            <Text class="text-sm text-foreground">{t("缩放 {0}%", Math.round(zoom() * 100))}</Text>
+            <Button label={t("恢复 100%")} size="small" disabled={zoom() === 1} onPress={() => zoom.set(1)} />
           </View>
         </Section>
-        <Section title="页面排列">
-          <Tabs
-            variant="segmented" accessibilityLabel="页面排列" value={pageLayout()}
-            onChange={({ value }) => setPageLayout(value as PageLayout)}
-          >
-            <Tab value="single" label="单页" />
-            <Tab value="double" label="双页" />
-            <Tab value="cover" label="双页 + 封面" />
-          </Tabs>
-          <Tabs
-            variant="segmented" accessibilityLabel="翻页方式" value={viewMode()}
-            onChange={({ value }) => setViewMode(value as ViewMode)}
-          >
-            <Tab value="single" label="逐页翻阅" />
-            <Tab value="continuous" label="连续滚动" />
-          </Tabs>
+        <Section title={t("页面排列")}>
+          <Sideways>
+            <Tabs
+              variant="segmented" accessibilityLabel={t("页面排列")} value={pageLayout()}
+              onChange={({ value }) => setPageLayout(value as PageLayout)}
+            >
+              <Tab value="single" label={t("单页")} />
+              <Tab value="double" label={t("双页")} />
+              <Tab value="cover" label={t("双页 + 封面")} />
+            </Tabs>
+          </Sideways>
+          <Sideways>
+            <Tabs
+              variant="segmented" accessibilityLabel={t("翻页方式")} value={viewMode()}
+              onChange={({ value }) => setViewMode(value as ViewMode)}
+            >
+              <Tab value="single" label={t("逐页翻阅")} />
+              <Tab value="continuous" label={t("连续滚动")} />
+            </Tabs>
+          </Sideways>
         </Section>
-        <Section title="页面颜色">
-          <Tabs
-            variant="segmented" accessibilityLabel="页面颜色" value={pageColors()}
-            onChange={({ value }) => pageColors.set(value as PageColors)}
-          >
-            <Tab value="original" label="原色" />
-            <Tab value="sepia" label="纸色" />
-            <Tab value="dark" label="夜间" />
-          </Tabs>
+        <Section title={t("页面颜色")}>
+          <Sideways>
+            <Tabs
+              variant="segmented" accessibilityLabel={t("页面颜色")} value={pageColors()}
+              onChange={({ value }) => pageColors.set(value as PageColors)}
+            >
+              <Tab value="original" label={t("原色")} />
+              <Tab value="sepia" label={t("纸色")} />
+              <Tab value="dark" label={t("夜间")} />
+            </Tabs>
+          </Sideways>
         </Section>
-        <Section title="窗口">
-          <Switch label="侧栏" checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
-          <Switch label="全屏" checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
+        <Section title={t("窗口")}>
+          <Switch label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
+          <Switch label={t("全屏")} checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
         </Section>
-        <Section title={`PDF 内容旋转 · ${rotation()}°`}>
+        <Section title={t("页面旋转 · {0}°", rotation())}>
           <View class="flex-row gap-2">
-            <Button label="逆时针" accessibilityLabel="PDF 逆时针旋转" size="small" onPress={rotateCounterclockwise} />
-            <Button label="顺时针" accessibilityLabel="PDF 顺时针旋转" size="small" onPress={rotateClockwise} />
+            <Button label={t("逆时针")} accessibilityLabel={t("页面逆时针旋转")} size="small" onPress={rotateCounterclockwise} />
+            <Button label={t("顺时针")} accessibilityLabel={t("页面顺时针旋转")} size="small" onPress={rotateClockwise} />
           </View>
         </Section>
-        <Section title={`窗口与界面旋转 · ${screenRotation()}°`}>
+        <Section title={t("窗口与界面旋转 · {0}°", screenRotation())}>
           <View class="flex-row gap-2">
-            <Button label="逆时针" accessibilityLabel="窗口逆时针旋转" size="small" onPress={() => rotateScreen(-90)} />
-            <Button label="顺时针" accessibilityLabel="窗口顺时针旋转" size="small" onPress={() => rotateScreen(90)} />
-            <Button label="复位" accessibilityLabel="窗口方向复位" size="small" disabled={screenRotation() === 0} onPress={resetScreenRotation} />
+            <Button label={t("逆时针")} accessibilityLabel={t("窗口逆时针旋转")} size="small" onPress={() => rotateScreen(-90)} />
+            <Button label={t("顺时针")} accessibilityLabel={t("窗口顺时针旋转")} size="small" onPress={() => rotateScreen(90)} />
+            <Button label={t("复位")} accessibilityLabel={t("窗口方向复位")} size="small" disabled={screenRotation() === 0} onPress={resetScreenRotation} />
           </View>
-          <Caption>侧放笔记本时使用，工具栏和手势方向会一起旋转。</Caption>
+          <Caption>{t("侧放笔记本时使用，工具栏和手势方向会一起旋转。")}</Caption>
         </Section>
-        <Section title="启动">
-          <Switch label="启动时继续上次的文档" checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
+        <Section title={t("启动")}>
+          <Switch label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
         </Section>
         <If when={recentDocuments().length > 0}>
-          <Section title="最近打开">
+          <Section title={t("最近打开")}>
             <RecentDocuments onOpen={() => settingsOpen.set(false)} />
           </Section>
         </If>
         <View class="gap-2 px-4 py-4">
-          <Button label="手势设置…" onPress={() => {
+          <Button label={t("手势设置…")} onPress={() => {
             settingsOpen.set(false);
             void openGestureSetup();
           }} />
-          <Button label="键盘快捷键" variant="ghost" onPress={() => shortcutsOpen.set(true)} />
+          <Button label={t("键盘快捷键")} variant="ghost" onPress={() => shortcutsOpen.set(true)} />
         </View>
       </Scroll>
     </View>
@@ -273,32 +427,39 @@ export function formatDay(time: number, now = new Date()) {
   const midnight = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
   if (days === 0)
-    return `今天 ${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+    return t("今天 {0}:{1}", date.getHours(), String(date.getMinutes()).padStart(2, "0"));
   if (days === 1)
-    return "昨天";
-  const day = `${date.getMonth() + 1}月${date.getDate()}日`;
-  return date.getFullYear() === now.getFullYear() ? day : `${date.getFullYear()}年${day}`;
+    return t("昨天");
+  // Each language writes a date its own way: its table orders the month, the day and the year.
+  return date.getFullYear() === now.getFullYear() ? t("{0}月{1}日", date.getMonth() + 1, date.getDate())
+    : t("{0}年{1}月{2}日", date.getFullYear(), date.getMonth() + 1, date.getDate());
 }
 
 function RecentDocuments(props: { onOpen?: () => void }) {
   return (
     <View>
       {recentDocuments().map((item) => (
-        <ListItem accessibilityLabel={`打开 ${item.title}`} style={{ height: 48 }} onPress={() => {
+        <ListItem accessibilityLabel={t("打开 {0}", item.title)} style={{ height: 52 }} onPress={() => {
           props.onOpen?.();
           void openKnown(item);
         }}>
           <View class="flex-1 gap-1" style={{ minWidth: 0 }}>
             <Text class="text-sm text-foreground" style={{ numberOfLines: 1 }}>{item.title}</Text>
-            <Caption>{[`第 ${item.page} / ${item.pageCount} 页`, formatDay(item.readAt)].filter(Boolean).join(" · ")}</Caption>
+            <View class="flex-row items-center gap-2">
+              {/* How far the reading has come, as the line below the toolbar tells it. */}
+              <View class="bg-accent" style={{ width: 48, height: 2 }}>
+                <View class="bg-primary" style={{ height: 2, width: `${Math.min(100, item.page / Math.max(1, item.pageCount) * 100)}%` }} />
+              </View>
+              <Caption>{[t("第 {0} / {1} 页", item.page, item.pageCount), formatDay(item.readAt)].filter(Boolean).join(" · ")}</Caption>
+            </View>
           </View>
-          <IconButton icon="x" size="small" label={`从最近打开中移除 ${item.title}`} onPress={() => forget(item.id)} />
+          <IconButton icon="x" size="small" label={t("从最近打开中移除 {0}", item.title)} onPress={() => forget(item.id)} />
         </ListItem>
       ))}
       <View class="flex-row justify-end pt-2">
-        <Button label="清除阅读记录" size="small" variant="ghost" onPress={() => {
+        <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
           const undo = forgetAll();
-          toast({ id: "forgotten", title: "已清除阅读记录", action: { label: "撤销", onAction: undo } });
+          toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
         }} />
       </View>
     </View>
@@ -322,19 +483,19 @@ export function PasswordDialog() {
   };
   return (
     <Dialog
-      title="这个 PDF 有密码保护" open={passwordRequest() !== null}
-      description={passwordRequest()?.message || "输入密码后打开。密码不会被保存。"}
+      title={t("这个 PDF 有密码保护")} open={passwordRequest() !== null}
+      description={passwordRequest()?.message || t("输入密码后打开。密码不会被保存。")}
       onOpenChange={({ open }) => {
         if (!open)
           close();
       }}
       footer={[
-        <Button label="取消" variant="ghost" onPress={close} />,
-        <Button label="打开" variant="primary" disabled={password() === ""} onPress={submit} />,
+        <Button label={t("取消")} variant="ghost" onPress={close} />,
+        <Button label={t("打开")} variant="primary" disabled={password() === ""} onPress={submit} />,
       ]}
     >
       <Input
-        masked autoFocus accessibilityLabel="PDF 密码" placeholder="密码" value={password()}
+        masked autoFocus accessibilityLabel={t("PDF 密码")} placeholder={t("密码")} value={password()}
         invalid={passwordRequest()?.message !== ""}
         onChange={({ value }) => password.set(value)} onSubmit={submit}
       />
@@ -346,14 +507,14 @@ export function PasswordDialog() {
 export function LinkDialog() {
   return (
     <Dialog
-      title="打开这个链接？" description={linkRequest()} open={linkRequest() !== ""}
+      title={t("打开这个链接？")} description={linkRequest()} open={linkRequest() !== ""}
       onOpenChange={({ open }) => {
         if (!open)
           linkRequest.set("");
       }}
       footer={[
-        <Button label="取消" variant="ghost" onPress={() => linkRequest.set("")} />,
-        <Button label="在浏览器中打开" variant="primary" onPress={() => {
+        <Button label={t("取消")} variant="ghost" onPress={() => linkRequest.set("")} />,
+        <Button label={t("在浏览器中打开")} variant="primary" onPress={() => {
           void openUrl(linkRequest());
           linkRequest.set("");
         }} />,
@@ -365,10 +526,10 @@ export function LinkDialog() {
 export function ReaderEmpty() {
   return (
     <View class="flex-1 items-center justify-center gap-6 p-6">
-      <If when={loading()}><Progress indeterminate label="正在打开 PDF" /></If>
+      <If when={loading()}><Progress indeterminate label={t("正在打开")} /></If>
       <If when={!loading() && documentError() !== ""}>
-        <EmptyState icon="circle-alert" title="无法打开 PDF" description={documentError()}>
-          <Button label="重新选择…" onPress={pickPdf} />
+        <EmptyState icon="circle-alert" title={t("无法打开文件")} description={tn(documentError())}>
+          <Button label={t("重新选择…")} onPress={pickPdf} />
         </EmptyState>
       </If>
       <If when={!loading() && documentError() === ""}><StartScreen /></If>
@@ -378,22 +539,23 @@ export function ReaderEmpty() {
 
 function StartScreen() {
   return (
-    <View class="items-center gap-6">
-      <Logo size={72} />
+    <View class="items-center gap-8">
+      <Logo size={88} />
       <View class="items-center gap-2">
-        <Title>选择一个 PDF 开始阅读</Title>
-        <Caption>也可以把文件拖到这里。按 G 开启手势：捏两下翻页，捏住页面拖动。</Caption>
+        <Title>{t("选择一本书或一份文档开始阅读")}</Title>
+        <Caption>{t("支持 PDF、EPUB、MOBI、FB2、TXT 和 CBZ 漫画。把文件拖到这里也可以。")}</Caption>
+        <Caption>{t("按 G 开启手势，捏两下就能翻页。")}</Caption>
       </View>
       {/* A button hugs the start of a column unless told otherwise. */}
       <Button
-        class="self-center" label="打开 PDF…" accessibilityLabel="选择 PDF 文件" icon="folder" variant="primary"
+        class="self-center" label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="folder" variant="primary"
         onPress={pickPdf}
       >
         <Shortcut keys="mod-o" />
       </Button>
       <If when={recentDocuments().length > 0}>
-        <View class="gap-2" style={{ width: Math.min(420, interfaceWidth() - 48) }}>
-          <Caption>最近打开</Caption>
+        <View class="gap-2 border-t border-border pt-6" style={{ width: Math.min(440, interfaceWidth() - 48) }}>
+          <Caption>{t("最近打开")}</Caption>
           <RecentDocuments />
         </View>
       </If>
@@ -402,41 +564,43 @@ function StartScreen() {
 }
 
 const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
-  ["翻页", [
-    ["right", "下一页（或 PageDown）"], ["left", "上一页（或 PageUp）"],
-    ["space", "向下阅读，到页尾时翻页（↓ 小幅滚动）"], ["shift-space", "向上阅读，到页首时翻页（↑ 小幅滚动）"],
-    ["home", "第一页（End 为最后一页）"], ["mod-[", "回到跳转前的页面"],
+  [tr("翻页"), [
+    ["right", tr("下一页（或 PageDown）")], ["left", tr("上一页（或 PageUp）")],
+    ["space", tr("向下阅读，到页尾时翻页（↓ 小幅滚动）")], ["shift-space", tr("向上阅读，到页首时翻页（↑ 小幅滚动）")],
+    ["home", tr("第一页（End 为最后一页）")], ["mod-[", tr("回到跳转前的页面")], ["mod-]", tr("再前进到返回前的页面")],
+    ["mod-d", tr("为本页添加或移除书签")],
   ]],
-  ["查找", [
-    ["mod-f", "搜索文档"], ["mod-g", "下一个结果"], ["mod-shift-g", "上一个结果"], ["mod-c", "复制选中的文字"],
+  [tr("查找"), [
+    ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
+    ["mod-a", tr("选中本页全部文字")], ["h", tr("高亮选中的文字")],
   ]],
-  ["显示", [
-    ["f", "切换页面适配"], ["plus", "放大"], ["minus", "缩小"], ["mod-1", "单页"],
-    ["mod-2", "双页"], ["mod-3", "双页，封面单独一页"], ["mod-shift-m", "逐页翻阅 / 连续滚动"], ["n", "原色 / 纸色 / 夜间"],
-    ["mod-t", "显示 / 隐藏侧栏"], ["mod-shift-f", "切换全屏"],
+  [tr("显示"), [
+    ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],
+    ["mod-2", tr("双页")], ["mod-3", tr("双页，封面单独一页")], ["mod-shift-m", tr("逐页翻阅 / 连续滚动")], ["n", tr("原色 / 纸色 / 夜间")],
+    ["mod-t", tr("显示 / 隐藏侧栏")], ["mod-shift-f", tr("切换全屏")],
   ]],
-  ["旋转", [
-    ["r", "PDF 顺时针旋转"], ["shift-r", "PDF 逆时针旋转"], ["mod-r", "窗口逆时针旋转"],
-    ["mod-shift-r", "窗口顺时针旋转"], ["mod-0", "窗口方向复位"],
+  [tr("旋转"), [
+    ["r", tr("PDF 顺时针旋转")], ["shift-r", tr("PDF 逆时针旋转")], ["mod-r", tr("窗口逆时针旋转")],
+    ["mod-shift-r", tr("窗口顺时针旋转")], ["mod-0", tr("窗口方向复位")],
   ]],
-  ["其他", [["mod-o", "打开 PDF"], ["g", "开启 / 关闭手势"], ["mod-period", "阅读设置"]]],
+  [tr("其他"), [["mod-o", tr("打开文件")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
 ];
 
 export function ShortcutsDialog() {
   return (
     <Dialog
-      title="键盘快捷键" open={shortcutsOpen()}
+      title={t("键盘快捷键")} open={shortcutsOpen()}
       onOpenChange={({ open }) => shortcutsOpen.set(open)}
-      footer={<Button label="知道了" variant="primary" onPress={() => shortcutsOpen.set(false)} />}
+      footer={<Button label={t("知道了")} variant="primary" onPress={() => shortcutsOpen.set(false)} />}
     >
       <Scroll style={{ maxHeight: 440 }}>
         <View class="gap-4">
           {SHORTCUTS.map(([title, rows]) => (
             <View class="gap-2">
-              <Caption>{title}</Caption>
+              <Caption>{t(title)}</Caption>
               {rows.map(([keys, action]) => (
                 <View class="flex-row items-center justify-between gap-8">
-                  <Text class="text-sm text-foreground">{action}</Text><Shortcut keys={keys} />
+                  <Text class="text-sm text-foreground">{t(action)}</Text><Shortcut keys={keys} />
                 </View>
               ))}
             </View>

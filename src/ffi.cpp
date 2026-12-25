@@ -1,5 +1,5 @@
 #include "gesture_controller.h"
-#include "pdf_document.h"
+#include "screen_turn.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,12 +13,12 @@
 
 namespace {
 
-using ultrapdf::GestureController;
-using ultrapdf::GestureEvent;
-using ultrapdf::GestureUpdate;
-using ultrapdf::PdfDocument;
-using ultrapdf::VideoFrame;
+using ultrareader::GestureController;
+using ultrareader::GestureEvent;
+using ultrareader::GestureUpdate;
+using ultrareader::VideoFrame;
 
+// Mirrored by RawImage in the Rust module: keep both in the same order.
 struct UltraImage {
     std::uint8_t *data = nullptr;
     int width = 0;
@@ -47,188 +47,28 @@ struct UltraGesture {
     bool hasPreview = false;
 };
 
-std::mutex pdfMutex;
-// The process-wide document is closed explicitly and never destroyed during static teardown.
-PdfDocument *document = new PdfDocument();
-std::vector<ultrapdf::PageSize> pageSizes;
-std::string documentTitle;
-thread_local std::string lastError;
-
 std::mutex gestureMutex;
 // The process-wide controller is closed explicitly and never joins a worker during static destruction.
 GestureController *gestures = nullptr;
-unsigned allowedGestures = ultrapdf::AllGestures;
+unsigned allowedGestures = ultrareader::AllGestures;
 std::shared_ptr<VideoFrame> preview;
 std::string gestureStatus;
 std::string gestureCamera;
 std::string gestureCameras;
-
-// The answer of the last call on this thread that returns JSON.
-thread_local std::string json;
-
-void appendText(std::string &target, const std::string &text) {
-    constexpr char digits[] = "0123456789abcdef";
-    target += '"';
-    for (const char c : text) {
-        if (c == '"' || c == '\\') {
-            target += '\\';
-            target += c;
-        } else if (static_cast<unsigned char>(c) < 0x20) {
-            target += "\\u00";
-            target += digits[c >> 4];
-            target += digits[c & 15];
-        } else {
-            target += c;
-        }
-    }
-    target += '"';
-}
-
-void appendRects(std::string &target, const std::vector<ultrapdf::PageRect> &rects) {
-    target += '[';
-    for (const auto &rect : rects) {
-        if (target.back() != '[')
-            target += ',';
-        target += "{\"x\":" + std::to_string(rect.x) + ",\"y\":" + std::to_string(rect.y) +
-                  ",\"width\":" + std::to_string(rect.width) + ",\"height\":" + std::to_string(rect.height) + '}';
-    }
-    target += ']';
-}
-
-void setError(const std::string &error) {
-    lastError = error;
-}
+std::string gestureRecording;
+std::string recordingDirectory;
 
 } // namespace
 
 extern "C" {
 
-const char *ultra_pdf_error() {
-    return lastError.c_str();
+// The sizes of the structs the Rust module mirrors, so that a test there notices a change here.
+std::size_t ultra_image_size() {
+    return sizeof(UltraImage);
 }
 
-void ultra_pdf_close() {
-    std::lock_guard lock(pdfMutex);
-    document->close();
-    pageSizes.clear();
-    documentTitle.clear();
-}
-
-bool ultra_pdf_open(const char *path, const char *password) {
-    std::lock_guard lock(pdfMutex);
-    std::string error;
-    if (!path || !document->open(path, error, password ? password : "")) {
-        setError(error.empty() ? "无法打开 PDF" : error);
-        return false;
-    }
-    pageSizes = document->pageSizes();
-    documentTitle = document->title();
-    return true;
-}
-
-// [{"title","page","depth"}], pages from 0 and -1 for a heading without one.
-const char *ultra_pdf_outline() {
-    std::lock_guard lock(pdfMutex);
-    json = "[";
-    for (const auto &item : document->outline()) {
-        if (json.size() > 1)
-            json += ',';
-        json += "{\"title\":";
-        appendText(json, item.title);
-        json += ",\"page\":" + std::to_string(item.page) + ",\"depth\":" + std::to_string(item.depth) + '}';
-    }
-    json += ']';
-    return json.c_str();
-}
-
-// Searches from `page` on for a short time, so that pages can be drawn in between.
-// {"next": the page to go on with, "matches": [{"page","before","text","after","rects"}]}
-const char *ultra_pdf_search(const char *query, int page) {
-    std::lock_guard lock(pdfMutex);
-    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(30);
-    json = "{\"matches\":[";
-    bool first = true;
-    page = std::max(0, page);
-    do {
-        for (const auto &match : document->search(page, query ? query : "")) {
-            json += first ? "{\"page\":" : ",{\"page\":";
-            first = false;
-            json += std::to_string(page) + ",\"before\":";
-            appendText(json, match.before);
-            json += ",\"text\":";
-            appendText(json, match.text);
-            json += ",\"after\":";
-            appendText(json, match.after);
-            json += ",\"rects\":";
-            appendRects(json, match.rects);
-            json += '}';
-        }
-        ++page;
-    } while (page < document->pageCount() && std::chrono::steady_clock::now() < end);
-    json += "],\"next\":" + std::to_string(page) + '}';
-    return json.c_str();
-}
-
-// {"text","rects"} between two points of a page, or for the word at the first one.
-const char *ultra_pdf_select(int page, float fromX, float fromY, float toX, float toY, bool word) {
-    std::lock_guard lock(pdfMutex);
-    const auto selection = document->select(page, {fromX, fromY}, {toX, toY}, word);
-    json = "{\"text\":";
-    appendText(json, selection.text);
-    json += ",\"rects\":";
-    appendRects(json, selection.rects);
-    json += '}';
-    return json.c_str();
-}
-
-// {"page","address"}, or null where there is no link.
-const char *ultra_pdf_link(int page, float x, float y) {
-    std::lock_guard lock(pdfMutex);
-    const auto link = document->linkAt(page, {x, y});
-    if (!link)
-        return "null";
-    json = "{\"page\":" + std::to_string(link->page) + ",\"address\":";
-    appendText(json, link->address);
-    json += '}';
-    return json.c_str();
-}
-
-int ultra_pdf_page_count() {
-    std::lock_guard lock(pdfMutex);
-    return document->pageCount();
-}
-
-const char *ultra_pdf_title() {
-    std::lock_guard lock(pdfMutex);
-    return documentTitle.c_str();
-}
-
-bool ultra_pdf_page_size(int page, float *width, float *height) {
-    std::lock_guard lock(pdfMutex);
-    if (page < 0 || static_cast<std::size_t>(page) >= pageSizes.size())
-        return false;
-    *width = pageSizes[page].width;
-    *height = pageSizes[page].height;
-    return true;
-}
-
-bool ultra_pdf_render(int page, int viewportWidth, int viewportHeight, int rotation,
-                      float pixelRatio, int colors, UltraImage *output) {
-    std::lock_guard lock(pdfMutex);
-    std::string error;
-    auto image = document->render(page, viewportWidth, viewportHeight, rotation, 1.0f,
-                                 pixelRatio, error);
-    if (image.bgra.empty()) {
-        setError(error);
-        return false;
-    }
-    ultrapdf::applyPageColors(image, static_cast<ultrapdf::PageColors>(std::clamp(colors, 0, 2)));
-    output->width = image.width;
-    output->height = image.height;
-    output->size = image.bgra.size();
-    output->data = new std::uint8_t[output->size];
-    std::copy(image.bgra.begin(), image.bgra.end(), output->data);
-    return true;
+std::size_t ultra_gesture_size() {
+    return sizeof(UltraGesture);
 }
 
 void ultra_image_free(UltraImage *image) {
@@ -250,6 +90,7 @@ bool ultra_gesture_start(const char *palmModel, const char *landmarkModel,
     gestures->setAllowed(allowedGestures);
     gestures->setPreviewEnabled(showPreview);
     gestures->setCamera(camera ? camera : "");
+    gestures->setRecording(recordingDirectory);
     gestures->start(palmModel, landmarkModel);
     preview.reset();
     gestureStatus = "正在启动摄像头和手部模型…";
@@ -271,6 +112,7 @@ bool ultra_gesture_poll(UltraGesture *output) {
     GestureUpdate update = gestures->takeUpdate();
     gestureStatus = update.status;
     gestureCamera = update.camera;
+    gestureRecording = update.recording ? "on" : update.recordingError;
     gestureCameras.clear();
     for (const auto &name : update.cameras)
         gestureCameras += name + "\n";
@@ -323,6 +165,27 @@ const char *ultra_gesture_cameras() {
 }
 
 // A combination of GestureKind. It may be set before the first start.
+// "on", empty, or why nothing is recorded.
+const char *ultra_gesture_recording() {
+    std::lock_guard lock(gestureMutex);
+    thread_local std::string recording;
+    recording = gestureRecording;
+    return recording.c_str();
+}
+
+void ultra_gesture_record(const char *directory) {
+    std::lock_guard lock(gestureMutex);
+    recordingDirectory = directory ? directory : "";
+    if (gestures)
+        gestures->setRecording(recordingDirectory);
+}
+
+void ultra_gesture_label(const char *label) {
+    std::lock_guard lock(gestureMutex);
+    if (gestures)
+        gestures->setLabel(label ? label : "");
+}
+
 void ultra_gesture_allow(unsigned kinds) {
     std::lock_guard lock(gestureMutex);
     allowedGestures = kinds;
@@ -352,6 +215,10 @@ void ultra_gesture_sensitivity(float sensitivity) {
     std::lock_guard lock(gestureMutex);
     if (gestures)
         gestures->setSensitivity(sensitivity);
+}
+
+int ultra_screen_turn(double x, double y) {
+    return ultrareader::systemScreenTurn(x, y);
 }
 
 void ultra_gesture_rotation(int degrees) {

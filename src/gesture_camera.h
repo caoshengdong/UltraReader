@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 struct CameraFormat {
     int width = 0;
@@ -23,4 +23,4 @@ std::optional<std::size_t> chooseCamera(const std::vector<std::string> &names, c
 // camera does not have would squeeze its image, and the hand in it.
 std::optional<std::size_t> chooseCameraFormat(const std::vector<CameraFormat> &formats);
 
-} // namespace ultrapdf
+} // namespace ultrareader

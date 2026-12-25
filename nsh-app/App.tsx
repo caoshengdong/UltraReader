@@ -1,26 +1,31 @@
 import { keymap, mount, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
-import { Pdf } from "ultra-pdf-reader-native";
-import { Omarchy, Toaster } from "nsh-omarchy";
+import { Pdf } from "ultra-reader-native";
+import { Toaster } from "nsh-omarchy";
+import { loadLanguage } from "./src/i18n";
+import { loadTheme } from "./src/themes";
 import { Reader } from "./src/reader";
 import {
-  LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, ShortcutsDialog,
+  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, ShortcutsDialog,
 } from "./src/chrome";
-import { copySelection } from "./src/reader";
+import { activeHighlight, copySelection, highlightSelection, selectShownPages } from "./src/reader";
 import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
 import { loadLibrary, recentDocuments } from "./src/library";
+import { loadNotes } from "./src/notes";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  changePage, changeZoom, cycleFitMode, cyclePageColors, goBack, loading, openDropped, openKnown, openPdfPath, pages,
+  applyTypeset, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, screenRotation, selection,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, viewMode,
+  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
 } from "./src/store";
 
 function App() {
-  Omarchy.followSystem();
+  // The colors first, so that the window does not open in others.
+  void loadTheme();
+  void loadLanguage();
   const win = currentWindow();
-  const testSize = process.env.ULTRAPDF_WINDOW_SIZE?.split("x").map(Number);
+  const testSize = process.env.ULTRAREADER_WINDOW_SIZE?.split("x").map(Number);
   if (testSize?.length === 2 && testSize.every((value) => value > 0))
     setTimeout(() => win.setBounds({ size: { width: testSize[0], height: testSize[1] } }), 100);
 
@@ -43,6 +48,7 @@ function App() {
   keymap.bind("mod+plus", () => changeZoom(0.25));
   keymap.bind("mod+minus", () => changeZoom(-0.25));
   keymap.bind("n", cyclePageColors);
+  keymap.bind("c", toggleCrop);
   keymap.bind("mod+1", () => setPageLayout("single"));
   keymap.bind("mod+2", () => setPageLayout("double"));
   keymap.bind("mod+3", () => setPageLayout("cover"));
@@ -51,7 +57,16 @@ function App() {
   keymap.bind("mod+shift+g", () => nextMatch(-1));
   keymap.bind("mod+[", goBack);
   keymap.bind("alt+left", goBack);
+  keymap.bind("mod+]", goForward);
+  keymap.bind("alt+right", goForward);
+  keymap.bind("mod+d", toggleCurrentBookmark);
+  // Without a document the key closes the window, as it does everywhere.
+  keymap.bind("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
+  keymap.bind("ctrl+tab", () => cycleDocument(1));
+  keymap.bind("ctrl+shift+tab", () => cycleDocument(-1));
   keymap.bind("mod+c", copySelection, { when: "notEditing" });
+  keymap.bind("mod+a", selectShownPages, { when: "notEditing" });
+  keymap.bind("h", () => highlightSelection());
   keymap.bind("g", toggleGestures);
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
   keymap.bind("escape", () => {
@@ -59,6 +74,8 @@ function App() {
       void closeGestureSetup(false);
     else if (searchOpen())
       closeSearch();
+    else if (activeHighlight() !== "")
+      activeHighlight.set("");
     else if (selection())
       selection.set(null);
     else
@@ -73,12 +90,13 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadPreferences()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes()]).then(() => {
     savePending = keepPreferences();
+    // Before any book opens: it is laid out as the reader left the settings.
+    return applyTypeset();
   });
   Application.on("openFiles", ({ paths }) => {
-    if (paths[0])
-      void ready.then(() => openPdfPath(paths[0]));
+    void ready.then(() => openPaths(paths));
   });
   void loadGestureSettings();
   const launch = Application.launch();
@@ -99,10 +117,10 @@ function App() {
       transformOrigin: "50% 50%",
     };
   };
-  if (process.env.ULTRAPDF_TEST_FILE)
-    void ready.then(() => openPdfPath(process.env.ULTRAPDF_TEST_FILE ?? ""));
+  if (process.env.ULTRAREADER_TEST_FILE)
+    void ready.then(() => openPaths((process.env.ULTRAREADER_TEST_FILE ?? "").split("\n")));
   else if (launch.args[0])
-    void ready.then(() => openPdfPath(launch.args[0]));
+    void ready.then(() => openPaths(launch.args));
   else
     void ready.then(() => {
       const last = recentDocuments()[0];
@@ -115,6 +133,7 @@ function App() {
     <View testID="app" class="flex-1 bg-background" style={screenStyle()} onFileDrop={({ uris }) => openDropped(uris)}>
       <If when={!gestureSetupOpen()} else={<GestureSetupPage />}>
         <ReaderToolbar />
+        <DocumentTabs />
         <View class="flex-1 min-h-0">
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
@@ -152,7 +171,7 @@ Application.on("quit", finish);
 mount(() => (
   <Window
     id="main"
-    title="Ultra PDF Reader"
+    title="UltraReader"
     titleBar={{ style: "hidden" }}
     defaultSize={{ width: 1200, height: 800 }}
     minSize={{ width: 640, height: 480 }}
