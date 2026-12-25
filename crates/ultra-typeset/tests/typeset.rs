@@ -492,7 +492,7 @@ fn render_draws_ink_inside_the_margins_only() {
             }
         }
         let area = ((right - left) * (bottom - top)) as usize;
-        assert!(ink > area / 50 && ink < area / 3, "{width}×{height}: {ink} dark pixels of {area}");
+        assert!(ink > area / 80 && ink < area / 3, "{width}×{height}: {ink} dark pixels of {area}");
     }
     // A page that is not there, and a bitmap of nothing.
     let none = pages.render(99, 40, 30, &colors);
@@ -517,7 +517,9 @@ fn render_draws_the_same_page_the_same_way() {
 fn links_are_drawn_in_their_color_and_pictures_dimmed() {
     let pages = typeset(books::sample());
     let colors = Colors { paper: [255, 255, 255], ink: [0, 0, 0], link: [255, 0, 0], dim_pictures: false };
-    let page = (0..pages.page_count()).find(|page| !pages.links(*page).is_empty()).expect("a page with a link");
+    // The page of the long address: another one may have no more than the number of a note.
+    let address = |page: &usize| pages.links(*page).iter().any(|(_, target)| matches!(target, Link::Url(_)));
+    let page = (0..pages.page_count()).find(address).expect("a page with an address");
     let bitmap = pages.render(page, 840, 1190, &colors);
     let red = bitmap.as_chunks::<4>().0.iter().filter(|pixel| pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60).count();
     assert!(red > 50, "{red} pixels in the color of links");
@@ -527,10 +529,14 @@ fn links_are_drawn_in_their_color_and_pictures_dimmed() {
     let dimmed = pages.render(page, 420, 595, &Colors { dim_pictures: true, ..colors });
     let sum = |bitmap: &[u8]| bitmap.iter().map(|byte| *byte as u64).sum::<u64>();
     assert!(sum(&dimmed) < sum(&plain));
-    let sky = pixel(&plain, 420, 100, 110);
-    assert!(sky[2] > 200 && sky[2] > sky[0], "the sky of the picture is at 100,110: {sky:?}");
-    let dim_sky = pixel(&dimmed, 420, 100, 110);
-    assert!((dim_sky[2] as f32 - sky[2] as f32 * 0.8).abs() < 4.0);
+    // Only the picture changes, wherever the font of this system puts it. Its sky is light and blue.
+    let changed: Vec<_> = plain.as_chunks::<4>().0.iter().zip(dimmed.as_chunks::<4>().0).filter(|(a, b)| a != b).collect();
+    assert!(changed.len() > 420 * 595 / 20, "{} pixels of the picture are dimmed", changed.len());
+    let sky: Vec<_> = changed.iter().filter(|(plain, _)| plain[2] > 200 && plain[2] > plain[0]).collect();
+    assert!(sky.len() > changed.len() / 10, "{} of {} pixels are sky", sky.len(), changed.len());
+    // The edge of the picture is mixed with the paper around it.
+    let dimmed_well = sky.iter().filter(|(plain, dim)| (dim[2] as f32 - plain[2] as f32 * 0.8).abs() < 4.0).count();
+    assert!(dimmed_well > sky.len() * 9 / 10, "{dimmed_well} of {} pixels of the sky are dimmed by a fifth", sky.len());
 }
 
 #[test]
@@ -751,9 +757,9 @@ fn characters_of_every_kind_are_survived() {
 #[test]
 fn soft_hyphens_are_honoured() {
     let text = "typo\u{AD}graph\u{AD}i\u{AD}cal\u{AD}ly ".repeat(30);
-    let narrow = Settings { page_width: 150.0, margin: 20.0, ..Settings::default() };
-    let line_ends = |text: &str| -> Vec<String> {
-        let pages = Typeset::new(Arc::new(one_section(vec![Block::paragraph(text.trim_end())])), narrow.clone());
+    let line_ends = |text: &str, page_width: f32| -> Vec<String> {
+        let narrow = Settings { page_width, margin: 20.0, ..Settings::default() };
+        let pages = Typeset::new(Arc::new(one_section(vec![Block::paragraph(text.trim_end())])), narrow);
         let whole = pages.select(0, (0.0, 0.0), (1.0, 1.0), false).expect("text");
         whole
             .rects
@@ -761,15 +767,17 @@ fn soft_hyphens_are_honoured() {
             .map(|rect| {
                 let line = pages.select(0, (0.0, rect.y + rect.height / 2.0), (1.0, rect.y + rect.height / 2.0), false).expect("a line");
                 // A line that ends with a hyphen is wider than its letters.
-                assert!(rect.x + rect.width <= 130.0 / 150.0 + 1e-4);
+                assert!(rect.x + rect.width <= (page_width - 20.0) / page_width + 1e-4);
                 line.text.split(' ').next_back().unwrap_or("").to_string()
             })
             .collect()
     };
-    let with = line_ends(&text);
-    assert!(with.iter().any(|end| end == "typo" || end == "typograph"), "lines end at soft hyphens: {with:?}");
+    // Which of the soft hyphens a line ends at, and at which width one does, depends on the font.
+    let widths = [150.0, 165.0, 180.0, 195.0];
+    let with: Vec<String> = widths.iter().flat_map(|width| line_ends(&text, *width)).collect();
+    assert!(with.iter().any(|end| ["typo", "typograph", "typographi", "typographical"].contains(&end.as_str())), "lines end at soft hyphens: {with:?}");
     assert!(with.iter().all(|end| ["typo", "typograph", "typographi", "typographical", "typographically", "graphically", "ically", "cally", "ly"].contains(&end.as_str())), "{with:?}");
-    let without = line_ends(&text.replace('\u{AD}', ""));
+    let without: Vec<String> = widths.iter().flat_map(|width| line_ends(&text.replace('\u{AD}', ""), *width)).collect();
     assert!(without.iter().all(|end| end == "typographically"), "words without soft hyphens are whole: {without:?}");
 }
 

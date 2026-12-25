@@ -37,9 +37,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test the book model, the format readers, the typesetter and the PDF package
         run: |
+          # All of them, so that one run tells everything that is wrong.
+          failed=""
           for crate in ultra-book-model ultra-book ultra-typeset ultra-pdf; do
-            (cd crates/$crate && cargo test --locked)
+            (cd crates/$crate && cargo test --locked --no-fail-fast) || failed="$failed $crate"
           done
+          if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi
       - name: The sample books are what their writer makes
         run: |
           (cd crates/ultra-book && cargo run --locked --example fixtures -- "$RUNNER_TEMP/books")
