@@ -1,13 +1,16 @@
 # Third-party notices
 
-Ultra PDF Reader uses these projects and models:
+UltraReader uses these projects and models:
 
 - Starter files from the Omarchy app templates (Omacut, Monologue, and other Omarchy apps), Copyright (c) David Heinemeier Hansson, MIT license.
 - [Native Shell (NSH)](https://github.com/longbridge/nsh), Apache-2.0 license, native TSX/Rust UI framework.
 - [nsh-omarchy](https://github.com/huacnlee/nsh-omarchy), Omarchy native components and live system theme.
+- The hand icon in `nsh-app/src/icons.tsx` is from [Lucide](https://github.com/lucide-icons/lucide), Copyright (c) Lucide Contributors, ISC license.
+- The colors of the named themes in `nsh-app/src/themes.ts` are those their projects publish: [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme), [One Dark](https://github.com/atom/one-dark-syntax), [Nord](https://www.nordtheme.com), [Dracula](https://draculatheme.com), [Catppuccin](https://catppuccin.com), [Gruvbox](https://github.com/morhetz/gruvbox), [Rosé Pine](https://rosepinetheme.com) and [Solarized](https://ethanschoonover.com/solarized/), all under the MIT license.
 - [SDL3](https://github.com/libsdl-org/SDL), zlib license, supplied by the host system.
-- [Dear ImGui](https://github.com/ocornut/imgui), v1.92.5, MIT license. See `third_party/imgui/LICENSE.txt`.
 - [PDFium](https://pdfium.googlesource.com/pdfium/), distributed through [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries). See `third_party/pdfium/LICENSE` and `third_party/pdfium/licenses/`.
+- [pdfium-rs](https://github.com/caoshengdong/pdfium-rs), a translation of PDFium into Rust by this project's author, BSD-3-Clause AND Apache-2.0 like PDFium. It contains translations of AGG, Little CMS, OpenJPEG and the CFF hinter of FreeType; their notices are in its repository and in `third_party/pdfium/licenses/`.
+- Rust libraries used to read and typeset books, each under its own license as published on crates.io: [encoding_rs](https://github.com/hsivonen/encoding_rs) ((Apache-2.0 OR MIT) AND BSD-3-Clause), [miniz_oxide](https://github.com/Frommi/miniz_oxide) (MIT OR Zlib OR Apache-2.0), [fontdb](https://github.com/RazrFalcon/fontdb) (MIT), [rustybuzz](https://github.com/harfbuzz/rustybuzz) (MIT), [ttf-parser](https://github.com/harfbuzz/ttf-parser) (MIT OR Apache-2.0), [tiny-skia](https://github.com/linebender/tiny-skia) (BSD-3-Clause), [resvg](https://github.com/linebender/resvg) (Apache-2.0 OR MIT), [image](https://github.com/image-rs/image) (MIT OR Apache-2.0), [unicode-linebreak](https://github.com/axelf4/unicode-linebreak) (Apache-2.0), [unicode-bidi](https://github.com/servo/unicode-bidi) and [unicode-script](https://github.com/unicode-rs/unicode-script) (MIT OR Apache-2.0), [rayon](https://github.com/rayon-rs/rayon) (MIT OR Apache-2.0), and what they depend on. The book readers and the typesetter are this project's own code; no GPL or AGPL code was used or consulted for them.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), v1.23.2, MIT license. See `third_party/onnxruntime/LICENSE` and `ThirdPartyNotices.txt`.
 - MediaPipe palm detection and 21-point hand landmark ONNX models, obtained from [RealtimeONNXHandtracking](https://github.com/betodamian/RealtimeONNXHandtracking), which credits [PINTO_model_zoo](https://github.com/PINTO0309/PINTO_model_zoo/tree/main/098_palm_detection/onnx) and [hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx).
 - `keypoint_classifier.onnx` and its labels from [PINTO0309/hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx), Apache-2.0 license, used to classify open palm, closed fist and pointing gestures. See `third_party/models/LICENSE`.

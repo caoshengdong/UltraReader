@@ -3,20 +3,123 @@ export interface PageInfo {
   height: number;
 }
 
-export interface DocumentInfo {
+/** A heading of the document's outline. Pages count from 0; -1 is a heading that leads nowhere. */
+export interface OutlineItem {
   title: string;
-  pages: PageInfo[];
+  page: number;
+  depth: number;
 }
 
+/** A PDF keeps its pages as they are; a book is laid out on pages here; a comic is a picture a page. */
+export type DocumentKind = "pdf" | "book" | "comic";
+
+export interface DocumentInfo {
+  /** Names the document by its content, wherever its file is. */
+  id: string;
+  title: string;
+  pages: PageInfo[];
+  outline: OutlineItem[];
+  kind?: DocumentKind;
+  /** For a book: the place in its text that each page starts with. */
+  places?: string[];
+}
+
+/** How books are laid out. Sizes are in points. */
+export interface TypesetSettings {
+  fontSize: number;
+  lineHeight: number;
+  margin: number;
+  family: "serif" | "sans";
+  justify: boolean;
+}
+
+/** Where the notes of a book are once it is laid out anew. Pages count from 0. */
+export interface Located {
+  page: number;
+  bookmarks: number[];
+  highlights: { page: number; rects: PageRect[] }[][];
+}
+
+/** A part of a page, 0..1 from its top left corner, before the reader rotates it. */
+export interface PageRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface TextMatch {
+  /** From 0. */
+  page: number;
+  before: string;
+  text: string;
+  after: string;
+  rects: PageRect[];
+}
+
+/** Selected text, with where it is on each of its pages, in reading order. */
+export interface TextSelection {
+  text: string;
+  parts: SelectedPart[];
+}
+
+/** The selected text of one page. In a book, `from` and `to` name it whatever the layout. */
+export interface SelectedPart {
+  page: number;
+  rects: PageRect[];
+  from?: string;
+  to?: string;
+}
+
+/** A place on a page: `page` from 0, `x` and `y` 0..1 before the reader rotates the page. */
+export interface PagePlace {
+  page: number;
+  x: number;
+  y: number;
+}
+
+/** What turned the page: a held palm or fist, a double pinch, or a page pulled between two fingers. */
+export type GestureSource = "none" | "hold" | "pinch" | "drag";
+export type GestureMode = "idle" | "pinching" | "turning" | "scrolling" | "pointing" | "zooming";
+
+/** One answer of `Gestures.poll()`. Positions are 0..1 of the camera image as the reader sees it. */
 export interface GestureSnapshot {
+  /** 1 turns to the next page, -1 to the previous one. */
   event: number;
+  source: GestureSource;
+  mode: GestureMode;
   handVisible: boolean;
   handX: number;
   handY: number;
+  /** Width / height of the camera image. */
+  aspect: number;
+  holdProgress: number;
+  holdDirection: number;
+  awaitingSecondPinch: boolean;
+  /** 1 or more turns to the next page once the fingers open, -1 or less to the previous one. */
+  turnProgress: number;
+  /** Hand movement since the previous poll, in palm sizes. */
+  scrollDelta: number;
+  zoomDelta: number;
+  pointerX: number;
+  pointerY: number;
+  /** x and y of the 21 MediaPipe hand landmarks. */
+  landmarks: number[];
   status: string;
+  /** The camera in use, or an empty text. */
+  camera: string;
+  /** The names of the connected cameras. */
+  cameras: string[];
+  /** "on" while the camera images are kept, empty, or why they are not. */
+  recording: string;
   preview: string | null;
 }
 
 export type FitMode = "auto" | "page" | "width" | "height";
+/** One screen at a time, or all pages below each other. */
 export type ViewMode = "continuous" | "single";
-export type SetupStep = 0 | 1 | 2 | 3;
+/** `cover`: two pages side by side, the first one alone as in a printed book. */
+export type PageLayout = "single" | "double" | "cover";
+export type PageColors = "original" | "sepia" | "dark";
+export type SidebarTab = "pages" | "outline" | "notes" | "search";
+export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";

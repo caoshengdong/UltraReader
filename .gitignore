@@ -1,3 +1,5 @@
 /build/
 /.nsh/
-/imgui.ini
+
+# Rust packages of the book formats and the typesetter build here
+crates/*/target/

@@ -1,0 +1,430 @@
+//! Books whose pages are made here: EPUB, FB2, MOBI, plain text and comics. The file is read
+//! into a book, the book is laid out on pages, and the pages answer what the pages of a PDF
+//! answer, so that the reader treats both alike.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use ultra_book::model::{Book, Kind};
+use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
+
+/// A book as the reader has it open: laid out with the settings of that moment.
+pub struct OpenBook {
+    path: String,
+    book: Arc<Book>,
+    typeset: Arc<Typeset>,
+}
+
+/// The open document, when it is a book.
+static OPEN: Mutex<Option<Arc<OpenBook>>> = Mutex::new(None);
+/// The books read last, so that coming back to a tab does not read and lay out its file again.
+static RECENT: Mutex<Vec<Arc<OpenBook>>> = Mutex::new(Vec::new());
+const RECENT_BOOKS: usize = 3;
+/// How the reader wants books set. `None`: as the typesetter sets them.
+static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
+
+fn settings() -> Settings {
+    SETTINGS.lock().unwrap().clone().unwrap_or_default()
+}
+
+/// Whether the file is one of the books read here, by what is in it.
+pub fn reads(path: &str) -> bool {
+    ultra_book::format_of(Path::new(path)).is_some()
+}
+
+/// The file extensions of the books read here, lower case.
+pub fn extensions() -> &'static [&'static str] {
+    ultra_book::EXTENSIONS
+}
+
+pub fn current() -> Option<Arc<OpenBook>> {
+    OPEN.lock().unwrap().clone()
+}
+
+/// The open document is no book any more.
+pub fn close() {
+    *OPEN.lock().unwrap() = None;
+}
+
+fn message(error: ultra_book::Error) -> String {
+    match error {
+        ultra_book::Error::Io(_) => "无法读取这个文件",
+        ultra_book::Error::Unsupported(_) => "不支持这种文件格式",
+        ultra_book::Error::Damaged(_) => "文件已损坏，无法打开",
+        ultra_book::Error::Protected => "这本书有 DRM 保护，无法打开",
+    }.to_owned()
+}
+
+fn remember(open: &Arc<OpenBook>) {
+    let mut recent = RECENT.lock().unwrap();
+    recent.retain(|other| other.path != open.path);
+    recent.push(open.clone());
+    if recent.len() > RECENT_BOOKS {
+        recent.remove(0);
+    }
+}
+
+/// Reads a book and lays it out. The book that was open stays open when this fails.
+pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
+    let wanted = settings();
+    let known = RECENT.lock().unwrap().iter().find(|book| book.path == path).cloned();
+    let open = match known {
+        Some(known) if *known.typeset.settings() == wanted => known,
+        Some(known) => Arc::new(OpenBook {
+            path: path.to_owned(),
+            book: known.book.clone(),
+            typeset: Arc::new(Typeset::new(known.book.clone(), wanted)),
+        }),
+        None => {
+            let book = Arc::new(ultra_book::open(Path::new(path)).map_err(message)?);
+            let typeset = Arc::new(Typeset::new(book.clone(), wanted));
+            Arc::new(OpenBook { path: path.to_owned(), book, typeset })
+        }
+    };
+    remember(&open);
+    *OPEN.lock().unwrap() = Some(open.clone());
+    Ok(open)
+}
+
+fn place_text(place: Place) -> String {
+    format!("{}:{}:{}", place.section, place.block, place.offset)
+}
+
+fn place_of(text: &str) -> Option<Place> {
+    let mut parts = text.split(':').map(|part| part.parse::<u32>().ok());
+    let place = Place { section: parts.next()??, block: parts.next()??, offset: parts.next()?? };
+    parts.next().is_none().then_some(place)
+}
+
+fn rects(rects: &[Rect]) -> Value {
+    rects.iter().map(|rect| json!({"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height}))
+        .collect()
+}
+
+impl OpenBook {
+    /// What the reader is told about a document it opened: `kind` is `book` or `comic`, and
+    /// `places` has the place in the text that each page of a book starts with.
+    pub fn describe(&self, id: &str, fallback_title: &str) -> Value {
+        let pages: Vec<Value> = (0..self.typeset.page_count()).map(|page| {
+            let (width, height) = self.typeset.page_size(page);
+            json!({"width": width, "height": height})
+        }).collect();
+        let outline: Vec<Value> = self.typeset.outline().into_iter()
+            .map(|entry| json!({"title": entry.title, "page": entry.page, "depth": entry.depth}))
+            .collect();
+        let title = if self.book.title.trim().is_empty() { fallback_title } else { self.book.title.trim() };
+        let comic = self.book.kind == Kind::Pictures;
+        // The place each page starts with: what the reader keeps to find a page in another layout.
+        let places: Vec<String> = if comic { Vec::new() } else {
+            (0..self.typeset.page_count()).map(|page| place_text(self.typeset.place(page))).collect()
+        };
+        json!({
+            "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
+            "kind": if comic { "comic" } else { "book" }, "places": places,
+        })
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.typeset.page_count()
+    }
+
+    /// A page as large as fits into `width` × `height` points, in RGBA: its pixels and size.
+    pub fn render(&self, page: u32, width: u32, height: u32, rotation: u32, pixel_ratio: f32,
+                  colors: u32) -> Result<(Vec<u8>, u32, u32), String> {
+        let page = page as usize;
+        if page >= self.typeset.page_count() {
+            return Err("页面不存在".to_owned());
+        }
+        let (page_width, page_height) = self.typeset.page_size(page);
+        let turned = rotation % 180 == 90;
+        let (across, down) = if turned { (page_height, page_width) } else { (page_width, page_height) };
+        let scale = (width as f32 / across).min(height as f32 / down) * pixel_ratio;
+        let pixels = |length: f32| (length * scale).round().clamp(1.0, 8192.0) as u32;
+        let (drawn_width, drawn_height) = (pixels(page_width), pixels(page_height));
+        // The page colors of a PDF: white, a cool paper, and the dark page.
+        let colors = match colors {
+            1 => Colors { paper: [217, 236, 246], ink: [42, 54, 67], link: [28, 92, 170], dim_pictures: false },
+            2 => Colors { paper: [30, 25, 24], ink: [220, 216, 214], link: [122, 176, 255], dim_pictures: true },
+            _ => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },
+        };
+        let drawn = self.typeset.render(page, drawn_width, drawn_height, &colors);
+        Ok(turn(drawn, drawn_width, drawn_height, rotation))
+    }
+
+    /// `{"matches": [...], "next": page}` like the search of a PDF, for about 30 ms.
+    pub fn search(&self, query: &str, page: u32) -> String {
+        let deadline = Instant::now() + Duration::from_millis(30);
+        let (matches, next) = self.typeset.search(query, page as usize, deadline);
+        let matches: Vec<Value> = matches.iter().map(|found| json!({
+            "page": found.page, "before": found.before, "text": found.text, "after": found.after,
+            "rects": rects(&found.rects),
+        })).collect();
+        json!({"matches": matches, "next": next}).to_string()
+    }
+
+    /// `{"text", "rects", "from", "to"}`: the places name the text whatever the layout.
+    pub fn select(&self, page: u32, from: (f32, f32), to: (f32, f32), word: bool) -> String {
+        match self.typeset.select(page as usize, from, to, word) {
+            Some(selection) => json!({
+                "text": selection.text, "rects": rects(&selection.rects),
+                "from": place_text(selection.from), "to": place_text(selection.to),
+            }).to_string(),
+            None => json!({"text": "", "rects": []}).to_string(),
+        }
+    }
+
+    /// `{"page", "address"}` like the link of a PDF: a page from 0, or -1 with an address.
+    pub fn link(&self, page: u32, x: f32, y: f32) -> String {
+        match self.typeset.link(page as usize, x, y) {
+            Some(Link::Url(address)) => json!({"page": -1, "address": address}).to_string(),
+            Some(Link::Page { page, .. }) => json!({"page": page, "address": ""}).to_string(),
+            None => "null".to_owned(),
+        }
+    }
+
+    /// The text area of a page: what is left when the margins are cut off. Comics have none.
+    pub fn content_box(&self, page: u32) -> String {
+        if self.book.kind == Kind::Pictures {
+            return "null".to_owned();
+        }
+        let settings = self.typeset.settings();
+        let (width, height) = self.typeset.page_size(page as usize);
+        let (x, y) = (settings.margin / width, settings.margin / height);
+        json!({"x": x, "y": y, "width": 1.0 - 2.0 * x, "height": 1.0 - 2.0 * y}).to_string()
+    }
+
+    /// Where places of the text are in this layout. Takes
+    /// `{"position": place, "bookmarks": [place], "highlights": [[from, to]]}` and returns
+    /// `{"page", "bookmarks": [page], "highlights": [[{"page", "rects"}]]}`; a place that cannot be
+    /// read gives page 0 or no rectangles.
+    pub fn locate(&self, places: &Value) -> Value {
+        let page = |value: &Value| value.as_str().and_then(place_of).map(|place| self.typeset.page_of(place));
+        let bookmarks: Vec<Value> = places["bookmarks"].as_array().into_iter().flatten()
+            .map(|place| json!(page(place).unwrap_or(0))).collect();
+        let highlights: Vec<Value> = places["highlights"].as_array().into_iter().flatten().map(|ends| {
+            let (from, to) = (ends[0].as_str().and_then(place_of), ends[1].as_str().and_then(place_of));
+            match (from, to) {
+                (Some(from), Some(to)) => self.typeset.rects_between(from, to).iter()
+                    .map(|(page, found)| json!({"page": page, "rects": rects(found)})).collect(),
+                _ => Value::Array(Vec::new()),
+            }
+        }).collect();
+        json!({"page": page(&places["position"]).unwrap_or(0), "bookmarks": bookmarks, "highlights": highlights})
+    }
+}
+
+/// The picture turned clockwise by a multiple of 90 degrees, with its new size.
+fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (width as usize, height as usize);
+    let quarter = rotation / 90 % 4;
+    if quarter == 0 || pixels.len() != w * h * 4 {
+        return (pixels, width, height);
+    }
+    let mut turned = vec![0u8; pixels.len()];
+    let (new_width, new_height) = if quarter == 2 { (w, h) } else { (h, w) };
+    for y in 0..h {
+        for x in 0..w {
+            let (to_x, to_y) = match quarter {
+                1 => (h - 1 - y, x),
+                2 => (w - 1 - x, h - 1 - y),
+                _ => (y, w - 1 - x),
+            };
+            let (from, to) = ((y * w + x) * 4, (to_y * new_width + to_x) * 4);
+            turned[to..to + 4].copy_from_slice(&pixels[from..from + 4]);
+        }
+    }
+    (turned, new_width as u32, new_height as u32)
+}
+
+/// Sets how books are laid out from now on, from
+/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "justify"}`, and lays the open
+/// book out anew. Returns whether the layout of the open book changed.
+pub fn typeset(wanted: &Value) -> bool {
+    let mut next = Settings::default();
+    let number = |name: &str, low: f32, high: f32, default: f32| {
+        wanted[name].as_f64().map(|value| (value as f32).clamp(low, high)).unwrap_or(default)
+    };
+    next.font_size = number("fontSize", 6.0, 40.0, next.font_size);
+    next.line_height = number("lineHeight", 1.0, 3.0, next.line_height);
+    next.margin = number("margin", 8.0, 120.0, next.margin);
+    next.family = if wanted["family"] == "sans" { Family::Sans } else { Family::Serif };
+    next.justify = wanted["justify"].as_bool().unwrap_or(next.justify);
+    let changed = settings() != next;
+    *SETTINGS.lock().unwrap() = Some(next.clone());
+    let Some(open) = current().filter(|_| changed) else {
+        return false;
+    };
+    if open.book.kind == Kind::Pictures {
+        return false;
+    }
+    let again = Arc::new(OpenBook {
+        path: open.path.clone(),
+        book: open.book.clone(),
+        typeset: Arc::new(Typeset::new(open.book.clone(), next)),
+    });
+    remember(&again);
+    *OPEN.lock().unwrap() = Some(again);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(name: &str) -> String {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/data/books").join(name)
+            .to_string_lossy().into_owned()
+    }
+
+    /// The books share the settings and the open book, so what uses them goes one after the other.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn every_kind_of_book_opens_and_shows_its_pages() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        typeset(&json!({}));
+        for (name, kind) in [("sample.epub", "book"), ("sample.fb2", "book"), ("sample.mobi", "book"),
+                             ("sample.azw3", "book"), ("sample-gbk.txt", "book"), ("sample.cbz", "comic")] {
+            assert!(reads(&sample(name)), "{name} is a book");
+            let book = open(&sample(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let told = book.describe("id", "the file's name");
+            assert_eq!(told["kind"], kind, "{name}");
+            let pages = told["pages"].as_array().unwrap();
+            assert!(!pages.is_empty() && pages.len() == book.page_count(), "{name}");
+            assert!(pages.iter().all(|page| page["width"].as_f64().unwrap() > 10.0 && page["height"].as_f64().unwrap() > 10.0));
+            assert!(!told["title"].as_str().unwrap().is_empty(), "{name} has a title");
+            assert_eq!(told["places"].as_array().unwrap().len(), if kind == "comic" { 0 } else { pages.len() }, "{name}");
+            // Every page is drawn as large as asked, and something is on at least one of them.
+            let mut inked = false;
+            for page in 0..pages.len() as u32 {
+                let (pixels, width, height) = book.render(page, 300, 400, 0, 2.0, 0).unwrap();
+                assert_eq!(pixels.len(), (width * height * 4) as usize, "{name} page {page}");
+                assert!(width <= 600 && height <= 800 && (width == 600 || height == 800), "{name}: {width}x{height}");
+                inked |= pixels.chunks_exact(4).any(|pixel| pixel[0] < 128 && pixel[3] == 255);
+            }
+            assert!(inked, "{name} shows something");
+            assert!(book.render(pages.len() as u32, 300, 400, 0, 1.0, 0).is_err());
+            // A page turned on its side has its sides swapped.
+            let (_, width, height) = book.render(0, 400, 300, 90, 1.0, 2).unwrap();
+            assert!(width > height || kind == "comic", "{name}: {width}x{height}");
+        }
+        // A PDF says of itself what it is, whatever its name.
+        assert!(crate::is_pdf(&sample("../two-pages.pdf")) && !crate::is_pdf(&sample("sample.epub")));
+        assert!(open(&sample("missing.epub")).is_err());
+    }
+
+    #[test]
+    fn a_book_is_searched_selected_and_followed_like_a_pdf() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        typeset(&json!({}));
+        let book = open(&sample("sample.epub")).unwrap();
+        let told = book.describe("id", "");
+        assert_eq!(told["title"], "The Lantern Keeper & 守灯人");
+        let outline = told["outline"].as_array().unwrap();
+        let entry = |title: &str| outline.iter().find(|entry| entry["title"] == title)
+            .unwrap_or_else(|| panic!("no outline entry {title}: {outline:?}"));
+        assert!(entry("第二章 潮信")["page"].as_i64().unwrap() > entry("Chapter One: The Lantern Keeper")["page"].as_i64().unwrap());
+        assert_eq!(entry("The Harbour · 港口")["depth"], 1);
+
+        // Search: in the words of a PDF's answer, and to the end of the book.
+        let mut found = Vec::new();
+        let mut page = 0;
+        while (page as usize) < book.page_count() {
+            let answer: Value = serde_json::from_str(&book.search("玛伦", page)).unwrap();
+            found.extend(answer["matches"].as_array().unwrap().iter().cloned());
+            page = answer["next"].as_u64().unwrap() as u32;
+        }
+        assert!(!found.is_empty(), "the name is in the second chapter");
+        let first = &found[0];
+        assert_eq!(first["text"], "玛伦");
+        assert!(first["page"].as_i64().unwrap() >= entry("第二章 潮信")["page"].as_i64().unwrap());
+        let rect = &first["rects"][0];
+        let (x, y) = (rect["x"].as_f64().unwrap() as f32, rect["y"].as_f64().unwrap() as f32);
+        let (width, height) = (rect["width"].as_f64().unwrap() as f32, rect["height"].as_f64().unwrap() as f32);
+        assert!(x >= 0.0 && y >= 0.0 && x + width <= 1.0 && y + height <= 1.0 && width > 0.0 && height > 0.0);
+
+        // Selecting what was found gives its text back, with places that find it again.
+        let page = first["page"].as_u64().unwrap() as u32;
+        let middle = y + height / 2.0;
+        let selected: Value = serde_json::from_str(&book.select(page, (x + 0.001, middle), (x + width - 0.001, middle), false)).unwrap();
+        assert_eq!(selected["text"], "玛伦", "{selected}");
+        let places = json!({"position": told["places"][page as usize], "bookmarks": [told["places"][page as usize]],
+                            "highlights": [[selected["from"], selected["to"]]]});
+        let located = book.locate(&places);
+        assert_eq!(located["page"], page);
+        assert_eq!(located["bookmarks"][0], page);
+        assert_eq!(located["highlights"][0][0]["page"], page);
+        // The same rectangles, as far as a number survives being written and read.
+        for side in ["x", "y", "width", "height"] {
+            let (found, kept) = (&located["highlights"][0][0]["rects"][0][side], &selected["rects"][0][side]);
+            assert!((found.as_f64().unwrap() - kept.as_f64().unwrap()).abs() < 1e-6, "{side}: {found} {kept}");
+        }
+        assert_eq!(located["highlights"][0][0]["rects"].as_array().unwrap().len(), selected["rects"].as_array().unwrap().len());
+        assert_eq!(book.select(page, (0.001, 0.001), (0.002, 0.002), false), r#"{"rects":[],"text":""}"#);
+
+        // Larger type: more pages, and the same words are found on their new page.
+        assert!(typeset(&json!({"fontSize": 20})));
+        let larger = current().unwrap();
+        assert!(larger.page_count() > book.page_count());
+        let moved = larger.locate(&places);
+        let now = moved["highlights"][0][0]["page"].as_u64().unwrap() as u32;
+        assert!(now >= page);
+        let rect = &moved["highlights"][0][0]["rects"][0];
+        let (x, y) = (rect["x"].as_f64().unwrap() as f32, rect["y"].as_f64().unwrap() as f32);
+        let (width, height) = (rect["width"].as_f64().unwrap() as f32, rect["height"].as_f64().unwrap() as f32);
+        let again: Value = serde_json::from_str(
+            &larger.select(now, (x + 0.001, y + height / 2.0), (x + width - 0.001, y + height / 2.0), false)).unwrap();
+        assert_eq!(again["text"], "玛伦");
+        assert_eq!((again["from"].clone(), again["to"].clone()), (selected["from"].clone(), selected["to"].clone()));
+        // The same settings again change nothing, and places that cannot be read harm nothing.
+        assert!(!typeset(&json!({"fontSize": 20})));
+        assert_eq!(larger.locate(&json!({"position": "nonsense", "bookmarks": [""], "highlights": [["", "1:2:3"]]})),
+                   json!({"page": 0, "bookmarks": [0], "highlights": [[]]}));
+
+        // A link in the text leads to a page of the book or to an address.
+        let mut inside = 0;
+        let mut outside = 0;
+        for page in 0..larger.page_count() as u32 {
+            for step in 0..4000 {
+                let (x, y) = ((step % 50) as f32 / 50.0 + 0.01, (step / 50) as f32 / 80.0 + 0.006);
+                match serde_json::from_str::<Value>(&larger.link(page, x, y)).unwrap() {
+                    Value::Null => {}
+                    link if link["page"].as_i64().unwrap() >= 0 => inside += 1,
+                    link => {
+                        assert!(link["address"].as_str().unwrap().starts_with("http"), "{link}");
+                        outside += 1;
+                    }
+                }
+            }
+        }
+        assert!(inside > 0 && outside > 0, "links inside the book: {inside}, to the web: {outside}");
+        typeset(&json!({}));
+        close();
+        assert!(current().is_none());
+    }
+
+    #[test]
+    fn places_are_written_and_read_back() {
+        let place = Place { section: 3, block: 14, offset: 159 };
+        assert_eq!(place_of(&place_text(place)), Some(place));
+        assert_eq!(place_of("1:2"), None);
+        assert_eq!(place_of("1:2:3:4"), None);
+        assert_eq!(place_of("a:2:3"), None);
+    }
+
+    #[test]
+    fn a_picture_turns_by_quarters() {
+        // Two pixels side by side: 1 then 2.
+        let picture = vec![1, 1, 1, 255, 2, 2, 2, 255];
+        let (turned, width, height) = turn(picture.clone(), 2, 1, 90);
+        assert_eq!((width, height), (1, 2));
+        assert_eq!(turned, vec![1, 1, 1, 255, 2, 2, 2, 255], "the left pixel is on top after a clockwise turn");
+        let (turned, width, height) = turn(picture.clone(), 2, 1, 180);
+        assert_eq!((width, height, turned), (2, 1, vec![2, 2, 2, 255, 1, 1, 1, 255]));
+        let (turned, _, _) = turn(picture.clone(), 2, 1, 270);
+        assert_eq!(turned, vec![2, 2, 2, 255, 1, 1, 1, 255]);
+        assert_eq!(turn(picture.clone(), 2, 1, 0).0, picture);
+    }
+}

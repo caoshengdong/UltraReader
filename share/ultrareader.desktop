@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=UltraReader
+Name[zh_CN]=UltraReader
+GenericName=Book and PDF Reader
+GenericName[zh_CN]=电子书和 PDF 阅读器
+Comment=Reads PDFs, EPUB and other e-books, with page rotation and on-device hand gestures
+Comment[zh_CN]=支持横竖屏旋转和本地手势翻页的电子书和 PDF 阅读器
+Exec=ultrareader %f
+Icon=ultrareader
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;application/epub+zip;application/x-fictionbook+xml;application/x-zip-compressed-fb2;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/vnd.comicbook+zip;application/x-cbz;text/plain;
+Keywords=PDF;EPUB;MOBI;FB2;Comic;Ebook;Reader;Gesture;
+StartupWMClass=ultrareader

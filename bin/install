@@ -1,0 +1,29 @@
+#!/bin/bash
+# Installs the packaged application for the current user: bin/build first, then bin/install.
+# ULTRAREADER_HOME names another prefix than ~/.local.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+prefix="${ULTRAREADER_HOME:-$HOME/.local}"
+package="$root/nsh-app/.nsh/out/UltraReader"
+[ -d "$package" ] || package="$root/.nsh/out/UltraReader"
+if [ ! -x "$package/UltraReader" ]; then
+  echo "No packaged application found. Run bin/build first." >&2
+  exit 1
+fi
+
+library="$prefix/lib/ultrareader"
+models="$prefix/share/ultrareader/models"
+mkdir -p "$library" "$models"
+install -m755 "$package/UltraReader" "$library/UltraReader"
+rm -rf "$library/nsh"
+cp -R "$package/nsh" "$library/nsh"
+install -m644 "$root/third_party/pdfium/lib/libpdfium.so" "$library/"
+install -m644 "$root/third_party/onnxruntime/lib/libonnxruntime.so.1.23.2" "$library/"
+install -m644 "$root/third_party/onnxruntime/lib/libonnxruntime_providers_shared.so" "$library/"
+ln -sf libonnxruntime.so.1.23.2 "$library/libonnxruntime.so.1"
+install -m644 "$root"/third_party/models/* "$models/"
+
+install -Dm755 "$root/bin/ultrareader" "$prefix/bin/ultrareader"
+install -Dm644 "$root/share/ultrareader.desktop" "$prefix/share/applications/ultrareader.desktop"
+install -Dm644 "$root/share/ultrareader.svg" "$prefix/share/icons/hicolor/scalable/apps/ultrareader.svg"
+echo "Installed to $prefix. Run: ultrareader path/to/document.pdf"

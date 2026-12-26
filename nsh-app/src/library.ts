@@ -1,0 +1,96 @@
+import { signal, Storage } from "nsh";
+import type { FitMode, PageLayout, ViewMode } from "./types";
+
+const STORAGE_KEY = "library";
+const MAX_DOCUMENTS = 100;
+
+/** What is remembered of a document. */
+export interface KnownDocument {
+  id: string;
+  title: string;
+  /** Empty when the system did not tell where the file is. */
+  path: string;
+  page: number;
+  pageCount: number;
+  zoom: number;
+  rotation: number;
+  /** How far the page was scrolled, 0..1. */
+  position: number;
+  /** When it was read last, in milliseconds, or 0 when that is not known. */
+  readAt: number;
+  /** In a book: the place in the text the page starts with, which finds it again in another layout. */
+  place?: string;
+  /** How its pages were shown. A document kept by an older version has none. */
+  view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout };
+}
+
+export const FIT_MODES: FitMode[] = ["auto", "page", "width", "height"];
+export const VIEW_MODES: ViewMode[] = ["continuous", "single"];
+export const PAGE_LAYOUTS: PageLayout[] = ["single", "double", "cover"];
+
+/** The latest first. */
+export const library = signal<KnownDocument[]>([]);
+/** The documents that can be opened again without choosing their file. */
+export const recentDocuments = () => library().filter(({ path }) => path !== "").slice(0, 8);
+
+function isKnownDocument(value: unknown): value is KnownDocument {
+  const item = value as KnownDocument | null;
+  return typeof item === "object" && item !== null && typeof item.id === "string" && item.id !== "" &&
+    typeof item.title === "string" && typeof item.path === "string" &&
+    [item.page, item.pageCount, item.zoom, item.rotation].every((number) => Number.isFinite(number)) &&
+    item.zoom >= 0.5 && item.zoom <= 4 && [0, 90, 180, 270].includes(item.rotation);
+}
+
+/** Fills in what an older version did not keep. */
+function complete(item: KnownDocument): KnownDocument {
+  const { view } = item;
+  return {
+    ...item,
+    position: item.position >= 0 && item.position <= 1 ? item.position : 0,
+    readAt: Number.isFinite(item.readAt) ? item.readAt : 0,
+    place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
+    view: view && FIT_MODES.includes(view.fitMode) && VIEW_MODES.includes(view.viewMode) &&
+      PAGE_LAYOUTS.includes(view.pageLayout) ? view : undefined,
+  };
+}
+
+export async function loadLibrary() {
+  try {
+    const saved: unknown = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "[]");
+    if (Array.isArray(saved))
+      library.set(saved.filter(isKnownDocument).map(complete));
+  } catch {
+    // An unreadable library is the same as none.
+  }
+}
+
+function save() {
+  return Storage.setItem(STORAGE_KEY, JSON.stringify(library())).catch(() => undefined);
+}
+
+export function recall(id: string) {
+  return library().find((item) => item.id === id);
+}
+
+export function remember(item: KnownDocument) {
+  const path = item.path || recall(item.id)?.path || "";
+  library.set([{ ...item, path }, ...library().filter(({ id }) => id !== item.id)].slice(0, MAX_DOCUMENTS));
+  return save();
+}
+
+export function forget(id: string) {
+  library.set(library().filter((item) => item.id !== id));
+  void save();
+}
+
+/** Returns a function that brings everything back. */
+export function forgetAll() {
+  const before = library();
+  library.set([]);
+  void save();
+  return () => {
+    const since = library();
+    library.set([...since, ...before.filter(({ id }) => !since.some((item) => item.id === id))]);
+    void save();
+  };
+}

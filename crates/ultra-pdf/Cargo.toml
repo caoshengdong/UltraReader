@@ -1,0 +1,27 @@
+[package]
+name = "ultra-pdf"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Reads PDFs through PDFium: pages as pixels, text, links and the outline"
+publish = false
+
+[workspace]
+
+[dependencies]
+# PDFium rewritten in Rust, the second engine.
+pdfium-rs = { git = "https://github.com/caoshengdong/pdfium-rs", rev = "9d036ff983c1b7e21a29aa12c2f3e3326bcf703d" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+debug = false
+
+# A page has millions of pixels: the tests draw and compare many of them.
+[profile.dev]
+opt-level = 1
+
+[profile.test]
+opt-level = 2

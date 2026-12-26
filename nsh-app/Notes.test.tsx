@@ -1,0 +1,170 @@
+import { expect } from "nsh/test";
+import { headless, openFixture } from "./src/test-support";
+import { notesAsMarkdown, openNotes, toggleBookmark, addHighlight } from "./src/notes";
+import { languageChoice } from "./src/i18n";
+
+headless("a bookmark is added, listed, kept and removed", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.press("下一页");
+  await app.press("下一页");
+  await app.waitFor("第 3 页，共 6 页");
+  await app.keyboard.press("mod+d");
+  await app.waitFor("移除本页书签");
+  await app.waitUntil(() => JSON.parse(app.storage().notes ?? "{}") !== null && (app.storage().notes ?? "").includes('"page":2'));
+  // The list of notes appears with the first one.
+  await app.press("笔记");
+  await app.waitUntil(() => app.count("移除第 3 页的书签") === 1);
+  await app.press("上一页");
+  await app.waitFor("为本页添加书签");
+  await app.press("移除第 3 页的书签");
+  await app.waitUntil(() => app.count("笔记") === 0);
+  expect(app.storage().notes).toBe("{}");
+});
+
+headless("the way back from a jump leads forward again", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  expect(app.count("回到跳转前的页面")).toBe(0);
+  await app.clear("当前页码");
+  await app.type("当前页码", "5");
+  await app.submit("当前页码");
+  await app.waitFor("第 5 页，共 6 页");
+  expect(app.enabled("前进到返回前的页面")).toBe(false);
+  await app.press("回到跳转前的页面");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+]");
+  await app.waitFor("第 5 页，共 6 页");
+  expect(app.enabled("回到跳转前的页面")).toBe(true);
+  // A new jump ends the way forward.
+  await app.keyboard.press("mod+[");
+  await app.clear("当前页码");
+  await app.type("当前页码", "3");
+  await app.submit("当前页码");
+  await app.waitFor("第 3 页，共 6 页");
+  expect(app.enabled("前进到返回前的页面")).toBe(false);
+});
+
+headless("selected text is highlighted, annotated, recolored and removed", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.press("下一页");
+  await app.waitFor("id:page-text-2");
+  const page = app.layout("id:page-text-2");
+  if (!page)
+    throw new Error("页面未显示");
+  await app.drag("id:page-text-2", { x: -page.width * 0.45, y: -page.height * 0.26 });
+  await app.waitFor("id:selection-bar");
+  await app.press("用绿色高亮");
+  await app.waitFor("id:highlight");
+  expect(app.count("id:selected-text")).toBe(0);
+  const saved = () => Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, { highlights: { text: string; color: string; note: string; page: number }[] }>)[0]?.highlights ?? [];
+  await app.waitUntil(() => saved().length === 1);
+  expect(saved()[0]).toMatchObject({ text: "The golden ratio app", color: "green", page: 1, note: "" });
+
+  // The list of notes leads to the highlight and opens it.
+  await app.press("笔记");
+  await app.press("高亮：The golden ratio app");
+  await app.waitFor("id:highlight-editor");
+  await app.waitFor("id:active-highlight");
+  await app.type("批注", "phi");
+  await app.waitUntil(() => saved()[0]?.note === "phi");
+  await app.press("改为蓝色");
+  await app.waitUntil(() => saved()[0]?.color === "blue");
+  await app.press("删除高亮");
+  await app.waitUntil(() => saved().length === 0);
+  expect(app.count("id:highlight") + app.count("id:active-highlight")).toBe(0);
+  expect(app.count("id:highlight-editor")).toBe(0);
+});
+
+headless("the keyboard highlights with the color used last, and the menu offers the same", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.press("下一页");
+  await app.waitFor("id:page-text-2");
+  await app.keyboard.press("mod+a");
+  await app.waitFor("id:selected-text");
+  await app.keyboard.press("mod+c");
+  await app.waitUntil(() => (app.clipboard() ?? "").includes("The golden ratio appears here"));
+  await app.rightClick("id:page-text-2");
+  const labels = () => (app.menu() ?? []).map((entry) => entry.label);
+  await app.waitUntil(() => labels().includes("高亮"));
+  expect(labels()).toContain("复制");
+  expect(labels()).toContain("全选本页文字");
+  await app.chooseMenuItem("高亮");
+  await app.waitFor("id:highlight");
+  expect(app.count("id:selected-text")).toBe(0);
+  // Without a selection the menu is about the page alone.
+  await app.rightClick("id:page-text-2");
+  await app.waitUntil(() => labels().includes("为本页添加书签"));
+  expect(labels()).not.toContain("高亮");
+  await app.chooseMenuItem("为本页添加书签");
+  await app.waitFor("移除本页书签");
+});
+
+headless("a selection goes on over the pages below", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+shift+m");
+  await app.waitFor("id:page-text-1");
+  await app.wait(200);
+  const first = app.layout("id:page-text-1");
+  if (!first)
+    throw new Error("页面未显示");
+  // From the middle of the first page down into the second one.
+  await app.drag("id:page-text-1", { x: 0, y: first.height * 0.9 });
+  await app.waitFor("id:selection-bar");
+  await app.keyboard.press("mod+c");
+  await app.waitUntil(() => (app.clipboard() ?? "").includes("\n"));
+  await app.keyboard.press("h");
+  await app.waitFor("id:highlight");
+  const pages = new Set((Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, { highlights: { page: number }[] }>)[0]?.highlights ?? []).map((item) => item.page));
+  expect([...pages]).toEqual([0, 1]);
+});
+
+headless("notes are told as Markdown", async () => {
+  openNotes("test");
+  toggleBookmark(4, "Chapter two");
+  addHighlight([{ page: 1, rects: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }], "The golden\nratio", "yellow");
+  languageChoice.set("zh-Hans");
+  expect(notesAsMarkdown("Book")).toBe("# Book\n\n## 书签\n\n- 第 5 页：Chapter two\n\n## 高亮\n\n> The golden ratio\n\n— 第 2 页\n");
+  // The notes are told in the language of the interface.
+  languageChoice.set("en");
+  expect(notesAsMarkdown("Book")).toBe("# Book\n\n## Bookmarks\n\n- Page 5: Chapter two\n\n## Highlights\n\n> The golden ratio\n\n— Page 2\n");
+  languageChoice.set("auto");
+});
+
+headless("the white margins are cut off, and the text stays where the pointer is", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.press("下一页");
+  await app.waitFor("id:page-text-2");
+  const whole = app.layout("id:page-text-2");
+  const before = app.layout("第 2 页");
+  if (!whole || !before)
+    throw new Error("页面未显示");
+  expect(Math.abs(whole.width - before.width)).toBeLessThanOrEqual(1);
+
+  await app.keyboard.press("c");
+  // The page is as large as before, and the whole of it, larger now, lies behind.
+  await app.waitUntil(() => (app.layout("id:page-text-2")?.width ?? 0) > whole.width * 1.08);
+  const page = app.layout("id:page-text-2");
+  const shown = app.layout("第 2 页");
+  if (!page || !shown)
+    throw new Error("页面未显示");
+  expect(shown.width).toBeLessThan(page.width);
+  expect(shown.height).toBeLessThanOrEqual(before.height + 1);
+  expect(page.x).toBeLessThan(shown.x);
+  expect(app.storage().notes).toContain('"crop":true');
+  await app.waitUntil(() => app.viewStyle("id:page-image-2")?.opacity === 1);
+
+  await app.drag("id:page-text-2", { x: -page.width * 0.45, y: -page.height * 0.26 });
+  await app.waitFor("id:selected-text");
+  await app.keyboard.press("mod+c");
+  await app.waitUntil(() => app.clipboard() === "The golden ratio app");
+  await app.keyboard.press("escape");
+
+  await app.keyboard.press("c");
+  await app.waitUntil(() => Math.abs((app.layout("id:page-text-2")?.width ?? 0) - whole.width) <= 1);
+  expect(app.storage().notes).toBe("{}");
+});

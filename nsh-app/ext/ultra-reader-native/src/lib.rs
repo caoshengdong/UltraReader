@@ -1,0 +1,812 @@
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nsh_core::file_dialog::{FileFilter, OpenDialog};
+use nsh_core::element::ImageSrc;
+use nsh_core::prelude::*;
+
+use ultra_pdf::{OpenFailure, shared as pdf};
+
+mod books;
+
+/// Mirrors `UltraImage` in `src/ffi.cpp`: keep both in the same order.
+#[repr(C)]
+struct RawImage {
+    data: *mut u8,
+    width: c_int,
+    height: c_int,
+    size: usize,
+}
+
+impl Default for RawImage {
+    fn default() -> Self {
+        Self { data: std::ptr::null_mut(), width: 0, height: 0, size: 0 }
+    }
+}
+
+unsafe impl Send for RawImage {}
+
+/// Mirrors `UltraGesture` in `src/ffi.cpp`: keep both in the same order.
+#[repr(C)]
+struct RawGesture {
+    event: c_int,
+    source: c_int,
+    mode: c_int,
+    hold_direction: c_int,
+    hand_x: f32,
+    hand_y: f32,
+    hold_progress: f32,
+    turn_progress: f32,
+    scroll_delta: f32,
+    zoom_delta: f32,
+    pointer_x: f32,
+    pointer_y: f32,
+    aspect: f32,
+    landmarks: [f32; 42],
+    hand_visible: bool,
+    awaiting_second_pinch: bool,
+    has_preview: bool,
+}
+
+#[cfg(test)]
+unsafe extern "C" {
+    fn ultra_image_size() -> usize;
+    fn ultra_gesture_size() -> usize;
+}
+
+unsafe extern "C" {
+    fn ultra_image_free(image: *mut RawImage);
+    fn ultra_gesture_start(palm: *const c_char, landmark: *const c_char,
+                           sensitivity: f32, preview: bool,
+                           camera: *const c_char) -> bool;
+    fn ultra_gesture_stop();
+    fn ultra_gesture_poll(output: *mut RawGesture) -> bool;
+    fn ultra_gesture_status() -> *const c_char;
+    fn ultra_gesture_camera() -> *const c_char;
+    fn ultra_gesture_cameras() -> *const c_char;
+    fn ultra_gesture_select_camera(name: *const c_char);
+    fn ultra_gesture_preview(output: *mut RawImage) -> bool;
+    fn ultra_gesture_sensitivity(sensitivity: f32);
+    fn ultra_gesture_allow(kinds: u32);
+    fn ultra_gesture_rotation(degrees: c_int);
+    fn ultra_screen_turn(x: f64, y: f64) -> c_int;
+    fn ultra_gesture_reset();
+    fn ultra_gesture_recording() -> *const c_char;
+    fn ultra_gesture_record(directory: *const c_char);
+    fn ultra_gesture_label(label: *const c_char);
+}
+
+fn error(pointer: *const c_char, fallback: &str) -> String {
+    if pointer.is_null() {
+        fallback.to_owned()
+    } else {
+        unsafe { CStr::from_ptr(pointer) }.to_string_lossy().into_owned()
+    }
+}
+
+fn path(value: &str) -> Result<CString, String> {
+    CString::new(value).map_err(|_| "路径包含无效字符".to_owned())
+}
+
+/// Names a document by its content, so that a moved or renamed file is still the same one.
+fn fingerprint(file: &str) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    const PART: u64 = 64 * 1024;
+    let mut bytes = Vec::new();
+    let mut size = 0;
+    if let Ok(mut input) = std::fs::File::open(file) {
+        size = input.metadata().map(|data| data.len()).unwrap_or(0);
+        let _ = input.by_ref().take(PART).read_to_end(&mut bytes);
+        if size > PART && input.seek(SeekFrom::Start(PART.max(size.saturating_sub(PART)))).is_ok() {
+            let _ = input.take(PART).read_to_end(&mut bytes);
+        }
+    }
+    // FNV-1a: the same on every computer and in every version.
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{size:x}-{hash:016x}")
+}
+
+/// Whether the file says of itself that it is a PDF.
+fn is_pdf(file: &str) -> bool {
+    use std::io::Read;
+    let mut start = Vec::new();
+    let read = std::fs::File::open(file).and_then(|input| input.take(1024).read_to_end(&mut start));
+    read.is_ok() && start.windows(5).any(|bytes| bytes == b"%PDF-")
+}
+
+/// The pages of the document before are of no use any more.
+fn forget_pages() {
+    DOCUMENT.fetch_add(1, Ordering::Relaxed);
+    PAGES.lock().unwrap().clear();
+}
+
+fn open_file(source: &str, password: &str) -> Result<String, String> {
+    if !is_pdf(source) && books::reads(source) {
+        let book = books::open(source)?;
+        forget_pages();
+        let name = Path::new(source).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        return Ok(book.describe(&fingerprint(source), &name).to_string());
+    }
+    if let Err(failure) = pdf::open(source, password) {
+        return match failure.failure {
+            // A locked document is no failure: the reader is asked for its password.
+            OpenFailure::PasswordMissing => Ok(serde_json::json!({"locked": "missing"}).to_string()),
+            OpenFailure::PasswordWrong => Ok(serde_json::json!({"locked": "wrong"}).to_string()),
+            OpenFailure::Failed if failure.message.is_empty() => Err("无法打开 PDF".to_owned()),
+            OpenFailure::Failed => Err(failure.message),
+        };
+    }
+    let title = pdf::title();
+    let pages: Vec<serde_json::Value> = pdf::page_sizes().iter()
+        .map(|size| serde_json::json!({"width": size.width, "height": size.height})).collect();
+    let outline: serde_json::Value = serde_json::from_str(&pdf::outline_json())
+        .unwrap_or_else(|_| serde_json::json!([]));
+    books::close();
+    forget_pages();
+    let id = fingerprint(source);
+    Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf"}).to_string())
+}
+
+/// The camera preview as a PNG data URI, from its RGB pixels.
+fn png_data_uri(mut image: RawImage) -> Result<String, String> {
+    if image.data.is_null() || image.width <= 0 || image.height <= 0 {
+        return Err("原生渲染器返回了空图像".to_owned());
+    }
+    let pixels = unsafe { std::slice::from_raw_parts(image.data, image.size) };
+    let mut rgba = Vec::with_capacity(image.width as usize * image.height as usize * 4);
+    for pixel in pixels.chunks_exact(3) {
+        rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+    }
+    unsafe { ultra_image_free(&mut image) };
+
+    let mut encoded = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut encoded, image.width as u32, image.height as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("data:image/png;base64,{}", STANDARD.encode(encoded)))
+}
+
+/// What a rendered page depends on.
+#[derive(Clone, Copy, PartialEq)]
+struct PageKey {
+    /// Counts the documents opened: a page of the one before is another page.
+    document: u64,
+    page: u32,
+    width: u32,
+    height: u32,
+    rotation: u32,
+    pixel_ratio: f32,
+    colors: u32,
+}
+
+#[derive(Clone)]
+struct RenderedPage {
+    source: ImageSrc,
+    width: u32,
+    height: u32,
+    bytes: usize,
+}
+
+/// The pages drawn last, the latest at the end, so that turning to a neighbor or back shows at once.
+static PAGES: Mutex<Vec<(PageKey, RenderedPage)>> = Mutex::new(Vec::new());
+/// The pages being drawn, so that nobody draws one of them a second time.
+static DRAWING: Mutex<Vec<PageKey>> = Mutex::new(Vec::new());
+static DRAWN: Condvar = Condvar::new();
+static DOCUMENT: AtomicU64 = AtomicU64::new(0);
+/// Thumbnails are small: this is a few pages at the size of the window, or one on a large screen.
+const PAGE_CACHE_BYTES: usize = 320 << 20;
+
+fn cached_page(key: &PageKey) -> Option<RenderedPage> {
+    let mut pages = PAGES.lock().unwrap();
+    let at = pages.iter().position(|(known, _)| known == key)?;
+    let found = pages.remove(at);
+    pages.push(found.clone());
+    Some(found.1)
+}
+
+/// Draws a page, or returns it as it was drawn before.
+fn rendered_page(key: PageKey) -> Result<RenderedPage, String> {
+    {
+        let mut drawing = DRAWING.lock().unwrap();
+        while drawing.contains(&key) {
+            drawing = DRAWN.wait(drawing).unwrap();
+        }
+        if let Some(page) = cached_page(&key) {
+            return Ok(page);
+        }
+        drawing.push(key);
+    }
+    let result = draw_page(&key).inspect(|page| {
+        // A page drawn for a document that was closed meanwhile is of no use to the next one.
+        if key.document != DOCUMENT.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut pages = PAGES.lock().unwrap();
+        pages.push((key, page.clone()));
+        let mut held: usize = pages.iter().map(|(_, page)| page.bytes).sum();
+        while held > PAGE_CACHE_BYTES && pages.len() > 1 {
+            held -= pages.remove(0).1.bytes;
+        }
+    });
+    DRAWING.lock().unwrap().retain(|other| other != &key);
+    DRAWN.notify_all();
+    result
+}
+
+/// Draws a page of the open document: a book lays its pages out here, a PDF is drawn by PDFium.
+fn draw_page(key: &PageKey) -> Result<RenderedPage, String> {
+    if let Some(book) = books::current() {
+        let (pixels, width, height) =
+            book.render(key.page, key.width, key.height, key.rotation, key.pixel_ratio, key.colors)?;
+        let bytes = pixels.len();
+        return Ok(RenderedPage { source: ImageSrc::rgba(width, height, pixels), width, height, bytes });
+    }
+    // PDFium draws into the pixels that are shown: a page on a large screen is tens of megabytes,
+    // and every copy of it takes longer than drawing it.
+    let image = pdf::render(key.page as i32, key.width as i32, key.height as i32, key.rotation as i32,
+                            key.pixel_ratio, key.colors as i32)
+        .map_err(|message| if message.is_empty() { "页面渲染失败".to_owned() } else { message })?;
+    if image.width == 0 || image.height == 0 {
+        return Err("页面渲染失败".to_owned());
+    }
+    let (width, height, bytes) = (image.width, image.height, image.pixels.len());
+    Ok(RenderedPage { source: ImageSrc::rgba(width, height, image), width, height, bytes })
+}
+
+fn page_key(page: u32, width: f64, height: f64, rotation: u32, pixel_ratio: f64, colors: u32) -> PageKey {
+    PageKey {
+        document: DOCUMENT.load(Ordering::Relaxed),
+        page,
+        width: width.round().clamp(1.0, 100_000.0) as u32,
+        height: height.round().clamp(1.0, 100_000.0) as u32,
+        rotation,
+        pixel_ratio: if pixel_ratio > 0.0 { pixel_ratio as f32 } else { 1.0 },
+        colors,
+    }
+}
+
+/// The props of [`PageImage`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PageImageProps {
+    /// The page, from 0.
+    pub page: Prop<u32>,
+    /// The width of the place for the page, in points. The page is drawn as large as fits into it.
+    pub width: Prop<f64>,
+    /// The height of the place for the page, in points.
+    pub height: Prop<f64>,
+    /// 0, 90, 180 or 270 degrees clockwise.
+    #[prop(default)]
+    pub rotation: Prop<u32>,
+    /// Device pixels per point (default 1).
+    #[prop(default)]
+    pub pixel_ratio: Prop<f64>,
+    /// 0 original, 1 sepia, 2 dark.
+    #[prop(default)]
+    pub colors: Prop<u32>,
+    /// Changes when another document is opened, so that its page is drawn.
+    #[prop(default)]
+    pub version: Prop<u32>,
+}
+
+/// The events of a [`PageImage`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PageImageEvent {
+    /// The page is drawn: its size in pixels.
+    #[args(width, height)]
+    Load(u32, u32),
+    /// The page could not be drawn.
+    #[args(message)]
+    Error(SharedString),
+}
+
+/// A page of the open document, drawn off the UI thread and shown as it was drawn: its pixels
+/// are not encoded, copied or sent through JS. It fills its box (`style` sizes it) and keeps
+/// showing what it showed while the page is drawn anew, at another size for example.
+#[component]
+pub fn PageImage(props: PageImageProps, cx: Scope<PageImageEvent>) -> impl IntoElement {
+    let shown = signal(ImageSrc::from(""));
+    effect(move || {
+        props.version.get();
+        let key = page_key(props.page.get(), props.width.get(), props.height.get(), props.rotation.get(),
+                           props.pixel_ratio.get(), props.colors.get());
+        // The task ends when a prop changes: only the latest page is shown.
+        spawn(async move {
+            match blocking(move || rendered_page(key)).await {
+                Ok(Ok(page)) => {
+                    shown.set(page.source);
+                    cx.emit(PageImageEvent::Load(page.width, page.height));
+                }
+                Ok(Err(message)) => cx.emit(PageImageEvent::Error(message.into())),
+                Err(failure) => cx.emit(PageImageEvent::Error(failure.to_string().into())),
+            }
+        });
+    });
+    view().child(image(move || shown.get()).absolute().inset_0())
+}
+
+/// Documents and their pages: PDFs through PDFium (the `ultra-pdf` package calls it), books
+/// through the typesetter.
+#[module]
+pub struct Pdf;
+
+#[module]
+impl Pdf {
+    /// Opens a PDF or a book (EPUB, FB2, MOBI, plain text, a CBZ comic) from an absolute native path
+    /// and returns its title, page sizes, outline and `kind` (`pdf`, `book` or `comic`) as JSON; for a
+    /// book also `places`, the place in its text that each page starts with.
+    /// An open document stays open when this fails.
+    pub async fn open(file: String, password: String) -> Result<String, String> {
+        blocking(move || open_file(&file, &password)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Shows the system's open dialog. Returns the path of the chosen file, or an empty text.
+    /// `title` and `kind` name the dialog and its file type in the interface's language.
+    pub async fn pick(title: String, kind: String) -> Result<String, String> {
+        let dialog = OpenDialog::files()
+            .title(title)
+            .filter(FileFilter::new(kind, std::iter::once("pdf").chain(books::extensions().iter().copied())));
+        let picked = pick_paths(dialog).await?;
+        Ok(picked.and_then(|paths| paths.into_iter().next())
+            .map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
+    }
+
+    /// Whether there is still a file at `path`.
+    pub async fn exists(path: String) -> Result<bool, String> {
+        blocking(move || PathBuf::from(path).is_file()).await.map_err(|error| error.to_string())
+    }
+
+    /// Closes the current document.
+    pub async fn shutdown() -> Result<(), String> {
+        blocking(|| {
+            books::close();
+            pdf::close();
+            Ok(())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Searches from `page` on for a short time. Returns the matches and the page to go on with as JSON.
+    pub async fn search(query: String, page: u32) -> Result<String, String> {
+        blocking(move || {
+            if let Some(book) = books::current() {
+                return Ok(book.search(&query, page));
+            }
+            Ok(pdf::search_json(&query, page as i32))
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the text between two points of a page, 0..1 from its top left corner, and where it
+    /// is, as JSON. With `word`, the word at the first point. In a book the answer also has `from`
+    /// and `to`: the places of the text, which stay the same when the book is laid out anew.
+    pub async fn select(page: u32, from_x: f32, from_y: f32, to_x: f32, to_y: f32,
+                        word: bool) -> Result<String, String> {
+        blocking(move || {
+            if let Some(book) = books::current() {
+                return Ok(book.select(page, (from_x, from_y), (to_x, to_y), word));
+            }
+            Ok(pdf::select_json(page as i32, from_x, from_y, to_x, to_y, word))
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the link at a point of a page as JSON, or `null`.
+    pub async fn link(page: u32, x: f32, y: f32) -> Result<String, String> {
+        blocking(move || Ok(match books::current() {
+            Some(book) => book.link(page, x, y),
+            None => pdf::link_json(page as i32, x, y),
+        })).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns what is printed on a page as JSON, `{x, y, width, height}` in 0..1 of the page, or
+    /// `null` for an empty page: what is left when the white margins are cut off.
+    pub async fn content_box(page: u32) -> Result<String, String> {
+        blocking(move || match books::current() {
+            Some(book) => book.content_box(page),
+            None => pdf::content_box_json(page as i32),
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Chooses what draws PDFs and reads their text, also for the open one: 0 PDFium, 1 pdfium-rs,
+    /// which leaves to PDFium what it cannot do.
+    pub async fn engine(index: u32) -> Result<(), String> {
+        blocking(move || {
+            pdf::set_engine(ultra_pdf::Engine::from_index(index as i32));
+            forget_pages();
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Closes the open document, when the reader closed its last tab.
+    pub async fn close() -> Result<(), String> {
+        blocking(|| {
+            forget_pages();
+            books::close();
+            pdf::close();
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Sets how books are laid out, from `{"fontSize", "lineHeight", "margin", "family", "justify"}`
+    /// as JSON (sizes in points, `family` is `serif` or `sans`), and lays the open book out anew.
+    /// Returns its new page sizes, outline and `places` as JSON, or an empty text when no book changed.
+    pub async fn typeset(settings: String) -> Result<String, String> {
+        blocking(move || {
+            let wanted = serde_json::from_str(&settings).map_err(|_| "排版设置无效".to_owned())?;
+            if !books::typeset(&wanted) {
+                return Ok(String::new());
+            }
+            forget_pages();
+            Ok(books::current().map(|book| book.describe("", "").to_string()).unwrap_or_default())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Where places of the open book's text are now. Takes
+    /// `{"position": place, "bookmarks": [place], "highlights": [[from, to]]}` as JSON and returns
+    /// `{"page", "bookmarks": [page], "highlights": [[{"page", "rects"}]]}`, pages from 0; an
+    /// empty text for a PDF.
+    pub async fn locate(places: String) -> Result<String, String> {
+        blocking(move || {
+            let places = serde_json::from_str(&places).unwrap_or(serde_json::Value::Null);
+            books::current().map(|book| book.locate(&places).to_string()).unwrap_or_default()
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Draws a page ahead of time, as a `PageImage` with the same props would, so that it shows
+    /// at once when the reader turns to it.
+    pub async fn prepare(page: u32, width: f64, height: f64, rotation: u32,
+                         pixel_ratio: f64, colors: u32) -> Result<(), String> {
+        let key = page_key(page, width, height, rotation, pixel_ratio, colors);
+        blocking(move || rendered_page(key).map(|_| ())).await.map_err(|error| error.to_string())?
+    }
+}
+
+/// Where the hand models may be, the likeliest first: where the reader says, beside the
+/// source while developing, beside the program, and where an installation puts shared data.
+fn model_places() -> Vec<PathBuf> {
+    let mut places = Vec::new();
+    let variable = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    places.extend(variable("ULTRAREADER_MODELS"));
+    places.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../third_party/models"));
+    if let Some(program) = std::env::current_exe().ok().and_then(|path| path.parent().map(PathBuf::from)) {
+        places.push(program.join("models"));
+        places.push(program.join("../share/ultrareader/models"));
+        places.push(program.join("../Resources/models"));
+    }
+    let home = variable("HOME").unwrap_or_default();
+    places.push(variable("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")).join("ultrareader/models"));
+    places.push(home.join(".local/share/ultrareader/models"));
+    for shared in ["/usr/local/share", "/usr/share"] {
+        places.push(PathBuf::from(shared).join("ultrareader/models"));
+    }
+    places
+}
+
+/// The first place that has the models; the last one when none has, so that the message about
+/// the missing models names where an installation puts them.
+fn model_directory(places: &[PathBuf]) -> PathBuf {
+    places.iter().find(|place| place.join("palm_detection.onnx").is_file() && place.join("hand_landmark.onnx").is_file())
+        .or(places.iter().rev().nth(2))
+        .cloned().unwrap_or_default()
+}
+
+/// Local camera hand tracking and gesture recognition.
+#[module]
+pub struct Gestures;
+
+/// Where applications keep their data on this system.
+fn data_home() -> PathBuf {
+    let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else {
+        std::env::var("XDG_DATA_HOME").ok().filter(|path| !path.is_empty())
+            .map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"))
+    }
+}
+
+/// Where the camera images go while the reader records them. They never leave this computer.
+fn recordings() -> PathBuf {
+    data_home().join("ultrareader/recordings")
+}
+
+/// The application was called Ultra PDF Reader. What it kept under that name is taken along once:
+/// the reading records are copied, so that the old ones stay as they were, and the folder of the
+/// recordings is renamed.
+fn adopt_earlier_data(data: &Path) {
+    let (before, now) = (data.join("dev.ultrapdf.reader"), data.join("dev.ultrareader.app"));
+    if before.join("storage.json").is_file() && !now.join("storage.json").exists() && !now.join("storage.log").exists()
+        && std::fs::create_dir_all(&now).is_ok()
+    {
+        for name in ["storage.log", "storage.json"] {
+            if before.join(name).is_file() {
+                let _ = std::fs::copy(before.join(name), now.join(name));
+            }
+        }
+    }
+    let (before, now) = (data.join("ultra-pdf-reader"), data.join("ultrareader"));
+    if before.join("recordings").is_dir() && !now.exists() {
+        let _ = std::fs::rename(before, now);
+    }
+}
+
+/// The videos and tables of the recorder, and nothing else somebody may have put there.
+fn recorded_files() -> Vec<PathBuf> {
+    std::fs::read_dir(recordings()).into_iter().flatten().flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|kind| kind == "mp4" || kind == "csv"))
+        .collect()
+}
+
+#[module]
+impl Gestures {
+    /// Returns the palm and landmark model paths for development or the installed app.
+    pub fn models() -> String {
+        let directory = model_directory(&model_places());
+        serde_json::json!({
+            "palm": directory.join("palm_detection.onnx").to_string_lossy(),
+            "landmark": directory.join("hand_landmark.onnx").to_string_lossy(),
+        }).to_string()
+    }
+
+    /// Starts the camera and the two on-device hand models.
+    /// `camera` is a name from `poll`, or empty for the automatic choice.
+    pub async fn start(palm_model: String, landmark_model: String, sensitivity: f32,
+                       show_preview: bool, camera: String) -> Result<bool, String> {
+        blocking(move || {
+            let palm = path(&palm_model)?;
+            let landmark = path(&landmark_model)?;
+            let camera = path(&camera)?;
+            Ok(unsafe {
+                ultra_gesture_start(palm.as_ptr(), landmark.as_ptr(), sensitivity, show_preview,
+                                    camera.as_ptr())
+            })
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Stops the camera and releases the latest preview.
+    pub async fn stop() -> Result<(), String> {
+        blocking(|| {
+            unsafe { ultra_gesture_stop() };
+            Ok(())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the latest gesture, hand landmarks, status and optional camera preview as JSON.
+    /// Scroll and zoom deltas cover the time since the previous poll.
+    pub async fn poll() -> Result<String, String> {
+        blocking(|| {
+            // All fields are numbers, arrays of numbers or booleans: zero is a valid value of each.
+            let mut update: RawGesture = unsafe { std::mem::zeroed() };
+            if !unsafe { ultra_gesture_poll(&mut update) } {
+                return Err("手势识别尚未启动".to_owned());
+            }
+            let status = error(unsafe { ultra_gesture_status() }, "手势识别状态未知");
+            let camera = error(unsafe { ultra_gesture_camera() }, "");
+            let cameras = error(unsafe { ultra_gesture_cameras() }, "");
+            let preview = if update.has_preview {
+                let mut image = RawImage::default();
+                if unsafe { ultra_gesture_preview(&mut image) } {
+                    Some(png_data_uri(image)?)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let recording = error(unsafe { ultra_gesture_recording() }, "");
+            let source = ["none", "hold", "pinch", "drag"]
+                .get(update.source as usize).unwrap_or(&"none");
+            let mode = ["idle", "pinching", "turning", "scrolling", "pointing", "zooming"]
+                .get(update.mode as usize).unwrap_or(&"idle");
+            Ok(serde_json::json!({
+                "event": update.event,
+                "source": source,
+                "mode": mode,
+                "handVisible": update.hand_visible,
+                "handX": update.hand_x,
+                "handY": update.hand_y,
+                "aspect": update.aspect,
+                "holdProgress": update.hold_progress,
+                "holdDirection": update.hold_direction,
+                "awaitingSecondPinch": update.awaiting_second_pinch,
+                "turnProgress": update.turn_progress,
+                "scrollDelta": update.scroll_delta,
+                "zoomDelta": update.zoom_delta,
+                "pointerX": update.pointer_x,
+                "pointerY": update.pointer_y,
+                "landmarks": update.landmarks.to_vec(),
+                "status": status,
+                "camera": camera,
+                "cameras": cameras.lines().collect::<Vec<_>>(),
+                "recording": recording,
+                "preview": preview,
+            }).to_string())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Changes the gesture sensitivity from 0.5 to 2.0.
+    pub fn sensitivity(value: f32) {
+        unsafe { ultra_gesture_sensitivity(value) };
+    }
+
+    /// Changes which gestures are recognized: the sum of 1 double pinch, 2 pull, 4 scroll, 8 hold,
+    /// 16 point and 32 zoom. The others do not get in their way.
+    pub fn allow(kinds: u32) {
+        unsafe { ultra_gesture_allow(kinds) };
+    }
+
+    /// Changes the camera: a name from `poll`, or empty for the automatic choice.
+    pub fn select_camera(name: String) {
+        if let Ok(name) = CString::new(name) {
+            unsafe { ultra_gesture_select_camera(name.as_ptr()) };
+        }
+    }
+
+    /// Turns the camera images back by the angle the reader sees the interface turned by, so that
+    /// the hand is looked at the way the reader holds it.
+    pub fn rotation(degrees: u32) {
+        unsafe { ultra_gesture_rotation(degrees as c_int) };
+    }
+
+    /// How far the system has turned the picture of the display at a point of the desktop, in
+    /// degrees clockwise: 0 where it has not, or does not tell.
+    pub fn screen_turn(x: f64, y: f64) -> u32 {
+        unsafe { ultra_screen_turn(x, y) }.rem_euclid(360) as u32
+    }
+
+    /// Starts or ends keeping the camera images on this computer, while the camera is on.
+    pub fn record(on: bool) {
+        let directory = if on { recordings().to_string_lossy().into_owned() } else { String::new() };
+        if let Ok(directory) = CString::new(directory) {
+            unsafe { ultra_gesture_record(directory.as_ptr()) };
+        }
+    }
+
+    /// Notes in the recording what the reader is asked to do. No commas.
+    pub fn label(text: String) {
+        if let Ok(text) = CString::new(text) {
+            unsafe { ultra_gesture_label(text.as_ptr()) };
+        }
+    }
+
+    /// Returns the number of recorded videos, the size of the recordings and their directory as JSON.
+    pub fn recordings() -> String {
+        let files = recorded_files();
+        serde_json::json!({
+            "videos": files.iter().filter(|path| path.extension().is_some_and(|kind| kind == "mp4")).count(),
+            "bytes": files.iter().filter_map(|path| path.metadata().ok()).map(|file| file.len()).sum::<u64>(),
+            "directory": recordings().to_string_lossy(),
+        }).to_string()
+    }
+
+    /// Deletes every recorded video and its table. End the recording first.
+    pub fn delete_recordings() -> Result<(), String> {
+        for file in recorded_files() {
+            std::fs::remove_file(file).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Clears the current gesture state before calibration or activation.
+    pub fn reset() {
+        unsafe { ultra_gesture_reset() };
+    }
+}
+
+#[native_module("ultra-reader-native")]
+fn native(registry: &mut Registry) {
+    // Before the first read of the storage, which happens when the interface asks for an entry.
+    adopt_earlier_data(&data_home());
+    // PDFium sets itself up on the first page it draws, the system's fonts above all: that
+    // happens here, while the window opens, instead of when the first document does.
+    std::thread::spawn(pdf::warm);
+    registry.module::<Pdf>().module::<Gestures>().register::<PageImage>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn data_kept_under_the_earlier_name_is_taken_along_once() {
+        let data = std::env::temp_dir().join(format!("ultrareader-data-{}", std::process::id()));
+        let (before, now) = (data.join("dev.ultrapdf.reader"), data.join("dev.ultrareader.app"));
+        std::fs::create_dir_all(&before).unwrap();
+        std::fs::write(before.join("storage.json"), "{\"library\":\"[]\"}").unwrap();
+        std::fs::create_dir_all(data.join("ultra-pdf-reader/recordings")).unwrap();
+        std::fs::write(data.join("ultra-pdf-reader/recordings/a.mp4"), "video").unwrap();
+
+        adopt_earlier_data(&data);
+        assert_eq!(std::fs::read_to_string(now.join("storage.json")).unwrap(), "{\"library\":\"[]\"}");
+        assert!(before.join("storage.json").is_file(), "the earlier records stay where they were");
+        assert_eq!(std::fs::read_to_string(data.join("ultrareader/recordings/a.mp4")).unwrap(), "video");
+        assert!(!data.join("ultra-pdf-reader").exists());
+
+        // What the reader did since is not overwritten by another start.
+        std::fs::write(now.join("storage.json"), "{\"library\":\"[1]\"}").unwrap();
+        adopt_earlier_data(&data);
+        assert_eq!(std::fs::read_to_string(now.join("storage.json")).unwrap(), "{\"library\":\"[1]\"}");
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    fn fixture(name: &str) -> String {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tests/data").join(name)
+            .to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn pdfium_opens_and_renders_pages() {
+        assert!(pdf::open(fixture("two-pages.pdf"), "").is_ok());
+        assert_eq!(pdf::page_sizes().len(), 2);
+        DOCUMENT.fetch_add(1, Ordering::Relaxed);
+        let key = page_key(0, 400.0, 700.0, 90, 1.0, 0);
+        let page = rendered_page(key).unwrap();
+        assert!(page.width > page.height);
+        assert_eq!(page.bytes, page.width as usize * page.height as usize * 4);
+        // The same page again is the one that was drawn, and another size is another image.
+        assert_eq!(PAGES.lock().unwrap().len(), 1);
+        rendered_page(key).unwrap();
+        assert_eq!(PAGES.lock().unwrap().len(), 1);
+        rendered_page(page_key(0, 200.0, 350.0, 90, 1.0, 0)).unwrap();
+        assert_eq!(PAGES.lock().unwrap().len(), 2);
+        // A page of a large screen is drawn with fewer pixels, not refused.
+        let large = rendered_page(page_key(0, 2512.0, 3553.0, 0, 2.0, 0)).unwrap();
+        assert!(large.bytes <= 33_000_000 * 4);
+        // How long a page of an ordinary window takes from the request to pixels that can be shown.
+        let start = std::time::Instant::now();
+        let window = rendered_page(page_key(0, 900.0, 1250.0, 0, 2.0, 2)).unwrap();
+        println!("page {}x{} ready in {:?}", window.width, window.height, start.elapsed());
+
+        // The library holds one document, so this follows in the same test.
+        let book: serde_json::Value = serde_json::from_str(&open_file(&fixture("book.pdf"), "").unwrap()).unwrap();
+        assert_eq!(book["outline"][3]["title"], "几何");
+        assert_eq!(book["pages"].as_array().unwrap().len(), 6);
+        assert!(open_file(&fixture("locked.pdf"), "").unwrap().contains(r#""locked":"missing""#));
+        assert!(open_file(&fixture("locked.pdf"), "nope").unwrap().contains(r#""locked":"wrong""#));
+        assert!(open_file(&fixture("missing.pdf"), "").is_err());
+        let found: serde_json::Value = serde_json::from_str(&pdf::search_json("golden", 0)).unwrap();
+        assert!(found["matches"][0]["page"] == 1 && found["next"].as_i64().unwrap() > 1);
+    }
+
+    #[test]
+    fn the_mirrored_structs_are_as_large_as_the_native_ones() {
+        assert_eq!(std::mem::size_of::<RawImage>(), unsafe { ultra_image_size() });
+        assert_eq!(std::mem::size_of::<RawGesture>(), unsafe { ultra_gesture_size() });
+    }
+
+    #[test]
+    fn the_models_are_found_where_they_are() {
+        let root = std::env::temp_dir().join(format!("ultrareader-models-{}", std::process::id()));
+        let (empty, full, last) = (root.join("empty"), root.join("full"), root.join("last"));
+        for directory in [&empty, &full] {
+            std::fs::create_dir_all(directory).unwrap();
+        }
+        std::fs::write(full.join("palm_detection.onnx"), b"").unwrap();
+        // Half of the models is none.
+        std::fs::write(empty.join("palm_detection.onnx"), b"").unwrap();
+        std::fs::write(full.join("hand_landmark.onnx"), b"").unwrap();
+        assert_eq!(model_directory(&[empty.clone(), full.clone(), last.clone()]), full);
+        let home = root.join("home");
+        assert_eq!(model_directory(&[empty, home.clone(), last.clone(), root.join("usr")]), home);
+        std::fs::remove_dir_all(root).unwrap();
+        // While developing they are in the repository.
+        assert!(model_directory(&model_places()).join("hand_landmark.onnx").is_file());
+    }
+
+    #[test]
+    fn a_document_is_known_by_its_content() {
+        let copy = std::env::temp_dir().join(format!("ultrareader-copy-{}.pdf", std::process::id()));
+        std::fs::copy(fixture("book.pdf"), &copy).unwrap();
+        assert_eq!(fingerprint(&fixture("book.pdf")), fingerprint(&copy.to_string_lossy()));
+        assert_ne!(fingerprint(&fixture("book.pdf")), fingerprint(&fixture("locked.pdf")));
+        std::fs::remove_file(copy).unwrap();
+    }
+}

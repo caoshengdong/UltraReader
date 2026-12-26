@@ -11,7 +11,7 @@
 
 #include <onnxruntime_cxx_api.h>
 
-namespace ultrapdf {
+namespace ultrareader {
 
 class GestureEngine {
 public:
@@ -22,20 +22,24 @@ public:
     bool available() const;
     const std::string &error() const;
     std::optional<HandObservation> process(const VideoFrame &frame, double timestamp);
+    // Forgets the followed hand, so that the next frame searches the whole image again.
+    void resetTracking();
 
 private:
-    struct Crop {
-        float left = 0;
-        float top = 0;
-        float right = 0;
-        float bottom = 0;
+    // A square of the frame, in pixels, turned clockwise by angle (radians).
+    struct Region {
+        float centerX = 0;
+        float centerY = 0;
+        float size = 0;
+        float angle = 0;
     };
 
     std::vector<Ort::Value> infer(Ort::Session &session, const char *inputName,
-                                  const VideoFrame &frame, int size,
-                                  const std::optional<Crop> &crop);
-
-    std::pair<int, float> classifyGesture(const float *landmarks);
+                                  const VideoFrame &frame, int size, const Region &region);
+    std::optional<Region> findPalm(const VideoFrame &frame);
+    std::optional<HandObservation> readHand(const VideoFrame &frame, const Region &region,
+                                            double timestamp);
+    int classifyGesture(const float *landmarks);
 
     Ort::Env environment_;
     Ort::SessionOptions options_;
@@ -46,6 +50,7 @@ private:
     std::string landmarkInput_;
     std::string classifierInput_;
     std::string error_;
+    std::optional<Region> tracked_;
 };
 
-} // namespace ultrapdf
+} // namespace ultrareader

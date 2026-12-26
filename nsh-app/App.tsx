@@ -1,31 +1,42 @@
 import { keymap, mount, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
-import { Pdf } from "ultra-pdf-reader-native";
-import { Omarchy, Toaster } from "nsh-omarchy";
+import { Pdf } from "ultra-reader-native";
+import { Toaster } from "nsh-omarchy";
+import { loadLanguage } from "./src/i18n";
+import { loadTheme } from "./src/themes";
 import { Reader } from "./src/reader";
-import { CommandsPage, commandsOpen, ReaderEmpty, ReaderToolbar, ShortcutsDialog } from "./src/chrome";
-import { GestureSetupDialog, closeGestureSetup, gestureSetupOpen, openGestureSetup } from "./src/gestures";
 import {
-  changePage, changeZoom, cycleFitMode, fitMode, openPdfPath, pages, pickPdf,
-  resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen,
-  screenRotation, shortcutsOpen, showSidebar, viewMode,
+  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, ShortcutsDialog,
+} from "./src/chrome";
+import { activeHighlight, copySelection, highlightSelection, selectShownPages } from "./src/reader";
+import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
+import { loadLibrary, recentDocuments } from "./src/library";
+import { loadNotes } from "./src/notes";
+import { keepPreferences, loadPreferences } from "./src/preferences";
+import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
+import {
+  applyEngine, applyTypeset, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
+  pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
+  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
 } from "./src/store";
 
 function App() {
-  Omarchy.followSystem();
+  // The colors first, so that the window does not open in others.
+  void loadTheme();
+  void loadLanguage();
   const win = currentWindow();
-  const testSize = process.env.ULTRAPDF_WINDOW_SIZE?.split("x").map(Number);
+  const testSize = process.env.ULTRAREADER_WINDOW_SIZE?.split("x").map(Number);
   if (testSize?.length === 2 && testSize.every((value) => value > 0))
     setTimeout(() => win.setBounds({ size: { width: testSize[0], height: testSize[1] } }), 100);
 
   keymap.bind("mod+o", pickPdf);
-  keymap.bind("space", () => changePage(1));
-  keymap.bind("shift+space", () => changePage(-1));
+  keymap.bind("space", () => readOn(1));
+  keymap.bind("shift+space", () => readOn(-1));
   keymap.bind("pagedown", () => changePage(1));
   keymap.bind("pageup", () => changePage(-1));
-  keymap.bind("down", () => changePage(1));
+  keymap.bind("down", () => readOn(1, 0.12));
   keymap.bind("right", () => changePage(1));
-  keymap.bind("up", () => changePage(-1));
+  keymap.bind("up", () => readOn(-1, 0.12));
   keymap.bind("left", () => changePage(-1));
   keymap.bind("home", () => changePage(-100000));
   keymap.bind("end", () => changePage(100000));
@@ -34,24 +45,60 @@ function App() {
   keymap.bind("f", cycleFitMode);
   keymap.bind("plus", () => changeZoom(0.25));
   keymap.bind("minus", () => changeZoom(-0.25));
-  keymap.bind("g", openGestureSetup);
-  keymap.bind("mod+.", () => commandsOpen.set(true));
+  keymap.bind("mod+plus", () => changeZoom(0.25));
+  keymap.bind("mod+minus", () => changeZoom(-0.25));
+  keymap.bind("n", cyclePageColors);
+  keymap.bind("c", toggleCrop);
+  keymap.bind("mod+1", () => setPageLayout("single"));
+  keymap.bind("mod+2", () => setPageLayout("double"));
+  keymap.bind("mod+3", () => setPageLayout("cover"));
+  keymap.bind("mod+f", openSearch);
+  keymap.bind("mod+g", () => nextMatch(1));
+  keymap.bind("mod+shift+g", () => nextMatch(-1));
+  keymap.bind("mod+[", goBack);
+  keymap.bind("alt+left", goBack);
+  keymap.bind("mod+]", goForward);
+  keymap.bind("alt+right", goForward);
+  keymap.bind("mod+d", toggleCurrentBookmark);
+  // Without a document the key closes the window, as it does everywhere.
+  keymap.bind("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
+  keymap.bind("ctrl+tab", () => cycleDocument(1));
+  keymap.bind("ctrl+shift+tab", () => cycleDocument(-1));
+  keymap.bind("mod+c", copySelection, { when: "notEditing" });
+  keymap.bind("mod+a", selectShownPages, { when: "notEditing" });
+  keymap.bind("h", () => highlightSelection());
+  keymap.bind("g", toggleGestures);
+  keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
+  keymap.bind("escape", () => {
+    if (gestureSetupOpen())
+      void closeGestureSetup(false);
+    else if (searchOpen())
+      closeSearch();
+    else if (activeHighlight() !== "")
+      activeHighlight.set("");
+    else if (selection())
+      selection.set(null);
+    else
+      settingsOpen.set(false);
+  }, { when: "always" });
   keymap.bind("mod+r", () => rotateScreen(-90));
   keymap.bind("mod+shift+r", () => rotateScreen(90));
   keymap.bind("mod+0", resetScreenRotation);
-  keymap.bind("mod+shift+m", () => viewMode.update((mode) => mode === "continuous" ? "single" : "continuous"));
+  keymap.bind("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
   keymap.bind("mod+t", () => showSidebar.update((shown) => !shown));
-  keymap.bind("mod+f", () => win.setMode(win.state()?.mode === "fullScreen" ? "normal" : "fullScreen"));
+  keymap.bind("mod+shift+f", () => win.setMode(win.state()?.mode === "fullScreen" ? "normal" : "fullScreen"));
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
+  // A document opens at its remembered page, so what is remembered comes first.
+  const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes()]).then(() => {
+    savePending = keepPreferences();
+    // Before any book opens: it is laid out as the reader left the settings.
+    return Promise.all([applyTypeset(), rustEngine() ? applyEngine() : undefined]);
+  });
   Application.on("openFiles", ({ paths }) => {
-    if (paths[0])
-      void openPdfPath(paths[0]);
+    void ready.then(() => openPaths(paths));
   });
-  Application.on("quit", () => {
-    void closeGestureSetup(false);
-    void Pdf.shutdown();
-  });
+  void loadGestureSettings();
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };
@@ -70,36 +117,65 @@ function App() {
       transformOrigin: "50% 50%",
     };
   };
-  if (process.env.ULTRAPDF_TEST_FILE)
-    queueMicrotask(() => void openPdfPath(process.env.ULTRAPDF_TEST_FILE));
+  if (process.env.ULTRAREADER_TEST_FILE)
+    void ready.then(() => openPaths((process.env.ULTRAREADER_TEST_FILE ?? "").split("\n")));
   else if (launch.args[0])
-    queueMicrotask(() => void openPdfPath(launch.args[0]));
+    void ready.then(() => openPaths(launch.args));
+  else
+    void ready.then(() => {
+      const last = recentDocuments()[0];
+      // A file the system opened the reader with comes first.
+      if (reopenLast() && last && !loading() && pages().length === 0)
+        void openKnown(last);
+    });
 
   return (
-    <View class="flex-1 bg-background" style={screenStyle()}>
-      <If when={!gestureSetupOpen() && !commandsOpen()} else={
-        gestureSetupOpen() ? <GestureSetupDialog /> : <CommandsPage />
-      }>
+    <View testID="app" class="flex-1 bg-background" style={screenStyle()} onFileDrop={({ uris }) => openDropped(uris)}>
+      <If when={!gestureSetupOpen()} else={<GestureSetupPage />}>
         <ReaderToolbar />
+        <DocumentTabs />
         <View class="flex-1 min-h-0">
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
           </If>
+          <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
       </If>
       <ShortcutsDialog />
+      <PasswordDialog />
+      <LinkDialog />
       <Toaster />
     </View>
   );
 }
 
+let savePending = async () => {};
+
+const finish = async () => {
+  void Pdf.shutdown();
+  void closeGestureSetup(false);
+  await savePending();
+};
+
+// These belong to the application: listeners of the App component go with its window.
+// The reader ends with its window on every system, and the camera with it. Left to the system, the
+// app would be gone before the last page is saved.
+Application.setQuitMode("explicit");
+Application.on("lastWindowClosed", async () => {
+  await Promise.race([finish(), new Promise((resolve) => setTimeout(resolve, 1000))]);
+  Application.quit();
+});
+// The Quit item ends the app at once. The system waits a moment for what is returned here.
+Application.on("quit", finish);
+
 mount(() => (
   <Window
     id="main"
-    title="Ultra PDF Reader"
+    title="UltraReader"
     titleBar={{ style: "hidden" }}
     defaultSize={{ width: 1200, height: 800 }}
     minSize={{ width: 640, height: 480 }}
+    restoreBounds
   >
     {App}
   </Window>

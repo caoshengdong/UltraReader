@@ -1,20 +1,23 @@
 {
-  "name": "Ultra PDF Reader",
-  "id": "dev.ultrapdf.reader",
+  "name": "UltraReader",
+  "id": "dev.ultrareader.app",
   "singleInstance": true,
   "capabilities": {
     "application": true,
     "windows": true,
-    "picker": true,
+    "clipboard": true,
+    "openUrl": {
+      "schemes": ["https", "http", "mailto"]
+    },
     "process": {
-      "env": ["ULTRAPDF_TEST_FILE", "ULTRAPDF_SCREENSHOT", "ULTRAPDF_GESTURE_SCREENSHOT", "ULTRAPDF_ROTATED_SCREENSHOT", "ULTRAPDF_HALF_SCREENSHOT", "ULTRAPDF_SMALL_SCREENSHOT", "ULTRAPDF_WINDOW_SIZE"]
+      "env": ["ULTRAREADER_TEST_FILE", "ULTRAREADER_SCREENSHOTS", "ULTRAREADER_WINDOW_SIZE"]
     }
   },
   "version": "1.0.0",
   "build": 1,
   "dependencies": {
-    "ultra-pdf-reader-native": {
-      "path": "ext/ultra-pdf-reader-native"
+    "ultra-reader-native": {
+      "path": "ext/ultra-reader-native"
     },
     "nsh-omarchy": "^0.5.0"
   }

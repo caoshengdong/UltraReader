@@ -1,0 +1,19 @@
+[package]
+name = "ultra-reader-native"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.10.1"
+base64 = "0.22"
+png = "0.18"
+serde_json = "1"
+ultra-pdf = { path = "../../../crates/ultra-pdf" }
+ultra-book = { path = "../../../crates/ultra-book" }
+ultra-typeset = { path = "../../../crates/ultra-typeset" }
+
+[build-dependencies]
+cc = "1"

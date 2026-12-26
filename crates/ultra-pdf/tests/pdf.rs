@@ -1,0 +1,373 @@
+//! What `tests/ultrareader_tests.cpp` asks of the PDF reader, asked of this one.
+
+use std::path::PathBuf;
+
+use ultra_pdf::{
+    Document, Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
+    apply_page_colors, shared, unicode, warm_up_renderer,
+};
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/data").join(name)
+}
+
+fn point(x: f32, y: f32) -> PagePoint {
+    PagePoint::new(x, y)
+}
+
+#[test]
+fn a_pdf_is_opened_and_drawn() {
+    let document = Document::open(fixture("two-pages.pdf"), "").unwrap();
+    assert_eq!(document.page_count(), 2, "PDF should contain two pages");
+    assert_eq!(document.page_sizes().len(), 2, "PDF should expose both page sizes");
+    let portrait = document.render(0, 400, 700, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    assert!(!portrait.pixels.is_empty());
+    assert!(portrait.height > portrait.width, "Portrait page should be taller than wide");
+    let landscape = document.render(0, 400, 700, 90, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    assert!(!landscape.pixels.is_empty());
+    assert!(landscape.width > landscape.height, "Rotated page should be wider than tall");
+    // Warming up draws a page of its own and leaves the open document as it was.
+    warm_up_renderer();
+    assert!(document.render(0, 400, 700, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap().pixels == portrait.pixels,
+            "A page is drawn the same after the renderer was warmed up");
+
+    // The same page with red first: the same picture, and opaque in both.
+    let red_first = document.render(0, 400, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    assert!(red_first.pixels.len() == portrait.pixels.len() && red_first.order == PixelOrder::Rgba,
+            "A page is drawn in the order of bytes asked for");
+    assert_eq!(portrait.order, PixelOrder::Bgra);
+    assert_eq!(portrait.pixels.len(), portrait.width as usize * portrait.height as usize * 4);
+    for (blue, red) in portrait.pixels.as_chunks::<4>().0.iter().zip(red_first.pixels.as_chunks::<4>().0) {
+        assert!(blue[0] == red[2] && blue[1] == red[1] && blue[2] == red[0] && blue[3] == 255 && red[3] == 255,
+                "Both orders show the same opaque page");
+    }
+
+    let second = document.render(1, 400, 700, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    assert!(!second.pixels.is_empty(), "Second page should render");
+    assert!(second.pixels != portrait.pixels, "Pages should have different content");
+
+    // What is printed on a page is found inside its margins.
+    let content = document.content_box(0).expect("a printed page has content");
+    assert!(content.x > 0.02 && content.y > 0.02 && content.width < 0.96 && content.height < 0.96
+                && content.x + content.width <= 1.0 && content.y + content.height <= 1.0,
+            "The content of a page lies inside its margins");
+    assert!(document.content_box(99).is_none(), "A page that does not exist has no content");
+
+    // The fields of a form are drawn with the page.
+    let form = Document::open(fixture("form.pdf"), "").unwrap();
+    let filled = form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    let (width, height) = (filled.width as usize, filled.height as usize);
+    let at = ((height * 175 / 300) * width + width * 280 / 400) * 4;
+    let field = &filled.pixels[at..at + 4];
+    assert!(field[0] > 180 && field[2] < 120, "A form field should be drawn in its own color");
+    let red_first_form = form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    let red_first_field = &red_first_form.pixels[at..at + 4];
+    assert!(red_first_field[2] == field[0] && red_first_field[0] == field[2] && red_first_field[3] == 255,
+            "A form field keeps its color when red comes first");
+    assert_eq!(filled.pixels[(10 * width + 10) * 4 + 2], 255, "The paper beside the field stays white");
+
+    // A full screen of a large display, and a page enlarged four times.
+    for (width, height) in [(2512, 3553), (3600, 5000), (30000, 200)] {
+        let large = document.render(0, width, height, 0, 1.0, 2.0, PixelOrder::Bgra)
+            .expect("A page too large to draw in full is drawn with fewer pixels");
+        assert!(!large.pixels.is_empty());
+        assert!(large.width as i32 <= MAXIMUM_IMAGE_SIDE && large.height as i32 <= MAXIMUM_IMAGE_SIDE
+                    && large.width as usize * large.height as usize <= MAXIMUM_IMAGE_PIXELS * 101 / 100,
+                "A drawn page stays within the limits");
+        assert!((large.width as f32 / large.height as f32 - portrait.width as f32 / portrait.height as f32).abs() < 0.01,
+                "A page with fewer pixels keeps its shape");
+    }
+    let missing = Document::open(fixture("missing.pdf"), "").expect_err("Missing PDF should fail");
+    assert!(!missing.message.is_empty(), "Missing PDF should explain the error");
+    assert_eq!(missing.to_string(), "找不到文件，或文件无法读取");
+    assert_eq!(document.page_count(), 2, "A failed open should keep the open document");
+
+    // A page that is not there, and the errors as the interface knows them.
+    assert_eq!(document.render(2, 400, 700, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap_err(), "没有可渲染的 PDF 页面");
+    assert_eq!(document.render(-1, 400, 700, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap_err(), "没有可渲染的 PDF 页面");
+    let broken = Document::open(fixture("hand.rgb"), "").expect_err("pixels are no PDF");
+    assert_eq!((broken.failure, broken.message.as_str()), (OpenFailure::Failed, "文件不是有效的 PDF，或 PDF 已损坏"));
+    let empty = Document::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/no-pages.pdf"), "")
+        .expect_err("a PDF without a page shows nothing");
+    assert_eq!((empty.failure, empty.message.as_str()), (OpenFailure::Failed, "PDF 没有可以显示的页面"));
+}
+
+#[test]
+fn the_content_of_a_pdf_is_read() {
+    let document = Document::open(fixture("book.pdf"), "").unwrap();
+    assert_eq!(document.title(), "Geometry 几何", "the title should be read as UTF-8");
+    assert_eq!(document.path(), fixture("book.pdf"));
+    let sizes = document.page_sizes();
+    assert!(sizes.len() == 6 && sizes[4].width > sizes[4].height, "each page has its own size");
+
+    let outline = document.outline();
+    assert!(outline.len() == 6 && outline[2].title == "Spirals" && outline[2].depth == 1 && outline[2].page == 2,
+            "the outline should keep its order, levels and pages");
+    assert!(outline[3].title == "几何" && outline[3].depth == 0, "the outline should return to the upper level");
+
+    assert!(document.search(0, "golden").is_empty() && document.search(1, "").is_empty(), "no match, no result");
+    let matches = document.search(1, "GOLDEN");
+    assert!(matches.len() == 1 && matches[0].text == "golden", "search should ignore the case");
+    assert!(matches[0].before.ends_with("The ") && matches[0].after.starts_with(" ratio"),
+            "a match should show its surroundings");
+    assert_eq!(matches[0].rects.len(), 1, "one word is one rectangle");
+    let word = matches[0].rects[0];
+    // Drawn at 60 + "The " of 400 points across, 450 of 600 points up.
+    assert!(word.x > 0.2 && word.x < 0.27 && word.y > 0.21 && word.y < 0.26 && word.width > 0.08,
+            "a match should lie where the word is");
+    assert_eq!(document.search(3, "五边形").len(), 1, "Chinese text can be found");
+    assert!(document.search(99, "a").is_empty() && document.search(-1, "a").is_empty(), "a missing page has no text");
+
+    let middle = point(word.x + word.width / 2.0, word.y + word.height / 2.0);
+    assert_eq!(document.select(1, middle, middle, true).text, "golden", "a double click selects a word");
+    let line = document.select(1, point(0.0, middle.y), point(1.0, middle.y), false);
+    assert_eq!(line.text, "The golden ratio appears here", "a drag past both ends selects the line");
+    assert_eq!(document.select(1, point(0.9, 0.5), point(0.0, middle.y), false).text, line.text,
+               "a drag from below a line selects up to its end");
+    assert_eq!(document.select(1, point(1.0, middle.y), point(0.0, middle.y), false).text, line.text,
+               "a drag can go backwards");
+
+    let rest = document.select(1, middle, point(2.0, 0.0), false);
+    let whole = document.select(1, point(-1.0, 0.0), point(2.0, 0.0), false);
+    assert!(rest.text.starts_with("den") || rest.text.starts_with("golden") || rest.text.contains("ratio"),
+            "a selection can go on to the end of the page");
+    assert!(whole.text.len() > rest.text.len() && whole.text.ends_with(&rest.text)
+                && whole.text.contains("The golden ratio appears here"),
+            "a whole page is selected from its start to its end");
+
+    let inside = document.link_at(0, point(0.25, 0.49)).expect("a link can lead to a page");
+    assert!(inside.page == 5 && inside.address.is_empty(), "a link can lead to a page");
+    let outside = document.link_at(0, point(0.2, 0.575)).expect("a link can lead to a website");
+    assert!(outside.page == -1 && outside.address == "https://example.com/book", "a link can lead to a website");
+    assert!(document.link_at(0, point(0.9, 0.9)).is_none(), "an empty place is no link");
+
+    let locked = Document::open(fixture("locked.pdf"), "").expect_err("a locked PDF should ask for its password");
+    assert!(locked.password_needed() && locked.failure == OpenFailure::PasswordMissing && locked.code() == 2);
+    assert_eq!(locked.message, "需要密码才能打开这个 PDF");
+    let wrong = Document::open(fixture("locked.pdf"), "wrong").expect_err("a wrong password should be named");
+    assert!(wrong.password_needed() && wrong.failure == OpenFailure::PasswordWrong && wrong.code() == 3);
+    assert_eq!(wrong.message, "密码不正确，请重新输入");
+    let missing = Document::open(fixture("missing.pdf"), "").expect_err("a missing file cannot be opened");
+    assert!(!missing.password_needed() && missing.code() == 1, "a missing file needs no password");
+    let opened = Document::open(fixture("locked.pdf"), "open sesame").unwrap();
+    assert_eq!(opened.page_count(), 6, "the password should open the PDF");
+    // The document from before is still the one it was.
+    assert_eq!(document.page_count(), 6);
+}
+
+/// The one document of the process, as `ultra_pdf_open` and its companions kept it. Every use of
+/// it is in this one test: the tests of a file run side by side.
+#[test]
+fn one_document_is_shared_by_the_process() {
+    let parsed = |json: String| serde_json::from_str::<serde_json::Value>(&json).unwrap();
+    // One call searches for a limited time. On a busy computer that is a page, so go on to the end.
+    let search_all = |query: &str| {
+        let (mut matches, mut page) = (Vec::new(), 0);
+        while page < shared::page_count() {
+            let found = parsed(shared::search_json(query, page));
+            matches.extend(found["matches"].as_array().unwrap().iter().cloned());
+            let next = found["next"].as_i64().unwrap() as i32;
+            assert!(next > page);
+            page = next;
+        }
+        matches
+    };
+
+    // Nothing is open yet.
+    assert!(shared::document().is_none());
+    assert_eq!(shared::outline_json(), "[]");
+    assert_eq!(shared::search_json("a", 0), r#"{"matches":[],"next":1}"#);
+    assert_eq!(shared::search_json("a", -7), r#"{"matches":[],"next":1}"#);
+    assert_eq!(shared::search_json("a", 41), r#"{"matches":[],"next":42}"#);
+    assert_eq!(shared::select_json(0, 0.1, 0.1, 0.9, 0.9, false), r#"{"text":"","rects":[]}"#);
+    assert_eq!(shared::link_json(0, 0.5, 0.5), "null");
+    assert_eq!(shared::content_box_json(0), "null");
+    assert_eq!((shared::page_count(), shared::title(), shared::page_size(0)), (0, String::new(), None));
+    assert_eq!(shared::render(0, 400, 700, 0, 1.0, 0).unwrap_err(), "没有可渲染的 PDF 页面");
+
+    shared::warm();
+    shared::open(fixture("two-pages.pdf"), "").unwrap();
+    assert_eq!(shared::page_count(), 2);
+    assert_eq!(shared::title(), "two-pages.pdf", "a document without a title is known by its file");
+    assert!(shared::page_size(1).is_some() && shared::page_size(2).is_none() && shared::page_size(-1).is_none());
+    assert_eq!(shared::page_sizes().len(), 2);
+    let page = shared::render(0, 400, 700, 90, 1.0, 0).unwrap();
+    assert!(page.width > page.height && page.order == PixelOrder::Rgba);
+    assert_eq!(page.len(), page.width as usize * page.height as usize * 4);
+    // A page of a large screen is drawn with fewer pixels, not refused.
+    assert!(shared::render(0, 2512, 3553, 0, 2.0, 2).unwrap().len() <= 33_000_000 * 4);
+
+    // A failed open keeps the open document, and says what failed by its number.
+    let missing = shared::open(fixture("missing.pdf"), "").unwrap_err();
+    assert_eq!((missing.code(), shared::page_count()), (1, 2));
+    assert_eq!(shared::open(fixture("locked.pdf"), "").unwrap_err().code(), 2);
+    assert_eq!(shared::open(fixture("locked.pdf"), "nope").unwrap_err().code(), 3);
+    assert_eq!(shared::page_count(), 2);
+
+    // A document that is in use stays alive when another one takes its place.
+    let before = shared::document().unwrap();
+    shared::open(fixture("book.pdf"), "").unwrap();
+    assert_eq!((before.page_count(), shared::page_count()), (2, 6));
+    assert_eq!(shared::title(), "Geometry 几何");
+    assert_eq!(parsed(shared::outline_json())[3]["title"], "几何");
+    let found = search_all("golden");
+    assert_eq!(found[0]["page"], 1);
+    assert_eq!(found[0]["text"], "golden");
+    assert_eq!(parsed(shared::link_json(0, 0.25, 0.49))["page"], 5);
+    assert_eq!(parsed(shared::link_json(0, 0.2, 0.575))["address"], "https://example.com/book");
+    assert_eq!(shared::link_json(0, 0.9, 0.9), "null");
+    let content = parsed(shared::content_box_json(1));
+    assert!(content["x"].as_f64().unwrap() > 0.02 && content["width"].as_f64().unwrap() < 0.96);
+    assert_eq!(shared::content_box_json(99), "null");
+    let middle = &found[0]["rects"][0];
+    let (x, y) = ((middle["x"].as_f64().unwrap() + 0.01) as f32, (middle["y"].as_f64().unwrap() + 0.01) as f32);
+    assert_eq!(parsed(shared::select_json(1, x, y, x, y, true))["text"], "golden");
+
+    // The engine is chosen for the open document and for those opened later.
+    let answers = || (search_all("golden"), shared::link_json(0, 0.25, 0.49), shared::content_box_json(1));
+    let by_pdfium = answers();
+    assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, Engine::Pdfium));
+    shared::set_engine(Engine::PdfiumRs);
+    assert_eq!(shared::document().unwrap().engine_of_page(1), Engine::PdfiumRs);
+    let by_the_other = answers();
+    assert_eq!((&by_pdfium.0, &by_pdfium.1), (&by_the_other.0, &by_the_other.1));
+    shared::open(fixture("locked.pdf"), "open sesame").unwrap();
+    assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::PdfiumRs);
+    assert!(!shared::render(0, 400, 700, 0, 1.0, 0).unwrap().is_empty());
+    shared::set_engine(Engine::Pdfium);
+    assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::Pdfium);
+
+    assert_eq!(shared::page_count(), 6);
+    shared::close();
+    assert!(shared::document().is_none() && shared::page_count() == 0 && shared::title().is_empty());
+    assert_eq!(shared::outline_json(), "[]");
+}
+
+#[test]
+fn pages_are_recolored() {
+    let recolored = |color: [u8; 3], colors: PageColors| {
+        let mut image = Image { width: 1, height: 1, pixels: vec![color[0], color[1], color[2], 255], order: PixelOrder::Bgra };
+        apply_page_colors(&mut image, colors);
+        assert_eq!(image.pixels[3], 255, "a page stays opaque");
+        [i32::from(image.pixels[0]), i32::from(image.pixels[1]), i32::from(image.pixels[2])]
+    };
+    assert_eq!(recolored([1, 2, 3], PageColors::Original), [1, 2, 3], "original stays as it is");
+    let night = recolored([255, 255, 255], PageColors::Dark);
+    let text = recolored([0, 0, 0], PageColors::Dark);
+    assert!(night[0] < 40 && text[0] > 200, "a dark page has light text");
+    let red = recolored([0, 0, 200], PageColors::Dark);
+    assert!(red[2] > red[1] + 80 && red[2] > red[0] + 80, "red stays red on a dark page");
+    let paper = recolored([255, 255, 255], PageColors::Sepia);
+    assert!(paper[2] > paper[0] && paper[0] > 200, "sepia paper is warm and light");
+    assert_eq!([PageColors::from_index(-3), PageColors::from_index(0), PageColors::from_index(1),
+                PageColors::from_index(2), PageColors::from_index(9)],
+               [PageColors::Original, PageColors::Original, PageColors::Sepia, PageColors::Dark, PageColors::Dark]);
+
+    // A large page is recolored in parts and by runs of like pixels: every pixel still gets
+    // what the plain rule gives it, whichever byte comes first, and keeps its fourth byte.
+    let plain = |pixel: &[u8; 4], dark: bool, rgba: bool| -> [u8; 4] {
+        let black: [i32; 3] = if dark { [30, 25, 24] } else { [42, 54, 67] };
+        let white: [i32; 3] = if dark { [220, 216, 214] } else { [217, 236, 246] };
+        let darkest = i32::from(pixel[0].min(pixel[1]).min(pixel[2]));
+        let lightest = i32::from(pixel[0].max(pixel[1]).max(pixel[2]));
+        let turn = if dark { 255 - darkest - lightest } else { 0 };
+        let mut out = [0, 0, 0, pixel[3]];
+        for stored in 0..3 {
+            let channel = if rgba { 2 - stored } else { stored };
+            let value = (i32::from(pixel[stored]) + turn).clamp(0, 255);
+            out[stored] = (black[channel] + (white[channel] - black[channel]) * value / 255) as u8;
+        }
+        out
+    };
+    for order in [PixelOrder::Bgra, PixelOrder::Rgba] {
+        for colors in [PageColors::Dark, PageColors::Sepia] {
+            let mut page = Image { width: 1301, height: 997, pixels: vec![0; 1301 * 997 * 4], order };
+            let mut seed = 12345u32;
+            for (index, bytes) in page.pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Paper, ink, runs of one color and noise, as a page with text and a photograph has.
+                let row = index / 1301;
+                let pixel: u32 = match row % 7 {
+                    0..3 => 0xffff_ffff,
+                    3 => 0xff00_0000,
+                    4 => (seed >> 20).wrapping_mul(0x01_0101),
+                    _ => seed,
+                };
+                *bytes = pixel.to_ne_bytes();
+            }
+            let before = page.pixels.clone();
+            apply_page_colors(&mut page, colors);
+            for (was, now) in before.as_chunks::<4>().0.iter().zip(page.pixels.as_chunks::<4>().0) {
+                assert_eq!(plain(was, colors == PageColors::Dark, order == PixelOrder::Rgba), *now,
+                           "every pixel of a large page is recolored by the same rule");
+            }
+        }
+    }
+}
+
+#[test]
+fn text_is_converted() {
+    let text = "a é 几何 😀";
+    assert_eq!(unicode::to_utf8(&unicode::to_utf16(text.as_bytes())), text, "text should survive both ways");
+    assert_eq!(unicode::to_utf8(&[0xd83d, u16::from(b'!')]).as_bytes(), b"\xef\xbf\xbd!", "half a character is replaced");
+    assert_eq!(unicode::to_utf16(b"\xe5\x87"), [0xfffd], "a cut character is replaced");
+}
+
+/// PDFium is used by one thread at a time, whoever asks: documents on several threads draw what
+/// one thread draws.
+#[test]
+fn documents_are_used_from_several_threads() {
+    fn shared_between_threads<T: Send + Sync>() {}
+    shared_between_threads::<Document>();
+    shared_between_threads::<Image>();
+
+    let book = std::sync::Arc::new(Document::open(fixture("book.pdf"), "").unwrap());
+    let expected: Vec<Image> = (0..6).map(|page| book.render_page(page, 300, 300, 0, 1.0, 2).unwrap()).collect();
+    let expected = &expected;
+    std::thread::scope(|scope| {
+        for thread in 0..6 {
+            let book = book.clone();
+            scope.spawn(move || {
+                // Half of the threads use the same document, the others one of their own.
+                let own = Document::open(fixture("book.pdf"), "").unwrap();
+                let document = if thread % 2 == 0 { &*book } else { &own };
+                for round in 0..12 {
+                    let page = (thread + round) % 6;
+                    assert!(document.render_page(page, 300, 300, 0, 1.0, 2).unwrap() == expected[page as usize]);
+                    assert_eq!(document.outline().len(), 6);
+                    assert_eq!(document.search(1, "golden").len(), 1);
+                    warm_up_renderer();
+                }
+            });
+        }
+    });
+}
+
+/// The second engine is chosen for the open document too, and PDFium takes over what it leaves out.
+#[test]
+fn the_engine_can_be_changed() {
+    let book = Document::open(fixture("book.pdf"), "").unwrap();
+    assert_eq!((book.engine(), book.engine_of_page(0)), (Engine::Pdfium, Engine::Pdfium));
+    book.set_engine(Engine::PdfiumRs);
+    assert_eq!((book.engine_of_page(0), book.engine_of_page(5)), (Engine::PdfiumRs, Engine::PdfiumRs));
+    assert_eq!((book.engine_of_page(-1), book.engine_of_page(6)), (Engine::Pdfium, Engine::Pdfium));
+    assert_eq!(book.render(6, 400, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap_err(), "没有可渲染的 PDF 页面");
+    assert!(book.search(6, "a").is_empty() && book.content_box(6).is_none());
+    let page = book.render_page(0, 400, 700, 0, 1.0, 2).unwrap();
+    assert!(page.pixels.len() == page.width as usize * page.height as usize * 4 && page.pixels[3] == 255);
+
+    // A form is drawn by PDFium, whichever engine is chosen: with its field.
+    let form = Document::open(fixture("form.pdf"), "").unwrap();
+    let expected = form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap();
+    form.set_engine(Engine::PdfiumRs);
+    assert_eq!(form.engine_of_page(0), Engine::Pdfium);
+    assert!(form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Bgra).unwrap() == expected);
+
+    let locked = [Engine::Pdfium, Engine::PdfiumRs].map(|engine| {
+        let document = Document::open(fixture("locked.pdf"), "open sesame").unwrap();
+        document.set_engine(engine);
+        assert_eq!(document.engine_of_page(0), engine, "a locked document opens in both");
+        document.search(0, "e")
+    });
+    assert_eq!(locked[0], locked[1]);
+}

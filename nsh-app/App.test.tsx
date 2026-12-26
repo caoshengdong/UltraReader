@@ -1,25 +1,19 @@
 import { expect, open, test } from "nsh/test";
-
-const TEST_PDF = "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA1IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA0MDAgNjAwXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA3IDAgUiA+PiA+PiAvQ29udGVudHMgNCAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA2NyA+PgpzdHJlYW0KQlQgL0YxIDI4IFRmIDcwIDUwMCBUZCAoVUxUUkEgUERGIC0gUEFHRSBPTkUpIFRqIDAgLTUwIFRkIChQREZJVU0pIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDQwMCA2MDBdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDcgMCBSID4+ID4+IC9Db250ZW50cyA2IDAgUiA+PgplbmRvYmoKNiAwIG9iago8PCAvTGVuZ3RoIDQ1ID4+CnN0cmVhbQpCVCAvRjEgMjggVGYgNzAgNTAwIFRkIChQQUdFIFRXTykgVGogRVQKZW5kc3RyZWFtCmVuZG9iago3IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDgKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjQ3IDAwMDAwIG4gCjAwMDAwMDAzNjkgMDAwMDAgbiAKMDAwMDAwMDQ5NSAwMDAwMCBuIAowMDAwMDAwNTg0IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgOCAvUm9vdCAxIDAgUiAvSW5mbyA4IDAgUiA+PgpzdGFydHhyZWYKNjU0CiUlRU9GCg==";
+import { fixtureUri, headless, onPlatform, openDocument, PAGE_ONE, PAGE_TWO, saveScreenshot } from "./src/test-support";
 
 test("shows a clear empty state", async () => {
-  if (process.env.ULTRAPDF_TEST_FILE)
+  if (onPlatform)
     return;
-  const app = await open("./App.tsx");
-  expect(app.texts()).toContain("选择一个 PDF 开始阅读");
-  expect(app.texts()).toContain("打开 PDF…");
+  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN" });
+  expect(app.texts()).toContain("选择一本书或一份文档开始阅读");
+  expect(app.count("下一页")).toBe(0);
+  await saveScreenshot(app, "empty");
 });
 
 test("opens, navigates and rotates a real PDF", async () => {
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux" });
-  const bytes = Buffer.from(TEST_PDF, "base64");
-  if (!process.env.ULTRAPDF_TEST_FILE) {
-    app.onPick(() => [{ name: "two-pages.pdf", type: "application/pdf", data: bytes }]);
-    await app.press(app.texts().filter((text) => text === "打开 PDF…").length > 1 ? "打开 PDF… >> nth=1" : "打开 PDF…");
-  }
-  await app.waitFor("text:1 / 2");
-  await app.press("更多操作");
-  await app.press("适应整页");
+  const app = await openDocument();
+  await app.press("阅读设置");
+  await app.press("整页");
   const viewport = app.layout("id:single-page-viewport");
   const fittedPage = app.layout("第 1 页");
   if (!viewport || !fittedPage)
@@ -32,44 +26,100 @@ test("opens, navigates and rotates a real PDF", async () => {
   );
   expect(horizontalDifference).toBeLessThanOrEqual(1);
   expect(verticalDifference).toBeLessThanOrEqual(1);
-  await app.press("更多操作");
-  await app.press("自动适配 >> nth=1");
+  await saveScreenshot(app, "settings");
+  await app.press("自动");
+  await app.press("关闭设置");
+  expect(app.count("关闭设置")).toBe(0);
+  await saveScreenshot(app, "reader");
 
   await app.press("跳到第 2 页");
-  await app.waitFor("text:2 / 2");
+  await app.waitFor(PAGE_TWO);
   await app.press("跳到第 1 页");
-  await app.waitFor("text:1 / 2");
+  await app.waitFor(PAGE_ONE);
   await app.keyboard.press("down");
-  await app.waitFor("text:2 / 2");
+  await app.waitFor(PAGE_TWO);
   await app.keyboard.press("up");
-  await app.waitFor("text:1 / 2");
+  await app.waitFor(PAGE_ONE);
   await app.keyboard.press("right");
-  await app.waitFor("text:2 / 2");
+  await app.waitFor(PAGE_TWO);
   await app.keyboard.press("left");
-  await app.waitFor("text:1 / 2");
+  await app.waitFor(PAGE_ONE);
   await app.keyboard.press("mod+t");
   await app.scroll("第 1 页", 240);
   await app.keyboard.press("mod+t");
   await app.press("下一页");
-  await app.waitFor("text:2 / 2");
-  await app.press("更多操作");
-  await app.press("PDF 顺时针旋转");
-  await app.press("更多操作");
-  await app.press("适应页高");
-  await app.press("更多操作");
+  await app.waitFor(PAGE_TWO);
+  await app.press("阅读设置");
+  await app.press("页面顺时针旋转");
+  await app.press("页高");
   await app.press("连续滚动");
-  await app.press("更多操作");
-  await app.press("单页阅读");
-  await app.press("更多操作");
-  await app.press("窗口与界面逆时针旋转 90°");
-  if (process.env.ULTRAPDF_ROTATED_SCREENSHOT)
-    await app.screenshot(process.env.ULTRAPDF_ROTATED_SCREENSHOT);
-  if (process.env.ULTRAPDF_SCREENSHOT)
-    await app.screenshot(process.env.ULTRAPDF_SCREENSHOT);
+  await app.press("逐页翻阅");
+  await app.press("窗口逆时针旋转");
+  expect(app.texts()).toContain("窗口与界面旋转 · 270°");
+  await saveScreenshot(app, "settings-rotated");
+  await app.keyboard.press("escape");
+  expect(app.count("关闭设置")).toBe(0);
+  await saveScreenshot(app, "reader-rotated");
+});
+
+test("typing a page number goes there when it is submitted", async () => {
+  const app = await openDocument();
+  await app.clear("当前页码");
+  await app.type("当前页码", "2");
+  await app.submit("当前页码");
+  await app.waitFor(PAGE_TWO);
+});
+
+test("a page wider than the window can be scrolled sideways", async () => {
+  const app = await openDocument();
+  expect(app.count("id:page-scroll-1")).toBe(0);
+  for (let step = 0; step < 8; ++step)
+    await app.press("放大");
+  await app.waitFor("id:page-scroll-1");
+  const viewport = app.layout("id:single-page-viewport");
+  const page = app.layout("第 1 页");
+  if (!viewport || !page)
+    throw new Error("单页视口或页面未显示");
+  expect(page.width).toBeGreaterThan(viewport.width);
+  expect(Math.abs(page.x - viewport.x)).toBeLessThanOrEqual(1);
+  await app.scroll("id:page-scroll-1", 5000);
+  const scrolled = app.layout("第 1 页");
+  expect(Math.abs((scrolled?.x ?? 0) + page.width - viewport.x - viewport.width)).toBeLessThanOrEqual(1);
+});
+
+headless("the start and error screens are centred", async () => {
+  const app = await open("./App.tsx", { width: 1000, height: 700, platform: "linux", locale: "zh-CN" });
+  const expectCentred = (label: string) => {
+    const box = app.layout(label);
+    if (!box)
+      throw new Error(`缺少“${label}”`);
+    expect(Math.abs(box.x + box.width / 2 - 500)).toBeLessThanOrEqual(1);
+  };
+  await app.waitFor("选择文件");
+  expectCentred("text:选择一本书或一份文档开始阅读");
+  expectCentred("选择文件");
+  await app.dropFiles("id:app", [fixtureUri("missing.pdf")]);
+  await app.waitFor("text:无法打开文件");
+  expectCentred("重新选择…");
+});
+
+test("a narrow window keeps every main action", async () => {
+  // A real window opens at the app's own size.
+  if (onPlatform)
+    return;
+  const app = await openDocument({ width: 640, height: 480 });
+  for (const label of ["上一页", "下一页", "开启手势", "打开文件…", "阅读设置"]) {
+    const button = app.layout(label);
+    if (!button)
+      throw new Error(`窄窗口中缺少“${label}”`);
+    expect(button.x).toBeGreaterThanOrEqual(0);
+    expect(button.x + button.width).toBeLessThanOrEqual(640);
+  }
+  await saveScreenshot(app, "narrow");
 });
 
 test("fit modes include screen rotation and viewport limits", async () => {
-  const app = await open("./App.tsx", { width: 800, height: 600, platform: "linux" });
+  const app = await open("./App.tsx", { width: 800, height: 600, platform: "linux", locale: "zh-CN" });
   const store = await import("./src/store");
   store.readerSize.set({ width: 800, height: 600 });
   store.fitMode.set("auto");
@@ -96,17 +146,4 @@ test("fit modes include screen rotation and viewport limits", async () => {
   expect(withoutPreview.height).toBe(828);
   store.showSidebar.set(true);
   store.screenRotation.set(0);
-});
-
-test("gesture setup explains and gates activation", async () => {
-  const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux" });
-  await app.press("更多操作");
-  await app.press("手势设置… >> nth=0");
-  await app.waitFor("text:1  定位");
-  expect(app.texts()).toContain("1  定位");
-  expect(app.texts()).toContain("2  张手");
-  expect(app.texts()).toContain("3  握拳");
-  if (process.env.ULTRAPDF_GESTURE_SCREENSHOT)
-    await app.screenshot(process.env.ULTRAPDF_GESTURE_SCREENSHOT);
-  await app.press("返回阅读");
 });

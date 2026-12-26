@@ -2,11 +2,8 @@
 
 #include "video_frame.h"
 
-#include <utility>
-
-namespace ultrapdf {
+namespace ultrareader {
 
 VideoFrame rotateFrame(const VideoFrame &input, int degrees);
-std::pair<float, float> rotatePoint(float x, float y, int degrees);
 
-} // namespace ultrapdf
+} // namespace ultrareader
