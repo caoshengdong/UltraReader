@@ -244,19 +244,12 @@ impl RustDocument {
     }
 }
 
-/// Whether PDFium shows something on a page that this engine does not: the fields of a form, and
-/// annotations without an appearance, for which PDFium makes one.
+/// Whether PDFium shows something on a page that this engine does not: the fields of a form.
 fn needs_pdfium(page: &Page) -> bool {
-    let Some(annotations) = page.inner().get_dict().get_array_for("Annots") else {
-        return false;
-    };
-    (0..annotations.size()).filter_map(|index| annotations.get_dict_at(index)).any(|annotation| {
-        let kind = annotation.get_byte_string_for("Subtype");
-        // A link shows nothing, and a note that is closed neither.
-        if kind == "Link" || kind == "Popup" {
-            return false;
-        }
-        kind == "Widget" || annotation.get_dict_for("AP").and_then(|look| look.get_dict_for("N")).is_none()
+    page.inner().get_dict().get_array_for("Annots").is_some_and(|annotations| {
+        (0..annotations.size())
+            .filter_map(|index| annotations.get_dict_at(index))
+            .any(|annotation| annotation.get_byte_string_for("Subtype") == "Widget")
     })
 }
 

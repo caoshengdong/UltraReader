@@ -9,7 +9,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 ## Features
 
 - **PDFium rendering** for PDFs, using the same PDF engine family as Chrome.
-- **A second PDF engine to try**: [pdfium-rs](https://github.com/caoshengdong/pdfium-rs), PDFium rewritten in Rust. Switch it on under *PDF engine* in the settings, also while a document is open. It is experimental and off by default. PDFium stays in the background: it reads the page sizes and the outline, and shows forms, annotations without an appearance of their own, and any page the other engine fails on.
+- **A second PDF engine to try**: [pdfium-rs](https://github.com/caoshengdong/pdfium-rs), PDFium rewritten in Rust. Switch it on under *PDF engine* in the settings, also while a document is open. It is experimental and off by default. PDFium stays in the background: it reads the page sizes and the outline, and shows pages with form fields and any page the other engine fails on.
 - **E-books set into pages**: EPUB 2 and 3, MOBI and AZW3 (KF8), FB2 (also zipped), plain text in the common encodings, and CBZ comics. A book is laid out in pages by the reader itself, so thumbnails, two-page spreads, search, selection, highlights, bookmarks, tabs and gestures work as they do in a PDF.
 - **Typesetting of books**: type size, line spacing, margins, serif or sans-serif type, and justified text. After a change the reading position, bookmarks and highlights stay with their words.
 - **One page, two pages, or two pages with a separate cover**, turned page by page or scrolled continuously.

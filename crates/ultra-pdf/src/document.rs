@@ -1009,6 +1009,17 @@ mod tests {
         compare_engines(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/extras.pdf"));
     }
 
+    /// Highlights, notes, shapes and the like that a file only describes: the program that shows
+    /// them makes what they look like.
+    #[test]
+    fn both_engines_make_the_same_of_annotations_without_an_appearance() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in ["annotations.pdf", "annotations-2.pdf"] {
+            let (drawn, left) = compare_engines(&data.join(name));
+            assert!(drawn > 0 && left == 0, "{name}: {drawn} pages drawn, {left} left to PDFium");
+        }
+    }
+
     /// `ULTRA_PDF_COMPARE=<folder> cargo test --release -- --ignored every_file`
     #[test]
     #[ignore = "for a folder of PDFs of one's own"]
