@@ -1020,6 +1020,16 @@ mod tests {
         }
     }
 
+    /// Two samples of PDFium's own tests: a JPEG 2000 image as a mask, and one with fewer channels
+    /// than its color space. PDFium before build 8230 ended the whole program over each of them.
+    #[test]
+    fn odd_jpeg_2000_images_do_not_end_the_program() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in ["jpx-mask.pdf", "jpx-few-channels.pdf"] {
+            assert_eq!(compare_engines(&data.join(name)), (1, 0), "{name}");
+        }
+    }
+
     /// `ULTRA_PDF_COMPARE=<folder> cargo test --release -- --ignored every_file`
     #[test]
     #[ignore = "for a folder of PDFs of one's own"]
