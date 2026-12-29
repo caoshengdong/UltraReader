@@ -2,6 +2,7 @@
 //! opened, and the outlines of their glyphs.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use crate::chars;
@@ -255,6 +256,47 @@ pub(crate) struct Stack {
     korean: Vec<Font>,
     bold: bool,
     italic: bool,
+    chosen: Chosen,
+}
+
+/// The fonts characters were given, so that each is looked for once: a book asks millions of
+/// times, from every thread, for a few hundred characters. One table for each way of asking,
+/// in pages of 256 characters that are made when they are needed.
+struct Chosen(Vec<OnceLock<Box<[AtomicU32; 256]>>>);
+
+impl Chosen {
+    /// The characters up to here are kept: those behind are rare.
+    const END: usize = 0x20000;
+    /// Says that an entry was made. The others are the face, and whether to embolden and slant.
+    const KNOWN: u32 = 1 << 31;
+    const EMBOLDEN: u32 = 1 << 30;
+    const SLANT: u32 = 1 << 29;
+    const FACE: u32 = Self::SLANT - 1;
+
+    fn new() -> Self {
+        Self((0..Self::END / 256 * 8).map(|_| OnceLock::new()).collect())
+    }
+
+    fn entry(&self, c: char, region: Region, square: bool) -> Option<&AtomicU32> {
+        let c = c as usize;
+        let way = region as usize * 2 + usize::from(square);
+        let page = (c < Self::END).then(|| self.0.get(way * (Self::END / 256) + c / 256))??;
+        Some(&page.get_or_init(|| Box::new([const { AtomicU32::new(0) }; 256]))[c % 256])
+    }
+
+    fn pack(font: Font) -> u32 {
+        let face = if font.is_missing() { Self::FACE } else { font.face };
+        Self::KNOWN | if font.embolden { Self::EMBOLDEN } else { 0 } | if font.slant { Self::SLANT } else { 0 } | face
+    }
+
+    fn unpack(entry: u32) -> Option<Font> {
+        if entry & Self::KNOWN == 0 {
+            return None;
+        }
+        let face = entry & Self::FACE;
+        let face = if face == Self::FACE { Font::MISSING.face } else { face };
+        Some(Font { face, embolden: entry & Self::EMBOLDEN != 0, slant: entry & Self::SLANT != 0 })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -466,6 +508,7 @@ impl Fonts {
             korean: pick(SERIF_KR, SANS_KR),
             bold,
             italic,
+            chosen: Chosen::new(),
         });
         self.stacks.lock().unwrap_or_else(|e| e.into_inner()).insert(key, stack.clone());
         stack
@@ -565,6 +608,18 @@ impl Stack {
     /// The font a character is set in. `square` says the text around it is East Asian, so
     /// that the punctuation both writings share comes from the East Asian font.
     pub(crate) fn pick(&self, c: char, region: Region, square: bool) -> Font {
+        let entry = self.chosen.entry(c, region, square);
+        if let Some(font) = entry.and_then(|entry| Chosen::unpack(entry.load(Ordering::Relaxed))) {
+            return font;
+        }
+        let font = self.look_for(c, region, square);
+        if let Some(entry) = entry {
+            entry.store(Chosen::pack(font), Ordering::Relaxed);
+        }
+        font
+    }
+
+    fn look_for(&self, c: char, region: Region, square: bool) -> Font {
         // A character of a private use area means what the font of its book says, and that
         // font is not here: whatever a font of the system draws for it would be wrong.
         if matches!(c as u32, 0xE000..=0xF8FF | 0xF0000..=0x10FFFF) {
@@ -626,5 +681,34 @@ impl Stack {
             [&self.latin, &self.simplified, &self.traditional, &self.japanese, &self.korean]
         };
         lists.iter().find_map(|list| list.first()).and_then(|font| fonts().face(font.face))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chosen_fonts_are_kept() {
+        for face in [0, 1, 70_000] {
+            for (embolden, slant) in [(false, false), (true, false), (false, true), (true, true)] {
+                let font = Font { face, embolden, slant };
+                assert_eq!(Chosen::unpack(Chosen::pack(font)), Some(font));
+            }
+        }
+        assert_eq!(Chosen::unpack(Chosen::pack(Font::MISSING)), Some(Font::MISSING));
+        assert_eq!(Chosen::unpack(0), None);
+
+        // What is remembered is what was found, for every way of asking.
+        let stack = fonts().stack(Family::Serif, false, true, true);
+        for region in [Region::Simplified, Region::Traditional, Region::Japanese, Region::Korean] {
+            for square in [false, true] {
+                for c in ['a', '“', '中', 'の', '한', 'Ж', 'अ', '\u{E000}', '\u{1F600}', '\u{20000}', '\u{10FFFF}'] {
+                    let first = stack.pick(c, region, square);
+                    assert_eq!(stack.pick(c, region, square), first, "{c:?}");
+                    assert_eq!(stack.look_for(c, region, square), first, "{c:?}");
+                }
+            }
+        }
     }
 }

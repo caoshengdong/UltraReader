@@ -355,7 +355,7 @@ fn english_heading(line: &str) -> Option<u8> {
 /// Whether a line is the heading of a part of the book, and of which rank: 1 for volumes and
 /// parts, 2 for chapters, 3 for what chapters are made of. `alone` tells that the line stands
 /// by itself, not in the middle of a paragraph.
-fn heading_of(line: &str, alone: bool) -> Option<(u8, String)> {
+pub(crate) fn heading_of(line: &str, alone: bool) -> Option<(u8, String)> {
     let count = line.chars().take(61).count();
     if count > 60 {
         return None;

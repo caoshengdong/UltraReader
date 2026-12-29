@@ -40,6 +40,8 @@ struct Frame {
     hidden: bool,
     heading: u8,
     svg: bool,
+    /// `align` names a side of the page, not the start or the end of the line.
+    by_side: bool,
     /// Within a cell of a table row that is set as one paragraph.
     in_row: bool,
     /// Ends a paragraph where it starts and where it ends.
@@ -55,6 +57,12 @@ struct Frame {
     cells: u32,
 }
 
+/// Whether the text is written from right to left, as its first letter tells.
+fn starts_from_the_right(block: &Block) -> bool {
+    let first = block.spans.iter().flat_map(|span| span.text.chars()).find(|c| c.is_alphabetic());
+    first.is_some_and(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF))
+}
+
 impl Frame {
     fn root() -> Self {
         Self {
@@ -63,6 +71,7 @@ impl Frame {
             class: String::new(),
             style: Span::default(),
             align: Align::Auto,
+            by_side: false,
             indent: 0,
             quote: false,
             pre: false,
@@ -89,6 +98,7 @@ impl Frame {
             class: tag.attr("class").unwrap_or("").to_string(),
             style: self.style.clone(),
             align: self.align,
+            by_side: self.by_side,
             indent: self.indent,
             quote: self.quote,
             pre: self.pre,
@@ -105,6 +115,8 @@ struct Open {
     block: Block,
     line: Line,
     pre: bool,
+    /// The block stands at a side of the page: see [`Frame::by_side`].
+    by_side: bool,
     /// The list item whose marker this block takes, by its place in the stack.
     item: Option<usize>,
 }
@@ -372,12 +384,16 @@ impl Cx<'_> {
             "head" | "script" | "style" | "title" | "template" | "rt" | "rp" | "select" | "object" | "iframe" | "audio" | "video" | "canvas" | "applet" | "map" | "datalist" | "guide"
             | "textarea" => frame.hidden = true,
             "q" => frame.quoted = true,
+            // Of an EPUB's `switch` only the default is for a reader that knows none of the
+            // languages its cases are in.
+            "case" | "epub:case" | "ops:case" if self.stack.iter().any(|frame| frame.tag.ends_with("switch")) => frame.hidden = true,
             _ => {}
         }
         if tag.attr("hidden").is_some() || tag.attr("epub:type").is_some_and(|kind| kind.contains("pagebreak")) || tag.attr("role") == Some("doc-pagebreak") {
             frame.hidden = true;
         }
         if block && let Some(align) = tag.attr("align") {
+            frame.by_side = true;
             match align.trim().to_ascii_lowercase().as_str() {
                 "center" | "middle" => frame.align = Align::Center,
                 "right" => frame.align = Align::End,
@@ -401,6 +417,7 @@ impl Cx<'_> {
         }
         if let Some(align) = props.align {
             frame.align = align;
+            frame.by_side = props.by_side == Some(true);
         }
         if let Some(bold) = props.bold {
             frame.style.bold = bold;
@@ -597,7 +614,7 @@ impl Cx<'_> {
         };
         let block = Block { kind, align: top.align, indent: top.indent, quote: top.quote, ..Block::default() };
         let item = self.stack.iter().rposition(|frame| frame.is_item);
-        self.open = Some(Open { block, line: Line::default(), pre: top.pre, item });
+        self.open = Some(Open { block, line: Line::default(), pre: top.pre, by_side: top.by_side, item });
     }
 
     fn text(&mut self, text: &str) {
@@ -684,6 +701,13 @@ impl Cx<'_> {
         match open.line.lone_picture().filter(|_| !open.pre) {
             Some(picture) => block.kind = BlockKind::Picture(picture),
             None => block.spans = open.line.finish(open.pre),
+        }
+        if open.by_side && starts_from_the_right(&block) {
+            block.align = match block.align {
+                Align::Start => Align::End,
+                Align::End => Align::Start,
+                other => other,
+            };
         }
         if let Some(frame) = open.item.and_then(|item| self.stack.get_mut(item))
             && frame.is_item

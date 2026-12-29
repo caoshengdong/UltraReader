@@ -154,6 +154,34 @@ mod pages {
     }
 
     #[test]
+    fn sides_of_the_page_in_text_from_the_right() {
+        // A line starts at the right there, so `right` is its start.
+        let html = "<p style='text-align:right'>שלום עולם</p><p align='left'>שלום</p><p style='text-align:start'>שלום</p><p style='text-align:end'>שלום</p>\
+            <p style='text-align:right'>Hello</p><p style='text-align:left'>12 مرحبا</p><p style='text-align:center'>שלום</p>";
+        let aligns: Vec<Align> = blocks_of(html).iter().map(|block| block.align).collect();
+        assert_eq!(aligns, [Align::Start, Align::End, Align::Start, Align::End, Align::End, Align::End, Align::Center]);
+        // What a block says about itself comes before what it is in.
+        let inner = blocks_of("<div style='text-align:right'><p>שלום</p><p style='text-align:end'>שלום</p></div>");
+        assert_eq!((inner[0].align, inner[1].align), (Align::Start, Align::End));
+    }
+
+    #[test]
+    fn of_a_switch_the_default() {
+        let blocks = blocks_of(
+            "<p>a</p><epub:switch><epub:case required-namespace='x'><chem><atom>H</atom></chem></epub:case><epub:default><p>water</p></epub:default></epub:switch>\
+             <switch><case required-namespace='x'>O</case><default><p>air</p></default></switch><p>b</p>",
+        );
+        assert_eq!(plain(&blocks), ["a", "water", "air", "b"]);
+    }
+
+    #[test]
+    fn lines_of_the_file_within_chinese() {
+        let blocks = blocks_of("<p>此開卷第一回也，\n作者自云：\r\n  因曾<b>歷過\n</b>一番</p><p>有 空格</p><p>中文\nEnglish\n中文</p><p>한국\n어</p><p>語<img src='a.png' alt='畫'/>\n言</p>");
+        assert_eq!(plain(&blocks[..4]), ["此開卷第一回也，作者自云：因曾歷過一番", "有 空格", "中文 English 中文", "한국 어"]);
+        assert_eq!(blocks[0].spans[1].text, "歷過");
+    }
+
+    #[test]
     fn styles_of_tags() {
         let blocks = blocks_of("<p>a<b>b</b><i>c</i><u>d</u><s>e</s><code>f</code><sup>g</sup><sub>h</sub><strong><em>i</em></strong> <a href='http://x.test/'>j</a></p>");
         let spans = &blocks[0].spans;
@@ -394,6 +422,60 @@ mod epub {
         let titles: Vec<&str> = book.outline.iter().map(|entry| entry.title.as_str()).collect();
         assert_eq!(titles, ["Chapter One The Lantern Keeper", "第二章　潮信", "Chapter Three", "The Harbour · 港口", "Notes"]);
         assert_eq!(book.outline[3].depth, 1);
+    }
+
+    /// An EPUB whose only page has this in its body, and whose outline has one entry.
+    fn plain_text_epub(body: &str) -> Book {
+        let page = format!("<html xmlns='http://www.w3.org/1999/xhtml'><body>{body}</body></html>");
+        let files: [(&str, &str); 4] = [
+            ("META-INF/container.xml", "<container><rootfiles><rootfile full-path='a.opf'/></rootfiles></container>"),
+            (
+                "a.opf",
+                "<package><metadata/><manifest><item id='p' href='p.xhtml' media-type='application/xhtml+xml'/>\
+                 <item id='n' href='n.xhtml' media-type='application/xhtml+xml' properties='nav'/></manifest><spine><itemref idref='p'/></spine></package>",
+            ),
+            ("n.xhtml", "<html><body><nav epub:type='toc'><ol><li><a href='p.xhtml#end'>The licence</a></li></ol></nav></body></html>"),
+            ("p.xhtml", &page),
+        ];
+        let mut zip = Zip::default();
+        for (name, data) in files {
+            zip = zip.stored(name, data.as_bytes());
+        }
+        let book = open_bytes("plain.epub", zip.finish()).expect("opens");
+        sound(&book);
+        book
+    }
+
+    #[test]
+    fn chapters_that_are_plain_paragraphs() {
+        let titles = |book: &Book| book.outline.iter().map(|entry| (entry.title.clone(), entry.depth)).collect::<Vec<_>>();
+        let mut body = String::from("<p>目錄</p><p>第一回</p><p>第二回</p><p>第三回</p><p>第四回</p>");
+        for number in ["一", "二", "三", "四", "五", "六"] {
+            body += &format!("<p>第{number}回　風雨<br/></p><p id='x{number}'>————————</p><p>第{number}回說完了，且聽下回分解。</p><p>話說此人。</p>");
+        }
+        body += "<p id='end'>License</p>";
+        let book = plain_text_epub(&body);
+        let seen = titles(&book);
+        assert_eq!(seen.len(), 7, "{seen:?}");
+        assert_eq!((seen[0].0.as_str(), seen[5].0.as_str(), seen[6].0.as_str()), ("第一回 風雨", "第六回 風雨", "The licence"));
+        assert_eq!(landing(&book, 0, &book.outline[3].anchor).plain_text(), "第四回\u{3000}風雨");
+
+        // Ruled lines are no part of the title, and parts are above chapters.
+        let mut body = String::new();
+        for part in ["一", "二"] {
+            body += &format!("<p>第{part}卷 ————— 春</p><p>序。</p>");
+            for number in ["一", "二", "三"] {
+                body += &format!("<p>第{number}章</p><p>正文。</p>");
+            }
+        }
+        let seen = titles(&plain_text_epub(&(body + "<p id='end'>End</p>")));
+        assert_eq!(seen.len(), 9);
+        assert_eq!((seen[0].0.as_str(), seen[0].1, seen[1].1, seen[4].1), ("第一卷 春", 0, 1, 0));
+
+        // A few are too few, and links to the chapters are not the chapters.
+        assert_eq!(titles(&plain_text_epub("<p>第一章</p><p>a</p><p>第二章</p><p id='end'>b</p>")).len(), 1);
+        let links: String = (1..9).map(|n| format!("<p><a href='#end'>Chapter {n}</a></p><p>text</p>")).collect();
+        assert_eq!(titles(&plain_text_epub(&(links + "<p id='end'>b</p>"))).len(), 1);
     }
 
     #[test]

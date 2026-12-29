@@ -655,6 +655,58 @@ fn a_picture_is_scaled_to_the_text_and_goes_to_the_next_page_when_it_must() {
 }
 
 #[test]
+fn large_pictures_of_one_paragraph_stand_below_one_another() {
+    let solid = |width: u32, height: u32, color: [u8; 3]| books::png(width, height, move |_, _| [color[0], color[1], color[2], 255]);
+    let pictures = Arc::new(books::Memory(vec![solid(300, 200, [200, 0, 0]), solid(300, 200, [0, 200, 0]), solid(300, 900, [0, 0, 200]), solid(16, 16, [9, 9, 9])]));
+    let strip = |all: &[usize]| {
+        let mut spans = Vec::new();
+        for picture in all {
+            spans.push(Span { picture: Some(*picture), ..Span::text("[p]") });
+            spans.push(Span::text(" "));
+        }
+        Block { spans, ..Block::default() }
+    };
+    let pages = typeset(Book { pictures: pictures.clone(), ..one_section(vec![strip(&[0, 1, 2])]) });
+    assert_eq!(pages.page_count(), 2, "two on the first page, the high one on the next");
+    let first = pages.render(0, 420, 595, &Colors::LIGHT);
+    let color = |y: u32| pixel(&first, 420, 210, y);
+    assert_eq!((color(50), color(180), color(200), color(330)), ([200, 0, 0, 255], [200, 0, 0, 255], [0, 200, 0, 255], [0, 200, 0, 255]));
+    assert_eq!(pages.page_text(0).trim(), "[p] [p] [p]");
+    assert_eq!(pages.page_text(1), "");
+    // Each page knows its own place, and the way back leads to it.
+    assert_eq!(pages.place(1), Place { section: 0, block: 0, offset: 8 });
+    assert_eq!((pages.page_of(pages.place(0)), pages.page_of(pages.place(1))), (0, 1));
+    // Small ones stay in their line.
+    let pages = typeset(Book { pictures, ..one_section(vec![strip(&[3, 3, 3]), Block::paragraph("After.")]) });
+    let line = pages.render(0, 420, 595, &Colors::LIGHT);
+    let dark = (0..420).filter(|x| (40..60).any(|y| pixel(&line, 420, *x, y) == [9, 9, 9, 255])).count();
+    assert!(dark > 24, "three beside one another, {dark} wide");
+}
+
+#[test]
+fn a_line_is_justified_all_the_way_or_not_at_all() {
+    // Before a word too long for its line the spaces open as wide as they may, or stay.
+    let right = 1.0 - 42.0 / 420.0;
+    let long = "Donaudampfschifffahrtsgesellschaftskapitaenswitwen";
+    let (mut full, mut short) = (0, 0);
+    for words in 1..12 {
+        let text = format!("{} {long} and so on and on until the last line of it.", ["word"; 12][..words].join(" "));
+        let pages = typeset(one_section(vec![Block::paragraph(text.as_str())]));
+        let selection = pages.select(0, (0.0, 0.0), (1.0, 1.0), false).expect("text");
+        let ragged = Typeset::new(Arc::new(one_section(vec![Block::paragraph(text.as_str())])), Settings { justify: false, ..Settings::default() });
+        let natural = ragged.select(0, (0.0, 0.0), (1.0, 1.0), false).expect("text");
+        let (first, loose) = (selection.rects[0], natural.rects[0]);
+        if (first.x + first.width - right).abs() < 2e-3 {
+            full += 1;
+        } else {
+            assert!((first.width - loose.width).abs() < 2e-3, "{words} words: {} wide, {} by nature", first.width, loose.width);
+            short += 1;
+        }
+    }
+    assert!(full > 0 && short > 0, "{full} full, {short} short");
+}
+
+#[test]
 fn the_cover_is_the_first_page() {
     let cover = books::png(400, 600, |_, _| [10, 120, 60, 255]);
     let pictures = Arc::new(books::Memory(vec![cover]));

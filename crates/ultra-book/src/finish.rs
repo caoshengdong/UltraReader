@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::Error;
 use crate::markup::collapse;
-use crate::model::{Block, BlockKind, Book, OutlineEntry, Section, Target};
+use crate::model::{Block, BlockKind, Book, Kind, OutlineEntry, Section, Target};
+use crate::txt::heading_of;
 
 /// The section of a link whose anchor is to be looked for in the whole book.
 pub(crate) const ANYWHERE: usize = usize::MAX;
@@ -95,6 +96,9 @@ pub(crate) fn finish(mut book: Book) -> Result<Book, Error> {
             outline.push(entry);
         }
     }
+    if book.kind == Kind::Text {
+        outline = with_chapters_of_text(&mut book.sections, outline);
+    }
     // No entry lies more than one step deeper than the one before it.
     let mut depth_before = 0u8;
     for (index, entry) in outline.iter_mut().enumerate() {
@@ -108,6 +112,77 @@ pub(crate) fn finish(mut book: Book) -> Result<Book, Error> {
     book.author = collapse(&book.author);
     book.language = book.language.trim().replace('_', "-");
     Ok(book)
+}
+
+/// Adds the chapters that are plain paragraphs of the text (`第一回 …`, `Chapter 1`) where the
+/// book's own outline leaves them out: books made of a plain text by a program often have a
+/// single entry for all of it. An outline that says anything about the chapters stays as it is.
+fn with_chapters_of_text(sections: &mut [Section], outline: Vec<OutlineEntry>) -> Vec<OutlineEntry> {
+    let mut found: Vec<(usize, usize, u8, String)> = Vec::new();
+    for (index, section) in sections.iter().enumerate() {
+        // Lines that follow each other are a list of the chapters, not the chapters.
+        let mut run = 0usize;
+        for (at, block) in section.blocks.iter().enumerate() {
+            let is_text = matches!(block.kind, BlockKind::Paragraph | BlockKind::Heading(_)) && block.spans.iter().all(|span| span.link.is_none());
+            let heading = is_text.then(|| chapter_title(block)).flatten();
+            let is_heading = heading.is_some();
+            if let Some((rank, title)) = heading {
+                let follows = run > 0 && found.last().is_some_and(|last| last.2 == rank);
+                run = if follows { run + 1 } else { 1 };
+                found.push((index, at, rank, title));
+            }
+            if !is_heading || at + 1 == section.blocks.len() {
+                if run >= 3 {
+                    // The first chapter may come right after the list that names it too.
+                    let list = found.split_off(found.len() - run);
+                    let number = |title: &str| title.split_whitespace().take(if title.is_ascii() { 2 } else { 1 }).collect::<String>();
+                    if let Some((last, others)) = list.split_last()
+                        && others.iter().any(|other| number(&other.3) == number(&last.3))
+                    {
+                        found.push(last.clone());
+                    }
+                }
+                run = 0;
+            }
+        }
+    }
+    if found.len() < 5 || found.len() < outline.len() * 3 {
+        return outline;
+    }
+    let top = found.iter().map(|chapter| chapter.2).min().unwrap_or(1);
+    let mut placed: Vec<((usize, usize), OutlineEntry)> = Vec::with_capacity(outline.len() + found.len());
+    for entry in outline {
+        let blocks = &sections[entry.section].blocks;
+        let at = if entry.anchor.is_empty() { None } else { blocks.iter().position(|block| block.anchors.contains(&entry.anchor)) };
+        placed.push(((entry.section, at.unwrap_or(0)), entry));
+    }
+    let own: HashSet<(usize, usize)> = placed.iter().map(|(place, _)| *place).collect();
+    for (section, at, rank, title) in found {
+        if own.contains(&(section, at)) {
+            continue;
+        }
+        let anchors = &mut sections[section].blocks[at].anchors;
+        if at > 0 && anchors.is_empty() {
+            anchors.push(format!("chapter-{section}-{at}"));
+        }
+        let anchor = if at == 0 { String::new() } else { anchors[0].clone() };
+        placed.push(((section, at), OutlineEntry { title, depth: rank - top, section, anchor }));
+    }
+    placed.sort_by_key(|(place, _)| *place);
+    placed.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// The rank and the title of a paragraph that is the heading of a chapter. The lines some
+/// texts are ruled with are left out of it.
+fn chapter_title(block: &Block) -> Option<(u8, String)> {
+    let length: usize = block.spans.iter().map(|span| span.text.len()).sum();
+    if length > 1000 {
+        return None;
+    }
+    let text = block.plain_text();
+    let is_rule = |word: &&str| !(word.chars().count() > 2 && word.chars().all(|c| "—–-_=*－＿＝".contains(c)));
+    let words: Vec<&str> = text.split_whitespace().filter(is_rule).collect();
+    heading_of(&words.join(" "), true)
 }
 
 /// An outline made of the headings of the text, down to `deepest`. Headings that do not start
