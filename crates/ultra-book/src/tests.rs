@@ -166,6 +166,13 @@ mod pages {
     }
 
     #[test]
+    fn a_drawing_of_nothing_is_no_picture() {
+        let blocks = blocks_of("<div><svg viewBox='0 0 1536 2048' width='100%'></svg></div><p>a</p><div><svg><title>Cover</title><g></g></svg></div><p>b</p>");
+        assert_eq!(plain(&blocks), ["a", "b"]);
+        assert_eq!(blocks_of("<div><svg><g><path d='M0 0H9V9z'/></g></svg></div>").len(), 1);
+    }
+
+    #[test]
     fn of_a_switch_the_default() {
         let blocks = blocks_of(
             "<p>a</p><epub:switch><epub:case required-namespace='x'><chem><atom>H</atom></chem></epub:case><epub:default><p>water</p></epub:default></epub:switch>\

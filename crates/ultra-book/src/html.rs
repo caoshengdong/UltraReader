@@ -473,11 +473,13 @@ impl Cx<'_> {
             // for them.
             let mut depth = 1;
             let mut has_image = false;
+            let mut draws = false;
             let mut close = None;
             for (index, token) in toks.iter().enumerate().skip(at + 1).take(20_000) {
                 match &token.kind {
                     Kind::Open(inner) if inner.name == "svg" && !inner.empty => depth += 1,
                     Kind::Open(inner) if inner.name == "image" => has_image = true,
+                    Kind::Open(inner) => draws |= !matches!(inner.name.as_ref(), "svg" | "g" | "defs" | "title" | "desc" | "metadata" | "style"),
                     Kind::Close(inner) if inner == "svg" => {
                         depth -= 1;
                         if depth == 0 {
@@ -491,7 +493,8 @@ impl Cx<'_> {
             if let Some(close) = close
                 && !has_image
             {
-                if let Some(index) = self.host.drawing(&source[toks[at].start..toks[close].end]) {
+                // One with nothing in it, as converters leave of a cover, would be an empty page.
+                if draws && let Some(index) = self.host.drawing(&source[toks[at].start..toks[close].end]) {
                     self.put_picture(index, "");
                 }
                 return Some(close + 1);
