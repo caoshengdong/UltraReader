@@ -342,21 +342,23 @@ function Books() {
         }} />
         <If when={pages().length > 0}><IconButton icon="x" label={t("关闭书架")} onPress={() => shelfOpen.set(false)} /></If>
       </View>
-      <View class="flex-row items-center px-6 pb-2">
-        <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
-          {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
-        </Tabs>
-        <View class="flex-1" />
-        <If when={query().trim() !== "" && wantedWords() === ""}>
-          <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
-        </If>
-        <If when={library().length > 0}>
-          <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
-            const undo = forgetAll();
-            toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
-          }} />
-        </If>
-      </View>
+      <If when={wantedWords() === ""}>
+        <View class="flex-row items-center px-6 pb-2">
+          <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
+            {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
+          </Tabs>
+          <View class="flex-1" />
+          <If when={query().trim() !== ""}>
+            <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
+          </If>
+          <If when={library().length > 0}>
+            <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
+              const undo = forgetAll();
+              toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
+            }} />
+          </If>
+        </View>
+      </If>
       <If when={wantedWords() !== ""}><FoundInAll onOpen={() => shelfOpen.set(false)} /></If>
       <If when={wantedWords() === "" && shown().length === 0}>
         <View class="flex-1 items-center justify-center"><Caption>{scanning() ? t("正在查找…") : t("这里还没有书")}</Caption></View>

@@ -48,7 +48,7 @@ const failure = signal("");
 const searchTemplate = signal("");
 const words = signal("");
 const adding = signal(false);
-/** The titles that are being fetched. */
+/** The addresses of the files that are being fetched. */
 const fetching = signal<string[]>([]);
 let turn = 0;
 
@@ -166,14 +166,14 @@ function base64(bytes: Uint8Array) {
 /** Fetches a book into the reader's folder and puts it on the shelf. */
 async function download(entry: Entry, { onKept, onOpen }: Shelving) {
   const file = best(entry);
-  if (!file || fetching().includes(entry.title))
+  if (!file || fetching().includes(file.url))
     return;
   try {
     const folder = saved().folder || await Pdf.pickFolder(t("选择放书的文件夹"));
     if (folder === "")
       return;
     keep({ folder });
-    fetching.set([...fetching(), entry.title]);
+    fetching.set([...fetching(), file.url]);
     const response = await load(file.url);
     if (Number(response.headers.get("content-length") ?? 0) > MOST_BYTES)
       throw new Error(t("文件太大"));
@@ -196,7 +196,7 @@ async function download(entry: Entry, { onKept, onOpen }: Shelving) {
   } catch (error) {
     toast({ id: "book-kept", title: t("下载失败"), description: errorText(error), kind: "error" });
   } finally {
-    fetching.set(fetching().filter((title) => title !== entry.title));
+    fetching.set(fetching().filter((url) => url !== file.url));
   }
 }
 
@@ -254,7 +254,7 @@ function Sources() {
 function EntryRow(props: { entry: () => Entry; shelving: Shelving }) {
   const { entry } = props;
   const file = () => best(entry());
-  const state = () => fetching().includes(entry().title) ? t("正在下载…") : file()?.extension.toUpperCase() ?? (entry().page === "" ? t("没有能读的格式") : "›");
+  const state = () => fetching().includes(file()?.url ?? "") ? t("正在下载…") : file()?.extension.toUpperCase() ?? (entry().page === "" ? t("没有能读的格式") : "›");
   return (
     <ListItem
       style={{ height: 84 }} accessibilityLabel={file() ? t("下载 {0}", entry().title) : t("查看 {0}", entry().title)}
