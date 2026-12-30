@@ -89,6 +89,7 @@ headless("a text in Markdown is read as a book", async () => {
   const app = await open("./App.tsx", { ...reading, modules: picking("books/guide.md") });
   await app.press("选择文件");
   await app.waitFor("text:The Guide");
+  await app.waitFor("目录");
   await app.press("目录");
   await app.waitFor("Second part");
 });
@@ -215,4 +216,17 @@ headless("pale text is made darker, and the file is shown in its folder", async 
   await app.press("在文件夹中显示");
   await app.waitUntil(() => outside.length === 1);
   expect(outside[0]).toEqual([fixturePath("book.pdf"), true]);
+});
+
+headless("a PDF without an outline gets one from its headings", async () => {
+  const app = await open("./App.tsx", { ...reading, modules: picking("two-pages.pdf", { "ultra-reader-native": {
+    "Pdf.headings": () => JSON.stringify([{ title: "1 Beginning", page: 0, depth: 0 }, { title: "2 End", page: 1, depth: 0 }]),
+  } }) });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 2 页");
+  await app.waitFor("目录");
+  await app.press("目录");
+  await app.waitFor("text:根据标题自动生成，可能不完整。");
+  await app.press("目录：2 End");
+  await app.waitFor("第 2 页，共 2 页");
 });

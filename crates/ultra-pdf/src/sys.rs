@@ -194,6 +194,8 @@ unsafe extern "C" {
     pub fn FPDFText_GetCharIndexAtPos(text_page: *mut TextPage, x: c_double, y: c_double,
                                       x_tolerance: c_double, y_tolerance: c_double) -> c_int;
     pub fn FPDFText_GetLooseCharBox(text_page: *mut TextPage, index: c_int, rect: *mut RectF) -> c_int;
+    pub fn FPDFText_GetFontInfo(text_page: *mut TextPage, index: c_int, buffer: *mut c_void, length: c_ulong,
+                                flags: *mut c_int) -> c_ulong;
     pub fn FPDFText_GetUnicode(text_page: *mut TextPage, index: c_int) -> c_uint;
     pub fn FPDFText_FindStart(text_page: *mut TextPage, findwhat: *const c_ushort, flags: c_ulong,
                               start_index: c_int) -> *mut SchHandle;

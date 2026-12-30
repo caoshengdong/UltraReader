@@ -43,6 +43,24 @@ export const rustEngine = signal(false);
 export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"];
 export const pages = signal<PageInfo[]>([]);
 export const outline = signal<OutlineItem[]>([]);
+/** The outline was made from the headings, as the document brings none. */
+export const outlineMade = signal(false);
+/** The first page is drawn before the headings are looked for. */
+const HEADINGS_DELAY = 600;
+
+/** Makes an outline for a PDF that brings none. */
+async function makeOutline(id: string) {
+  await new Promise((done) => setTimeout(done, HEADINGS_DELAY));
+  if (documentId() !== id)
+    return;
+  const made = JSON.parse(await Pdf.headings().catch(() => "[]")) as OutlineItem[];
+  if (made.length === 0 || documentId() !== id || outline().length > 0)
+    return;
+  batch(() => {
+    outline.set(made);
+    outlineMade.set(true);
+  });
+}
 export const currentPage = signal(1);
 export const rotation = signal(0);
 export const screenRotation = signal(0);
@@ -242,6 +260,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     pageLabels.set(metadata.labels ?? []);
     rightToLeft.set(known?.view?.rightToLeft ?? metadata.rightToLeft ?? false);
     outline.set(metadata.outline);
+    outlineMade.set(false);
     currentPage.set(page);
     rotation.set(known?.rotation ?? 0);
     zoom.set(known?.zoom ?? 1);
@@ -277,6 +296,8 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
       action: { label: t("从头开始"), onAction: () => goToPage(1) },
     });
   }
+  if (metadata.outline.length === 0 && (metadata.kind ?? "pdf") === "pdf")
+    void makeOutline(metadata.id);
 }
 
 /** Scrolls the page to where it was, as soon as it is laid out. */

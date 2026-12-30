@@ -13,6 +13,7 @@
 mod annotate;
 mod colors;
 mod document;
+mod flow;
 mod rust_engine;
 mod words;
 pub mod json;
@@ -21,6 +22,7 @@ mod sys;
 pub mod unicode;
 
 pub use annotate::{Mark, MarkKind};
+pub use flow::{PageLines, TextLine, headings};
 pub use colors::{PageColors, apply_page_colors, darken, recolor};
 pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};

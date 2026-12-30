@@ -475,6 +475,11 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Makes an outline from the headings of the open PDF, as `open` gives one. `[]` where none are told.
+    pub async fn headings() -> Result<String, String> {
+        blocking(|| pdf::headings_json(std::time::Duration::from_secs(30))).await.map_err(|error| error.to_string())
+    }
+
     /// Shows a file in the file manager, or opens it with the program the system has for it.
     pub async fn open_outside(path: String, show: bool) -> Result<(), String> {
         blocking(move || outside(std::path::Path::new(&path), show)).await.map_err(|error| error.to_string())?

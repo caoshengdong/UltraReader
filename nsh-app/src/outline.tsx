@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { computed, effect, List, signal, Text, untracked, View } from "nsh";
 import type { ListRef } from "nsh";
 import { Caption, Icon, IconButton, Input, ListItem } from "nsh-omarchy";
-import { currentPage, documentId, documentVersion, jumpToPage, outline } from "./store";
+import { currentPage, documentId, documentVersion, jumpToPage, outline, outlineMade } from "./store";
 import type { OutlineItem } from "./types";
 
 /** From this many headings on, the outline can be filtered. */
@@ -124,6 +124,9 @@ export function Outline() {
           );
         }}
       </List>
+      <If when={outlineMade()}>
+        <View class="border-t border-border px-3 py-2"><Caption>{t("根据标题自动生成，可能不完整。")}</Caption></View>
+      </If>
     </View>
   );
 }

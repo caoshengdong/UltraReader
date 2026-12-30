@@ -143,7 +143,7 @@ impl<'a> Page<'a> {
         self.handle.as_ptr()
     }
 
-    fn rect(&self, left: f64, top: f64, right: f64, bottom: f64) -> PageRect {
+    pub(crate) fn rect(&self, left: f64, top: f64, right: f64, bottom: f64) -> PageRect {
         let (mut x0, mut y0, mut x1, mut y1) = (0, 0, 0, 0);
         // SAFETY: the page is loaded, and the results are written to the integers given.
         unsafe {
@@ -183,19 +183,19 @@ impl Drop for Page<'_> {
 pub(crate) const MAX_LINKS: usize = 2000;
 
 /// The text of a loaded page.
-struct PageText<'a> {
+pub(crate) struct PageText<'a> {
     page: &'a Page<'a>,
     handle: NonNull<sys::TextPage>,
 }
 
 impl<'a> PageText<'a> {
-    fn load(page: &'a Page<'a>) -> Option<Self> {
+    pub(crate) fn load(page: &'a Page<'a>) -> Option<Self> {
         // SAFETY: the page is loaded.
         let handle = NonNull::new(unsafe { sys::FPDFText_LoadPage(page.get()) })?;
         Some(Self { page, handle })
     }
 
-    fn get(&self) -> *mut sys::TextPage {
+    pub(crate) fn get(&self) -> *mut sys::TextPage {
         self.handle.as_ptr()
     }
 }

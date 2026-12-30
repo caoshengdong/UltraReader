@@ -117,6 +117,14 @@ pub fn outline_json() -> String {
     document().map_or_else(|| json::outline(&[]), |document| document.outline_json())
 }
 
+/// An outline made from the headings of the document, as [`outline_json`] gives one, or `[]`. It
+/// takes `time` at the most, and ends early with `[]` once another document is open.
+pub fn headings_json(time: std::time::Duration) -> String {
+    let Some(document) = document() else { return json::outline(&[]) };
+    let open = || self::document().is_some_and(|now| Arc::ptr_eq(&now, &document));
+    json::outline(&document.headings(std::time::Instant::now() + time, open))
+}
+
 /// Searches from `page` on for a short time, so that pages can be drawn in between.
 /// `{"matches": [{"page","before","text","after","rects"}], "next": the page to go on with}`
 pub fn search_json(query: &str, page: i32) -> String {
