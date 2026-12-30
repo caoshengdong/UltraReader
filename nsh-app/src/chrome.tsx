@@ -545,6 +545,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
     ["mod-a", tr("选中本页全部文字")], ["h", tr("高亮选中的文字")],
     ["o", tr("所有页面一览")],
+    ["b", tr("在旁边对照本页")],
     ["x", tr("截取页面的一部分，复制成图片")],
     ["t", tr("把 PDF 的文字重排，或回到原版页面")],
   ]],

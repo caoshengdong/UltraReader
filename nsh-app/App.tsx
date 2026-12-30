@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
+import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
@@ -100,6 +101,7 @@ function App() {
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("x", toggleCapture);
   keymap.bind("o", toggleOverview);
+  keymap.bind("b", toggleBeside);
   keymap.bind("mod+p", () => void openPrint());
   keymap.bind("t", () => void toggleText());
   keymap.bind("a", toggleAutoRead);
@@ -141,6 +143,8 @@ function App() {
       stopAutoRead();
     else if (presenting())
       togglePresentation();
+    else if (besidePage() > 0)
+      closeBeside();
     else if (rulerOn())
       toggleRuler();
     else
@@ -170,6 +174,7 @@ function App() {
   void loadSpeech();
   void loadAutoRead();
   watchDocument();
+  watchBeside();
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };

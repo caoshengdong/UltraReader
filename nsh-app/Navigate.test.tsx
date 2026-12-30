@@ -1,3 +1,4 @@
+import { besideSize } from "./src/beside";
 import { expect } from "nsh/test";
 import { headless, openFixture } from "./src/test-support";
 import { chaptersOf } from "./src/chapters";
@@ -239,4 +240,31 @@ headless("what a text names without a link is shown and followed", async () => {
   expect(app.count("id:hint-d")).toBe(0);
   await app.keyboard.press("s");
   await app.waitFor("第 2 页，共 2 页");
+});
+
+headless("another place of the document stays in sight beside it", async () => {
+  const app = await openFixture("book.pdf", { width: 1400, height: 900 });
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("b");
+  await app.waitFor("id:beside");
+  await app.waitFor("id:beside-page-1");
+  // The document goes on, and the second view stays.
+  await app.keyboard.press("right");
+  await app.waitFor("第 2 页，共 6 页");
+  expect(app.count("id:beside-page-1")).toBe(1);
+  await app.press("对调");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.waitFor("id:beside-page-2");
+  await app.press("关闭对照");
+  await app.waitUntil(() => app.count("id:beside") === 0);
+  // Another document does not keep it.
+  await app.keyboard.press("b");
+  await app.waitFor("id:beside");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:beside") === 0);
+});
+
+headless("the second view fits its pages to its width", async () => {
+  expect(besideSize({ width: 300, height: 600 }, 324, 0)).toEqual({ width: 300, height: 600 });
+  expect(besideSize({ width: 300, height: 600 }, 324, 90)).toEqual({ width: 300, height: 150 });
 });

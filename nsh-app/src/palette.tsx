@@ -17,6 +17,7 @@ import { openDictionary } from "./dictionary";
 import { allNotesOpen } from "./allnotes";
 import { wordsOpen } from "./words";
 import { openPrint, printable } from "./print";
+import { toggleBeside } from "./beside";
 import { toggleOverview } from "./overview";
 import { toggleCapture } from "./capture";
 import { catalogsOpen } from "./catalogs";
@@ -133,6 +134,7 @@ export const COMMANDS: Command[] = [
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
   { title: tr("重排文字，像电子书一样阅读"), shortcut: "t", run: () => void toggleText(), when: () => reading() && documentKind() === "pdf" },
   { title: tr("回到原版页面"), shortcut: "t", run: () => void toggleText(), when: () => showsText() },
+  { title: tr("在旁边对照本页"), shortcut: "b", run: toggleBeside, when: reading },
   { title: tr("所有页面一览"), shortcut: "o", run: toggleOverview, when: reading },
   { title: tr("打印…"), shortcut: "mod-p", run: () => void openPrint(), when: () => reading() && printable() },
   { title: tr("截取页面的一部分"), shortcut: "x", run: toggleCapture, when: reading },

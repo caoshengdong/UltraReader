@@ -9,9 +9,10 @@ import {
   Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, Tab, Tabs, toast,
 } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
+import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
-  canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
+  besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
   goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, pageColors, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
@@ -22,7 +23,7 @@ import {
 } from "./notes";
 import type { HighlightColor, HighlightStyle } from "./notes";
 import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
-import type { PointedLink } from "./links";
+import type { PageLink, PointedLink } from "./links";
 import { NotesList } from "./notebook";
 import { saidOn } from "./speech";
 import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
@@ -261,8 +262,12 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         // The card stays where it opened while the pointer moves along its link.
         if (link !== (pointed()?.link ?? null))
           pointed.set(link && { link, point, at: position });
+        linkBelow = link;
       }}
-      onMouseLeave={() => pointed.set(null)}
+      onMouseLeave={() => {
+        pointed.set(null);
+        linkBelow = null;
+      }}
       onTouchStart={(event) => {
         // A finger scrolls; only the mouse and the pen select.
         dragged = false;
@@ -455,7 +460,11 @@ function SelectionBar() {
 }
 
 /** The menu that a secondary click on the pages opens: the system's own. */
+/** The link the pointer is on, for the menu that opens there. */
+let linkBelow: PageLink | null = null;
+
 function showPageMenu(at: { x: number; y: number }) {
+  const target = linkBelow?.page ?? -1;
   const text = selection()?.text.replace(/\s+/g, " ").trim() ?? "";
   const short = text.length > 14 ? `${text.slice(0, 14)}…` : text;
   void Menu.popup([
@@ -469,6 +478,8 @@ function showPageMenu(at: { x: number; y: number }) {
       },
     },
     text !== "" && { type: "separator" as const },
+    target >= 0 && { label: t("在旁边打开第 {0} 页", target + 1), onSelect: () => showBeside(target + 1) },
+    target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
     { label: t("全选本页文字"), onSelect: selectShownPages },
     canGoBack() && { label: t("回到跳转前的页面"), onSelect: goBack },
@@ -672,7 +683,7 @@ function DocumentPages() {
       const height = Math.max(0, ...spread.map((index) => pageSize(index).height));
       scrollOffset.max = Math.max(0, height + 2 * PAGE_PADDING - readerSize().height);
     });
-    const centerPage = () => presenting() || fitMode() === "page" || (fitMode() === "auto" && showSidebar());
+    const centerPage = () => presenting() || fitMode() === "page" || (fitMode() === "auto" && showSidebar() && besideSpace() === 0);
     return (
       <Scroll
         ref={(node) => readerRefs.single = node}
@@ -724,7 +735,7 @@ export function Reader() {
   return (
     <ResizablePanelGroup layout={bottomThumbnails() ? "vertical" : "horizontal"} onResize={({ sizes }) => {
       // Only the width beside the document is kept. Below it the sidebar has a height.
-      if (sizes.length > 1 && !bottomThumbnails())
+      if (sizes.length > 1 && showSidebar() && !presenting() && !bottomThumbnails())
         queueMicrotask(() => sidebarSize.set(sizes[0]));
     }}>
       {/* The sidebar leads, as in the readers people know; below a narrow or turned window it follows. */}
@@ -735,7 +746,7 @@ export function Reader() {
       </If>
       <ResizablePanel minSize={320}>
         <View
-          class="flex-1 bg-muted" style={{ minHeight: 0 }}
+          class="flex-1 bg-muted" style={{ minHeight: 0, minWidth: 0 }}
           onLayout={({ bounds }) => queueMicrotask(() => readerSize.set({ width: bounds.size.width, height: bounds.size.height }))}
           onWheel={({ delta, deltaMode, modifiers }) => {
             const distance = delta.y * (deltaMode === "lines" ? 40 : 1);
@@ -756,6 +767,11 @@ export function Reader() {
           <SearchBar />
         </View>
       </ResizablePanel>
+      <If when={besidePage() > 0 && !presenting()}>
+        <ResizablePanel size={bottomThumbnails() ? Math.round(readerSize().height / 2) : besideWidth(showSidebar() ? sidebarSize() : 0)} minSize={240}>
+          <Beside stacked={bottomThumbnails} />
+        </ResizablePanel>
+      </If>
       <If when={showSidebar() && !presenting() && bottomThumbnails()}>
         <ResizablePanel size={180} minSize={120} maxSize={260}>
           <Sidebar />

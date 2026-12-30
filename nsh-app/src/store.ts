@@ -773,6 +773,9 @@ export function spreadPlaces(spread: number[]): (number | null)[] {
 }
 
 /** The size of a page on the screen. `spread` holds the pages that have to fit beside each other. */
+/** The width, or below a narrow window the height, that a second view of the document takes. */
+export const besideSpace = signal(0);
+
 export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const contentRotated = rotation() % 180 !== 0;
   const turned = (item: PageInfo) => contentRotated ? { width: item.height, height: item.width } : item;
@@ -793,12 +796,14 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
     return { width: Math.round(width * scale), height: Math.round(height * scale) };
   }
   const availableWidth = Math.max(1, viewportWidth - 48 - gaps -
-    (previewVisible && !bottomThumbnails ? sidebarSize() : 0));
+    (bottomThumbnails ? 0 : besideSpace()) - (previewVisible && !bottomThumbnails ? sidebarSize() : 0));
   const availableHeight = Math.max(1, viewportHeight - 48 -
-    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - bar - (previewVisible && bottomThumbnails ? 180 : 0));
+    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - bar - (bottomThumbnails ? besideSpace() : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
   const horizontal = availableWidth / spreadWidth;
   const vertical = availableHeight / spreadHeight;
-  const scale = (fitMode() === "width" ? horizontal
+  // Half a window is too narrow for more than the width of a page.
+  const beside = fitMode() === "auto" && besideSpace() > 0;
+  const scale = (fitMode() === "width" || beside ? horizontal
     : fitMode() === "height" ? vertical
     : fitMode() === "page" ? Math.min(horizontal, vertical)
     : previewVisible ? Math.min(horizontal, vertical)
