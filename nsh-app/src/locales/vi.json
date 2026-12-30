@@ -768,5 +768,8 @@
   "简体和繁体": "Chữ Hán",
   "按原书": "Như trong sách",
   "简体": "Giản thể",
-  "繁体": "Phồn thể"
+  "繁体": "Phồn thể",
+  "按栏阅读或看整页": "Đọc theo cột hoặc cả trang",
+  "按栏阅读": "Đọc theo cột",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Phóng to từng cột. Đến cuối cột, nhấn phím Cách để sang cột kế tiếp."
 }

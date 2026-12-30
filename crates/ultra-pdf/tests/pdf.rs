@@ -229,6 +229,7 @@ fn one_document_is_shared_by_the_process() {
     let content = parsed(shared::content_box_json(1));
     assert!(content["x"].as_f64().unwrap() > 0.02 && content["width"].as_f64().unwrap() < 0.96);
     assert_eq!(shared::content_box_json(99), "null");
+    assert_eq!((parsed(shared::reading_parts_json(1)).as_array().unwrap().len(), shared::reading_parts_json(99)), (1, "[]".to_owned()));
     let middle = &found[0]["rects"][0];
     let (x, y) = ((middle["x"].as_f64().unwrap() + 0.01) as f32, (middle["y"].as_f64().unwrap() + 0.01) as f32);
     assert_eq!(parsed(shared::select_json(1, x, y, x, y, true))["text"], "golden");
@@ -552,4 +553,12 @@ fn a_form_is_filled_in_and_saved_as_a_copy() {
     fill(0, Answer::Text(String::new()));
     assert!(!document.fields(0)[2].checked && document.fields(0)[0].value.is_empty());
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_paper_is_read_column_by_column() {
+    let paper = Document::open(fixture("columns.pdf"), "").unwrap();
+    let left: Vec<bool> = paper.reading_parts(0).iter().map(|part| part.x < 0.2 && part.width < 0.5).collect();
+    assert_eq!(left, [false, true, false], "the title, the left column and the right one");
+    assert_eq!(paper.reading_parts(1).len(), 2);
 }

@@ -341,3 +341,43 @@ headless("the PDF engine can be changed while a document is open, and the choice
   await again.press("使用 pdfium-rs（实验性）");
   await again.waitUntil(() => JSON.parse(again.storage().reading ?? "{}").rustEngine === false);
 });
+
+headless("a paper is read column by column", async () => {
+  const app = await openFixture("columns.pdf", { width: 1200, height: 800 });
+  await app.waitFor("第 1 页");
+  /** The middle of what is shown of a page, in 0..1 of its width, or -1 where the page is not there. */
+  const middle = (page: number) => {
+    const whole = app.layout(`id:page-text-${page}`);
+    const view = app.layout("id:single-page-viewport");
+    return whole && view ? (view.x + view.width / 2 - whole.x) / whole.width : -1;
+  };
+  const read = async (key: string, until: () => boolean) => {
+    for (let step = 0; step < 12 && !until(); step++) {
+      await app.keyboard.press(key);
+      await app.wait(80);
+    }
+    await app.waitUntil(until);
+  };
+  const left = (page: number) => () => middle(page) > 0.2 && middle(page) < 0.3;
+  const right = (page: number) => () => middle(page) > 0.6;
+  const title = () => middle(1) > 0.4 && middle(1) < 0.45;
+  await app.waitUntil(() => Math.abs(middle(1) - 0.5) < 0.01);
+  await app.keyboard.press("v");
+  // The title comes first, then the left column, then the right one.
+  await app.waitUntil(title);
+  expect(app.storage().notes).toContain('"columns":true');
+  await read("space", left(1));
+  await read("space", right(1));
+  await read("space", left(2));
+  // Back is to the last column of the page before.
+  await read("shift+space", right(1));
+  // A found word shows its column.
+  await app.keyboard.press("mod+f");
+  await app.type("搜索文档", "left1");
+  await app.waitUntil(left(1));
+  await app.keyboard.press("escape");
+  await app.keyboard.press("escape");
+  await app.keyboard.press("v");
+  await app.waitUntil(() => Math.abs(middle(1) - 0.5) < 0.01);
+  expect(app.storage().notes).toBe("{}");
+});

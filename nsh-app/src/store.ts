@@ -1,5 +1,5 @@
 import { t, tn } from "./i18n";
-import { batch, computed, createAnimatedValue, reduceMotion, signal } from "nsh";
+import { batch, computed, createAnimatedValue, reduceMotion, signal, untracked } from "nsh";
 import { windowState } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
 import type { ListRef, ScrollRef } from "nsh";
@@ -8,7 +8,7 @@ import { Pdf } from "ultra-reader-native";
 import { sendCameraTurn } from "./camera-turn";
 import { recall, remember, renameKnown } from "./library";
 import { answersOf, renameAnswers } from "./answers";
-import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark, renameNotes } from "./notes";
+import { moveNotes, notePlaces, notes, openNotes, setColumns, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
 import { PAPER } from "./types";
 import type {
@@ -217,6 +217,75 @@ export function toggleCrop() {
   });
 }
 
+/** The parts of the pages in the order they are read, 0..1 of a page: each column, and what goes over all of them. */
+const columnParts = signal<Record<number, PageRect[]>>({});
+/** Which of them is shown. More than there are is the last one. */
+const columnPart = signal(0);
+let columnGeneration = 0;
+/** What is to be seen on a page whose parts are not known yet. */
+let columnTarget: { page: number; rect: PageRect } | null = null;
+
+function forgetColumns() {
+  columnGeneration++;
+  columnTarget = null;
+  columnParts.set({});
+  columnPart.set(0);
+}
+
+export const readsColumns = () => notes().columns === true && viewMode() === "single" && pageLayout() === "single" && !presenting() && documentKind() === "pdf";
+const partsHere = () => readsColumns() ? columnParts()[currentPage() - 1] ?? [] : [];
+/** The column that is shown instead of the page, or `null`. */
+export const columnBox = () => {
+  const parts = partsHere();
+  return parts[Math.min(columnPart(), parts.length - 1)] ?? null;
+};
+/** Whether the page has another part to read in this direction. */
+export const hasPart = (direction: 1 | -1) => {
+  const parts = partsHere();
+  const next = Math.min(columnPart(), parts.length - 1) + direction;
+  return next >= 0 && next < parts.length;
+};
+
+/** Finds the columns of a page and then of those beside it, which come next. */
+export async function findColumns(page: number) {
+  const own = columnGeneration;
+  for (const index of [page, page + 1, page - 1]) {
+    if (index < 0 || index >= pages().length || untracked(columnParts)[index])
+      continue;
+    const parts = JSON.parse(await Pdf.columns(index).catch(() => "[]")) as PageRect[];
+    if (own !== columnGeneration)
+      return;
+    columnParts.set({ ...untracked(columnParts), [index]: parts });
+    if (columnTarget?.page === index)
+      showPart(index, columnTarget.rect);
+  }
+}
+
+/** Shows the column that has this place of a page. */
+export function showPart(page: number, rect: PageRect) {
+  const parts = columnParts()[page];
+  columnTarget = parts ? null : { page, rect };
+  const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
+  const at = parts?.findIndex((part) => x >= part.x && x <= part.x + part.width && y >= part.y && y <= part.y + part.height) ?? -1;
+  if (at >= 0)
+    columnPart.set(at);
+}
+
+/** Reads the pages of this document column by column, or shows them whole again. */
+export function toggleColumns() {
+  if (pages().length === 0 || documentKind() !== "pdf")
+    return;
+  const on = !readsColumns();
+  if (on) {
+    setPageLayout("single");
+    setViewMode("single");
+  }
+  setColumns(on);
+}
+
+/** The most a column is enlarged, in points on the screen for each of the page. */
+const COLUMN_SCALE = 2.2;
+
 /** The height of the row of tabs, with its border. */
 export const TABS_HEIGHT = 33;
 /** The height of the line below the document. */
@@ -382,6 +451,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     future.set([]);
     openNotes(metadata.id);
     cropBox.set(null);
+    forgetColumns();
     const tab = { id: metadata.id, path: source.path, title: metadata.title };
     // The same file is the same document, also while its text is set anew, or when it was written anew since its tab was made.
     const same = (other: OpenDocument) => other.path === tab.path || plainId(other.id) === plainId(tab.id);
@@ -428,7 +498,7 @@ let positionTimer: ReturnType<typeof setTimeout> | undefined;
 export function keepPosition() {
   clearTimeout(positionTimer);
   positionTimer = setTimeout(() => {
-    pagePosition.set(viewMode() === "single" && scrollOffset.max > 0
+    pagePosition.set(viewMode() === "single" && scrollOffset.max > 0 && columnBox() === null
       ? Math.round(Math.min(1, scrollOffset.y / scrollOffset.max) * 1000) / 1000 : 0);
   }, 250);
 }
@@ -677,6 +747,7 @@ function closeLast() {
     future.set([]);
     openNotes("");
     cropBox.set(null);
+    forgetColumns();
     documentVersion.update((version) => version + 1);
   });
   void inTurn(async () => {
@@ -820,6 +891,8 @@ export function goToPage(page: number) {
   const target = Math.max(1, Math.min(pages().length, Math.round(page)));
   const spread = spreadIndexOf(target);
   const direction = Math.sign(spread - spreadIndexOf(currentPage()));
+  if (target !== currentPage())
+    columnPart.set(0);
   currentPage.set(target);
   readerRefs.thumbnails?.scrollToIndex({ index: target - 1, viewPosition: 0.5, animated: true });
   if (direction === 0) {
@@ -894,6 +967,24 @@ export function changePage(delta: number) {
     goToPage(spread[0] + 1);
 }
 
+/** Goes to the next column where pages are read by columns, else to the next page. Tells whether there was one. */
+export function turnOn(direction: 1 | -1) {
+  if (hasPart(direction)) {
+    columnPart.set(Math.min(columnPart(), partsHere().length - 1) + direction);
+    scrollOffset.y = 0;
+    readerRefs.single?.scrollTo({ x: 0, y: 0, animated: false });
+    return true;
+  }
+  const before = currentPage();
+  changePage(direction);
+  if (currentPage() === before)
+    return false;
+  // Back is to the last column of the page before.
+  if (direction < 0 && readsColumns())
+    columnPart.set(Number.MAX_SAFE_INTEGER);
+  return true;
+}
+
 /** Turns to the page that lies on this side of the shown one: 1 is the right. */
 export const turnToSide = (side: 1 | -1) => changePage(rightToLeft() ? -side : side);
 
@@ -903,7 +994,7 @@ export function readOn(direction: 1 | -1, share = 0.9) {
   if (room > 1)
     scrollDocument(direction * readerSize().height * share);
   else if (viewMode() === "single")
-    changePage(direction);
+    turnOn(direction);
 }
 
 /** Moves the page with a hand that pulls it: 1 is far enough to turn to the next page. */
@@ -1010,6 +1101,11 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const availableHeight = Math.max(1, viewportHeight - 48 -
     (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - bar - (bottomThumbnails ? besideSpace() : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
   const horizontal = availableWidth / spreadWidth;
+  if (columnBox()) {
+    // A narrow column in a wide window would have letters for a poster.
+    const scale = Math.min(horizontal, COLUMN_SCALE) * zoom();
+    return { width: Math.round(width * scale), height: Math.round(height * scale) };
+  }
   const vertical = availableHeight / spreadHeight;
   // Half a window is too narrow for more than the width of a page.
   const beside = fitMode() === "auto" && besideSpace() > 0;

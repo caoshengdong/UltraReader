@@ -13,7 +13,7 @@ import type { IconName } from "nsh-omarchy";
 import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
-  closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
+  closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, readsColumns, toggleColumns, toggleCrop, toggleCurrentBookmark,
   documentKind, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageLayout, pages,
   passwordRequest, refusePassword, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
@@ -297,6 +297,18 @@ export function SettingsPanel() {
           />
           <If when={notes().crop && cropBox() !== null}>
             <Caption>{t("只对这份文档生效，文字会更大。")}</Caption>
+          </If>
+          <If when={documentKind() === "pdf"}>
+            <Toggle
+              label={t("按栏阅读")} checked={readsColumns()} disabled={pages().length === 0}
+              onChange={({ checked }) => {
+                if (checked !== readsColumns())
+                  toggleColumns();
+              }}
+            />
+            <If when={readsColumns()}>
+              <Caption>{t("一次放大一栏，读到栏尾按空格键接着下一栏。")}</Caption>
+            </If>
           </If>
           <View class="flex-row items-center justify-between">
             <Text class="text-sm text-foreground">{t("缩放 {0}%", Math.round(zoom() * 100))}</Text>

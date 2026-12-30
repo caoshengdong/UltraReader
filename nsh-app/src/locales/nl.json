@@ -768,5 +768,8 @@
   "简体和繁体": "Chinese tekens",
   "按原书": "Zoals in het boek",
   "简体": "Vereenvoudigd",
-  "繁体": "Traditioneel"
+  "繁体": "Traditioneel",
+  "按栏阅读或看整页": "Kolommen of hele pagina's lezen",
+  "按栏阅读": "Per kolom lezen",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Vergroot één kolom tegelijk. Aan het eind gaat Spatie naar de volgende."
 }

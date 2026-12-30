@@ -11,7 +11,7 @@ import {
   noteRecording, noteTurn, recording, RecordingBadge, recordingError, RecordingPanel, refreshRecordings, stopTest,
 } from "./recording";
 import {
-  changePage, changeZoom, currentPage, pages, pullPage, releasePage, rightToLeft, screenRotation, scrollDocument, zoom,
+  changeZoom, turnOn, currentPage, pages, pullPage, releasePage, rightToLeft, screenRotation, scrollDocument, zoom,
 } from "./store";
 import type { GestureKind, GestureMode, GestureSnapshot, GestureSource } from "./types";
 
@@ -168,9 +168,7 @@ function control(update: GestureSnapshot) {
   const turn = rightToLeft() ? -update.event : update.event;
   if (turn !== 0) {
     if (allows(SOURCE_KIND[update.source])) {
-      const before = currentPage();
-      changePage(turn);
-      if (currentPage() === before) {
+      if (!turnOn(turn > 0 ? 1 : -1)) {
         releasePage();
         showFeedback(turn > 0 ? t("已经是最后一页") : t("已经是第一页"));
       } else {

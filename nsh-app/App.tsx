@@ -40,7 +40,7 @@ import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSetti
 import {
   applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
+  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
 } from "./src/store";
 
 function App() {
@@ -76,6 +76,7 @@ function App() {
   bindKey("mod+minus", () => changeZoom(-0.25));
   bindKey("n", cyclePageColors);
   bindKey("c", toggleCrop);
+  bindKey("v", toggleColumns);
   bindKey("mod+1", () => setPageLayout("single"));
   bindKey("mod+2", () => setPageLayout("double"));
   bindKey("mod+3", () => setPageLayout("cover"));

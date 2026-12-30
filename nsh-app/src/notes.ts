@@ -62,6 +62,8 @@ export interface DocumentNotes {
   highlights: Highlight[];
   /** The white margins are cut off. */
   crop: boolean;
+  /** Its pages are read column by column. */
+  columns?: boolean;
 }
 
 const EMPTY: DocumentNotes = { bookmarks: [], highlights: [], crop: false };
@@ -104,6 +106,7 @@ function complete(value: Partial<DocumentNotes> | null): DocumentNotes {
         ...(item.style === "ink" ? { lines: item.lines, width: Number(item.width) || 0.002 } : {}),
       })),
     crop: value?.crop === true,
+    ...(value?.columns === true ? { columns: true } : {}),
   };
 }
 
@@ -128,7 +131,7 @@ function change(next: DocumentNotes) {
   if (openId === "")
     return;
   notes.set(next);
-  const empty = next.bookmarks.length === 0 && next.highlights.length === 0 && !next.crop;
+  const empty = next.bookmarks.length === 0 && next.highlights.length === 0 && !next.crop && !next.columns;
   all = { ...all };
   if (empty)
     delete all[openId];
@@ -321,7 +324,7 @@ export function changeNotes(put: Record<string, unknown>, drop: string[]) {
       highlights: [...notes.highlights, ...known.highlights].sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0)),
     };
   }
-  all = Object.fromEntries(Object.entries(next).filter(([, { bookmarks, highlights, crop }]) => bookmarks.length + highlights.length > 0 || crop));
+  all = Object.fromEntries(Object.entries(next).filter(([, { bookmarks, highlights, crop, columns }]) => bookmarks.length + highlights.length > 0 || crop || columns));
   notes.set(all[openId] ?? EMPTY);
   void keepRecord(STORAGE_KEY, all);
 }
@@ -337,6 +340,10 @@ export function renameNotes(from: string, to: string) {
 
 export function setCrop(crop: boolean) {
   change({ ...notes(), crop });
+}
+
+export function setColumns(columns: boolean) {
+  change({ ...notes(), columns });
 }
 
 /** The part of a rectangle that a mark covers: all of it, or a line at its foot or through its middle. */

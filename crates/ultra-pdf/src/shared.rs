@@ -178,6 +178,11 @@ pub fn content_box_json(page: i32) -> String {
     document().map_or_else(|| json::content_box(None), |document| document.content_box_json(page))
 }
 
+/// `[{"x","y","width","height"}]`: the columns of a page and what goes over all of them, in reading order.
+pub fn reading_parts_json(page: i32) -> String {
+    document().map_or_else(|| "[]".to_owned(), |document| document.reading_parts_json(page))
+}
+
 /// RGBA pixels of a page in the page colors of that number: 0 original, 1 sepia, 2 dark. A page
 /// too large for the limits comes with fewer pixels than asked for.
 pub fn render(page: i32, viewport_width: i32, viewport_height: i32, rotation: i32, pixel_ratio: f32,

@@ -128,7 +128,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["t", tr("把 PDF 的文字重排，或回到原版页面")],
   ]],
   [tr("显示"), [
-    ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],
+    ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["v", tr("按栏阅读或看整页")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],
     ["mod-2", tr("双页")], ["mod-3", tr("双页，封面单独一页")], ["mod-shift-m", tr("逐页翻阅 / 连续滚动")], ["n", tr("原色 / 纸色 / 夜间")],
     ["mod-t", tr("显示 / 隐藏侧栏")], ["mod-shift-f", tr("切换全屏")],
   ]],

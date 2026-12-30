@@ -27,11 +27,13 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Backup and sync**: all records in one file, or merged between computers through a folder that you sync yourself, for example with Syncthing.
 - **Several documents in tabs**, each with its own page, zoom and layout.
 - **Cropped margins**: cuts the white margins all pages share, so the text is larger.
+- **Reading by column**: enlarges one column of a paper at a time; at its end, Space goes on to the next. Works for scans too.
 - **Forms**: text fields, check boxes and choices are filled in on the page and saved as a new PDF.
 - **Printing** of a PDF: pages, copies, both sides, with or without the notes.
 - **From a PDF to its LaTeX source**: with a SyncTeX file beside it, a right click opens the line in your editor.
 - **Fourteen themes**: neutral light and dark by default, following the system; a warm pair; Tokyo Night, One Dark, Nord, Dracula, Catppuccin, Gruvbox, Rosé Pine and Solarized; or the Omarchy desktop's theme.
 - **Nineteen interface languages**, following the system or chosen in the settings.
+- **Books set your way**: typeface, size, weight, spacing and margins, for all books or for one alone, and Chinese ones in Simplified or Traditional characters.
 - **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
 - **Page colors**: original, sepia, night, several others or two of your own, and darker text for pale scans.
 - **Automatic, full-page, page-width, and page-height fitting**, plus zoom and centered full-page layout.
@@ -39,7 +41,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Responsive reading layouts**: thumbnails move below the document in rotated or narrow windows and can be hidden for a larger reading area.
 - **On-device hand gestures**: double-pinch to turn a page, or pull it to the side. Scrolling, zooming and pointing can be switched on.
 - **Keyboard shortcuts** for nearly everything, which can be changed (F1).
-- **Local camera processing**: camera frames stay in memory on your device and are not saved or uploaded by the application.
+- **Local camera processing**: camera frames stay in memory on your device and are never uploaded. They are not saved either, unless you turn recording on to improve the recognition.
 
 The application does not use Qt, Electron, or a WebView.
 
@@ -136,6 +138,7 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 | I | Information about the document |
 | F5 | Presentation |
 | Ctrl+W | Close the tab |
+| Ctrl+Shift+T | Open the closed tab again |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+1, Ctrl+2, Ctrl+3 | One page, two pages, two pages with a separate cover |
 | N | Cycle original, sepia, and night colors |
@@ -150,6 +153,7 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 | Ctrl+. | Show or hide reading settings |
 | F | Cycle automatic, page-width, page-height, and full-page fitting |
 | C | Crop or restore the white margins |
+| V | Read column by column, or whole pages |
 | +, −, Ctrl+wheel | Zoom in or out |
 | G | Turn gestures on or off (the first time, open the guide) |
 | Esc | Leave a mode or close what is open, the topmost first |

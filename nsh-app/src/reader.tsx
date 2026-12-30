@@ -4,7 +4,7 @@ import { keyNow } from "./keys";
 import { findPaper, openDictionary, webMenu } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Choices } from "./parts";
-import { Clipboard, effect, List, Scroll, signal, Text, View } from "nsh";
+import { Clipboard, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
 import type { ViewRef } from "nsh";
 import { Menu, windowState } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, toast } from "nsh-omarchy";
@@ -12,7 +12,7 @@ import { PageImage, Pdf } from "ultra-reader-native";
 import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
-  besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentVersion, errorText, fitMode,
+  besideSpace, canGoBack, changePage, documentKind, changeZoom, columnBox, cropBox, currentPage, findColumns, readsColumns, showPart, turnOn, currentSpread, documentVersion, errorText, fitMode,
   goBack, goToPage, pageVersion, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
@@ -41,12 +41,14 @@ const PAGE_PADDING = 16;
 
 /** The pages a page has to fit beside. An empty place is as wide as its neighbor. */
 const FULL_PAGE: PageRect = { x: 0, y: 0, width: 1, height: 1 };
-/** The part of every page that is shown, as the page lies once it is rotated. */
-const shownBox = () => toShown(cropBox() ?? FULL_PAGE, rotation());
+/** The part of the pages that is shown: a column, or all but the white margins. */
+const partBox = () => columnBox() ?? cropBox();
+/** The same, as the page lies once it is rotated. */
+const shownBox = () => toShown(partBox() ?? FULL_PAGE, rotation());
 /** A page as large as the part of it that is shown: with its white margins cut off, it is smaller. */
 const shownPage = (index: number): PageInfo => {
   const page = pages()[index];
-  const box = cropBox();
+  const box = partBox();
   return box ? { width: page.width * box.width, height: page.height * box.height } : page;
 };
 const spreadPages = (index: number) => spreadPlaces(spreads()[spreadIndexOf(index + 1)] ?? [index])
@@ -103,6 +105,7 @@ function Mark(props: { rect: PageRect; color: string; testID: string; onMount?: 
 /** Brings the active match into view, in the page and in the list of all pages. */
 function revealMatch(view: ViewRef, page: number, rect: PageRect) {
   if (viewMode() === "single") {
+    showPart(page, rect);
     view.reveal({ vertical: "nearest", horizontal: "nearest" });
     return;
   }
@@ -256,6 +259,19 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
     const share = (value: number, size: number) => Math.max(0, Math.min(1, value / Math.max(1, size)));
     return { page: props.index(), ...toPage(share(position.x, props.size().width), share(position.y, props.size().height), rotation()) };
   };
+  /** The marks of what was found, and the one that is brought into view: it may be on this page already. */
+  const matchViews = new Map<number, ViewRef>();
+  const revealSoon = (index: number, rect: PageRect) => setTimeout(() => {
+    const view = matchViews.get(index);
+    if (view && index === activeMatch())
+      revealMatch(view, props.index(), rect);
+  }, 30);
+  effect(() => {
+    const index = activeMatch();
+    const found = untracked(() => matchesOn(props.index())).find((other) => other.index === index);
+    if (found && matchViews.has(index))
+      revealSoon(index, found.match.rects[0]);
+  });
   /** The page as it lies, however it is turned on the screen. */
   const lying = () => rotation() % 180 === 0 ? props.size() : { width: props.size().height, height: props.size().width };
   const selected = () => selection()?.parts.find((part) => part.page === props.index())?.rects ?? [];
@@ -400,8 +416,10 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         <Mark
           rect={rect} testID={index === activeMatch() ? "active-match" : "match"}
           color={index === activeMatch() ? "#ff8a0099" : "#ffd60a59"}
-          onMount={index === activeMatch() && part === 0 ? (view) => {
-            setTimeout(() => revealMatch(view, props.index(), rect), 30);
+          onMount={part === 0 ? (view) => {
+            matchViews.set(index, view);
+            if (index === activeMatch())
+              revealSoon(index, rect);
           } : undefined}
         />
       )))}
@@ -748,19 +766,23 @@ function turnWithWheel(delta: number) {
   wheel.distance = Math.sign(delta) === Math.sign(wheel.distance) ? wheel.distance + delta : delta;
   if (Math.abs(wheel.distance) >= WHEEL_DISTANCE) {
     wheel.waiting = true;
-    changePage(Math.sign(delta));
+    turnOn(delta > 0 ? 1 : -1);
   }
 }
 
 function DocumentPages() {
   if (viewMode() === "single") {
+    effect(() => {
+      if (readsColumns() && pages().length > 0)
+        void findColumns(currentPage() - 1);
+    });
     // The scroll view tells its range only once it moved.
     effect(() => {
       const spread = currentSpread();
       const height = Math.max(0, ...spread.map((index) => pageSize(index).height));
       scrollOffset.max = Math.max(0, height + 2 * PAGE_PADDING - readerSize().height);
     });
-    const centerPage = () => presenting() || fitMode() === "page" || (fitMode() === "auto" && showSidebar() && besideSpace() === 0);
+    const centerPage = () => presenting() || columnBox() === null && (fitMode() === "page" || (fitMode() === "auto" && showSidebar() && besideSpace() === 0));
     return (
       <Scroll
         ref={(node) => readerRefs.single = node}

@@ -797,6 +797,13 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())
     }
 
+    /// Returns the parts a page of a PDF is read in as JSON, `[{x, y, width, height}]` in 0..1 of the page:
+    /// each column, and what goes over all of them. Books have none.
+    pub async fn columns(page: u32) -> Result<String, String> {
+        blocking(move || if books::current().is_some() { "[]".to_owned() } else { pdf::reading_parts_json(page as i32) })
+            .await.map_err(|error| error.to_string())
+    }
+
     /// Chooses what draws PDFs and reads their text, also for the open one: 0 PDFium, 1 pdfium-rs,
     /// which leaves to PDFium what it cannot do.
     pub async fn engine(index: u32) -> Result<(), String> {

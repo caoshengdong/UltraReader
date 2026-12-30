@@ -12,6 +12,7 @@
 
 mod annotate;
 mod colors;
+mod columns;
 mod document;
 mod flow;
 mod forms;

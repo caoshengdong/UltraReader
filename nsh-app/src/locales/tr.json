@@ -768,5 +768,8 @@
   "简体和繁体": "Çince karakterler",
   "按原书": "Kitaptaki gibi",
   "简体": "Basitleştirilmiş",
-  "繁体": "Geleneksel"
+  "繁体": "Geleneksel",
+  "按栏阅读或看整页": "Sütun sütun ya da tam sayfa oku",
+  "按栏阅读": "Sütun sütun oku",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Her seferinde bir sütunu büyütür. Sonunda Boşluk sonraki sütuna geçer."
 }

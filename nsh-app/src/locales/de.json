@@ -768,5 +768,8 @@
   "简体和繁体": "Chinesische Schriftzeichen",
   "按原书": "Wie im Buch",
   "简体": "Vereinfacht",
-  "繁体": "Traditionell"
+  "繁体": "Traditionell",
+  "按栏阅读或看整页": "Spalten oder ganze Seite",
+  "按栏阅读": "Spaltenweise lesen",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Zeigt eine Spalte vergrößert. Die Leertaste geht am Ende zur nächsten."
 }

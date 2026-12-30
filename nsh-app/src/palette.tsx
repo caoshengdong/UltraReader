@@ -35,7 +35,7 @@ import {
   canGoBack, canGoForward, canReopen, reopenClosed, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
-  showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
+  showStatus, sidebarTab, switchDocument, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
 } from "./store";
 
 export interface Command {
@@ -77,6 +77,7 @@ export const COMMANDS: Command[] = [
   { title: tr("放大"), shortcut: "plus", run: () => changeZoom(0.25), when: reading },
   { title: tr("缩小"), shortcut: "minus", run: () => changeZoom(-0.25), when: reading },
   { title: tr("恢复 100%"), run: () => zoom.set(1), when: () => reading() && zoom() !== 1 },
+  { title: tr("按栏阅读或看整页"), shortcut: "v", run: toggleColumns, when: () => reading() && documentKind() === "pdf" },
   { title: tr("裁掉或恢复白边"), shortcut: "c", run: toggleCrop, when: reading },
   { title: tr("原色 / 纸色 / 夜间"), shortcut: "n", run: cyclePageColors },
   { title: tr("显示 / 隐藏侧栏"), shortcut: "mod-t", run: () => showSidebar.update((shown) => !shown), when: reading },

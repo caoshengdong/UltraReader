@@ -768,5 +768,8 @@
   "简体和繁体": "Chinese characters",
   "按原书": "As in the book",
   "简体": "Simplified",
-  "繁体": "Traditional"
+  "繁体": "Traditional",
+  "按栏阅读或看整页": "Read columns or whole pages",
+  "按栏阅读": "Read by column",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Enlarges one column at a time. At its end, Space goes on to the next."
 }

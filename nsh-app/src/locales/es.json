@@ -768,5 +768,8 @@
   "简体和繁体": "Caracteres chinos",
   "按原书": "Como en el libro",
   "简体": "Simplificados",
-  "繁体": "Tradicionales"
+  "繁体": "Tradicionales",
+  "按栏阅读或看整页": "Leer columnas o páginas enteras",
+  "按栏阅读": "Leer por columnas",
+  "一次放大一栏，读到栏尾按空格键接着下一栏。": "Amplía una columna cada vez. Al final, Espacio pasa a la siguiente."
 }

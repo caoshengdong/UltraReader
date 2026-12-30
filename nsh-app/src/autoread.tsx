@@ -2,8 +2,8 @@ import { t } from "./i18n";
 import { effect, keymap, signal, Storage, Text, View } from "nsh";
 import { Caption, IconButton } from "nsh-omarchy";
 import { GlyphButton } from "./icons";
-import { afterLeaving, autoRead, changePage, currentPage, documentId, goToPage, pages, presenting, readerSize, readerWindow, readOn, scrollDocument, scrollOffset,
-  setViewMode, spreadIndexOf, spreads, viewMode,
+import { afterLeaving, autoRead, currentPage, documentId, goToPage, pages, presenting, readerSize, readerWindow, readOn, scrollDocument, scrollOffset,
+  hasPart, setViewMode, turnOn, spreadIndexOf, spreads, viewMode,
 } from "./store";
 import { stopSpeech } from "./speech";
 import type { ViewMode } from "./types";
@@ -22,7 +22,7 @@ let left = 0;
 /** Where the page is, finer than the scroll view tells: the steps are smaller than a pixel. */
 let exact = 0;
 
-const atEnd = () => spreadIndexOf(currentPage()) >= spreads().length - 1;
+const atEnd = () => !hasPart(1) && spreadIndexOf(currentPage()) >= spreads().length - 1;
 
 function tick(time: number) {
   frame = undefined;
@@ -47,7 +47,7 @@ function tick(time: number) {
         stopAutoRead();
         return;
       }
-      changePage(1);
+      turnOn(1);
       exact = 0;
       left = pace();
       waited.set(0);
