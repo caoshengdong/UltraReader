@@ -151,11 +151,13 @@ pub fn find(pdf: &Path, page: u32, x: f64, y: f64) -> Result<(PathBuf, u32), Str
         file = (0..parts.len()).map(|from| folder.join(parts[from..].iter().collect::<PathBuf>())).find(|file| file.is_file())
             .ok_or_else(|| "找不到源文件".to_owned())?;
     }
-    let source = file.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| SOURCES.contains(&extension.to_lowercase().as_str()));
+    // What it leads to counts, not what a link to it is called.
+    let file = file.canonicalize().map_err(|error| error.to_string())?;
+    let source = file.is_file() && file.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| SOURCES.contains(&extension.to_lowercase().as_str()));
     if !source {
         return Err("这不是源文件".to_owned());
     }
-    Ok((file.canonicalize().map_err(|error| error.to_string())?, line))
+    Ok((file, line))
 }
 
 /// Editors that are told the line, the likeliest first.
@@ -236,6 +238,16 @@ mod tests {
         // `/work/main.tex` is not on this computer, but beside the PDF.
         assert_eq!(find(&pdf, 0, 101.0, 198.0).unwrap(), (folder.join("main.tex").canonicalize().unwrap(), 3));
         assert_eq!(find(&pdf, 0, 120.0, 297.0).unwrap(), (folder.join("parts/one.tex").canonicalize().unwrap(), 2));
+        // What is called a source and leads to a program is none.
+        #[cfg(unix)]
+        {
+            std::fs::write(folder.join("x.command"), "echo").unwrap();
+            std::fs::remove_file(folder.join("main.tex")).unwrap();
+            std::os::unix::fs::symlink(folder.join("x.command"), folder.join("main.tex")).unwrap();
+            assert!(find(&pdf, 0, 101.0, 198.0).is_err());
+            std::fs::remove_file(folder.join("main.tex")).unwrap();
+            std::fs::write(folder.join("main.tex"), "text").unwrap();
+        }
         for end in 0..packed.len() {
             let _ = unpacked(packed[..end].to_vec());
         }

@@ -223,7 +223,7 @@ fn plain(markup: &str) -> String {
         }
         if matches!(name.as_str(), "style" | "script") && !rest.starts_with("</") {
             let close = format!("</{name}");
-            let after = rest.to_ascii_lowercase().find(&close).unwrap_or(rest.len());
+            let after = rest.as_bytes().windows(close.len()).position(|part| part.eq_ignore_ascii_case(close.as_bytes())).unwrap_or(rest.len());
             rest = &rest[after..];
             if rest.is_empty() {
                 break;
@@ -543,6 +543,8 @@ mod tests {
         assert_eq!(article_text(b"h\0", "m"), "h\0");
         assert_eq!(article_text("ˈstɒp\0<b>to</b> end<br>&amp; more<style>x{}</style>".as_bytes(), "th"), "[ˈstɒp]\nto end\n& more");
         assert_eq!(article_text(b"mfirst\0W\0\0\0\x02xxgsecond <i>one</i>\0", ""), "first\nsecond one");
+        // Many of them, as quickly as few.
+        assert_eq!(plain(&"<style></STYLE>".repeat(200_000)), "");
         assert_eq!(plain("a < b <k>word</k><![CDATA[x <y>]]>"), "a < b \nword\nx <y>");
     }
 

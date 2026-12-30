@@ -14,10 +14,19 @@ use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
 /// A book as the reader has it open: laid out with the settings of that moment.
 pub struct OpenBook {
     path: String,
+    /// Of the file as it was read: when it was written, and its size.
+    stamp: Stamp,
     book: Arc<Book>,
     typeset: Arc<Typeset>,
     /// For a PDF that is set anew: the page each block comes from. Empty for a book.
     origins: Arc<Vec<i32>>,
+}
+
+type Stamp = Option<(std::time::SystemTime, u64)>;
+
+fn stamp(path: &str) -> Stamp {
+    let data = std::fs::metadata(path).ok()?;
+    Some((data.modified().ok()?, data.len()))
 }
 
 /// The open document, when it is a book.
@@ -72,11 +81,15 @@ fn remember(open: &Arc<OpenBook>) {
 /// Reads a book and lays it out. The book that was open stays open when this fails.
 pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
     let wanted = settings();
-    let known = RECENT.lock().unwrap().iter().find(|book| book.path == path).cloned();
+    // Before it is read: what is written meanwhile makes it another one.
+    let stamp = stamp(path);
+    // A file that was written anew is read anew.
+    let known = RECENT.lock().unwrap().iter().find(|book| book.path == path && book.stamp == stamp).cloned();
     let open = match known {
         Some(known) if *known.typeset.settings() == wanted => known,
         Some(known) => Arc::new(OpenBook {
             path: path.to_owned(),
+            stamp,
             book: known.book.clone(),
             typeset: Arc::new(Typeset::new(known.book.clone(), wanted)),
             origins: known.origins.clone(),
@@ -84,7 +97,7 @@ pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
         None => {
             let book = Arc::new(ultra_book::open(Path::new(path)).map_err(message)?);
             let typeset = Arc::new(Typeset::new(book.clone(), wanted));
-            Arc::new(OpenBook { path: path.to_owned(), book, typeset, origins: Arc::default() })
+            Arc::new(OpenBook { path: path.to_owned(), stamp, book, typeset, origins: Arc::default() })
         }
     };
     remember(&open);
@@ -148,7 +161,7 @@ pub fn open_text(path: &str) -> Result<Arc<OpenBook>, String> {
         ..Book::of_text(crate::pdf::title(), vec![Section { name: String::new(), blocks }])
     });
     let typeset = Arc::new(Typeset::new(book.clone(), settings()));
-    let open = Arc::new(OpenBook { path: path.to_owned(), book, typeset, origins: Arc::new(origins) });
+    let open = Arc::new(OpenBook { path: path.to_owned(), stamp: None, book, typeset, origins: Arc::new(origins) });
     *OPEN.lock().unwrap() = Some(open.clone());
     Ok(open)
 }
@@ -378,6 +391,7 @@ pub fn typeset(wanted: &Value) -> bool {
     }
     let again = Arc::new(OpenBook {
         path: open.path.clone(),
+        stamp: open.stamp,
         book: open.book.clone(),
         typeset: Arc::new(Typeset::new(open.book.clone(), next)),
         origins: open.origins.clone(),
@@ -559,6 +573,21 @@ mod tests {
         assert_eq!(place_of("1:2"), None);
         assert_eq!(place_of("1:2:3:4"), None);
         assert_eq!(place_of("a:2:3"), None);
+    }
+
+    #[test]
+    fn a_book_that_was_written_anew_is_read_anew() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let path = std::env::temp_dir().join(format!("ultrareader-anew-{}.md", std::process::id()));
+        let name = path.to_str().unwrap();
+        std::fs::write(&path, "# One\n\nThe first text.").unwrap();
+        let first = open(name).unwrap();
+        assert!(Arc::ptr_eq(&first.book, &open(name).unwrap().book), "it is not read again without need");
+        std::fs::write(&path, "# Two\n\nAnother text, and a longer one.").unwrap();
+        let second = open(name).unwrap();
+        assert_eq!(second.typeset.outline().first().map(|item| item.title.clone()), Some("Two".to_owned()));
+        std::fs::remove_file(&path).unwrap();
+        close();
     }
 
     #[test]

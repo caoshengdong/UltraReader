@@ -96,6 +96,23 @@ fn outermost<'d, 'a>(element: &El<'d, 'a>, name: &str, found: &mut Vec<El<'d, 'a
     }
 }
 
+/// The names of the pictures of a drawing, without those in its text boxes, which come with their text.
+fn own_pictures(element: &El<'_, '_>, found: &mut Vec<String>, depth: usize) {
+    for child in element.children() {
+        match local_name(child.name()) {
+            "txbxcontent" => {}
+            "blip" => found.push(value(&child, "embed").to_owned()),
+            "imagedata" => found.push(value(&child, "id").to_owned()),
+            // One drawing in two languages.
+            "alternatecontent" => if let Some(choice) = self::child(&child, "choice").or_else(|| self::child(&child, "fallback")).filter(|_| depth < DEEPEST) {
+                own_pictures(&choice, found, depth + 1);
+            },
+            _ if depth < DEEPEST => own_pictures(&child, found, depth + 1),
+            _ => {}
+        }
+    }
+}
+
 fn find_all<'d, 'a>(element: &El<'d, 'a>, name: &str) -> Vec<El<'d, 'a>> {
     let mut found = Vec::new();
     all(element, name, &mut found, 0);
@@ -168,7 +185,8 @@ impl Lists {
         self.counts.retain(|(other, deep), _| other != list || *deep <= level);
         if self.open.len() == level + 1 {
             if self.open.last() == Some(&ordered) {
-                html.push_str("</li><li>");
+                // The list may begin anew at another number.
+                if ordered { html.push_str(&format!("</li><li value=\"{number}\">")) } else { html.push_str("</li><li>") }
                 return;
             }
             self.close_to(level, html);
@@ -291,6 +309,9 @@ fn word_styles(archive: &Archive) -> HashMap<String, WordStyle> {
     styles
 }
 
+/// Lists have no more levels than these.
+const LEVELS: usize = 9;
+
 fn word_levels(archive: &Archive) -> HashMap<(String, usize), Level> {
     let Some(text) = read(archive, "word/numbering.xml") else { return HashMap::new() };
     let doc = Doc::parse(&text);
@@ -300,8 +321,11 @@ fn word_levels(archive: &Archive) -> HashMap<(String, usize), Level> {
         let id = value(&list, "numid");
         let Some(kind) = child(&list, "abstractnumid").and_then(|kind| kinds.get(value(&kind, "val"))) else { continue };
         let own = list.children().filter(|own| local_name(own.name()) == "lvloverride").collect::<Vec<_>>();
-        for level in kind.children().filter(|level| local_name(level.name()) == "lvl") {
+        for level in kind.children().filter(|level| local_name(level.name()) == "lvl").take(LEVELS) {
             let deep = value(&level, "ilvl").parse().unwrap_or(0);
+            if deep >= LEVELS {
+                continue;
+            }
             let number = |element: &El<'_, '_>, name: &str| child(element, name).and_then(|start| value(&start, "val").parse().ok());
             let start = own.iter().filter(|own| value(own, "ilvl").parse() == Ok(deep)).find_map(|own| number(own, "startoverride"))
                 .or_else(|| number(&level, "start")).unwrap_or(1);
@@ -480,11 +504,13 @@ impl Word<'_> {
                     self.html.push_str(&format!("{}<a id=\"back-{note}\" href=\"#note-{note}\">{number}</a>{}", raised.0, raised.1));
                 }
                 "drawing" | "pict" | "object" => {
-                    let picture = find_all(&part, "blip").first().map(|blip| value(blip, "embed"))
-                        .or_else(|| find_all(&part, "imagedata").first().map(|image| value(image, "id")));
-                    if let Some(entry) = picture.and_then(|id| self.relations.get(id)).filter(|(_, outside)| !outside)
-                        .and_then(|(target, _)| self.archive.find(&join_path(&self.folder, target))) {
-                        self.html.push_str(&format!("<img src=\"{entry}\" alt=\"\"/>"));
+                    let mut pictures = Vec::new();
+                    own_pictures(&part, &mut pictures, 0);
+                    for id in pictures {
+                        if let Some(entry) = self.relations.get(&id).filter(|(_, outside)| !outside)
+                            .and_then(|(target, _)| self.archive.find(&join_path(&self.folder, target))) {
+                            self.html.push_str(&format!("<img src=\"{entry}\" alt=\"\"/>"));
+                        }
                     }
                     outermost(&part, "txbxcontent", apart, 0);
                 }
@@ -618,7 +644,11 @@ fn formula(parent: &El<'_, '_>, html: &mut String, depth: usize) {
 fn find_cells<'d, 'a>(row: &El<'d, 'a>) -> Vec<El<'d, 'a>> {
     row.children().flat_map(|child| match local_name(child.name()) {
         "tc" => vec![child],
-        "sdt" => find_all(&child, "tc"),
+        "sdt" => {
+            let mut cells = Vec::new();
+            outermost(&child, "tc", &mut cells, 0);
+            cells
+        }
         _ => Vec::new(),
     }).collect()
 }
@@ -771,7 +801,10 @@ impl Open<'_> {
                 }
                 "table" => {
                     self.html.push_str("<table>");
-                    for row in find_all(&element, "table-row") {
+                    // Those of a table in a cell come with the cell.
+                    let mut rows = Vec::new();
+                    outermost(&element, "table-row", &mut rows, 0);
+                    for row in rows {
                         self.html.push_str("<tr>");
                         for cell in row.children().filter(|cell| local_name(cell.name()) == "table-cell") {
                             self.html.push_str("<td>");
@@ -851,7 +884,11 @@ impl Open<'_> {
                     let before = std::mem::take(&mut self.html);
                     // Its place is taken first: a note in a note comes after it.
                     self.notes.push((name.clone(), String::new()));
-                    for (at, line) in child(&element, "note-body").iter().flat_map(|body| find_all(body, "p")).enumerate() {
+                    let mut lines = Vec::new();
+                    if let Some(body) = child(&element, "note-body") {
+                        outermost(&body, "p", &mut lines, 0);
+                    }
+                    for (at, line) in lines.into_iter().enumerate() {
                         if at > 0 {
                             self.html.push_str("<br/>");
                         }

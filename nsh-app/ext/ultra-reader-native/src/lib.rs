@@ -317,6 +317,23 @@ fn part_as_png(pixels: &[u8], wide: u32, high: u32, [x, y, width, height]: [f64;
     shelf::png_of(part, wide, high)
 }
 
+/// Writes a file so that the one that was there is only replaced once the new one is complete.
+fn write_whole(path: &Path, content: &[u8]) -> Result<(), String> {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let name = path.file_name().ok_or("文件名不正确")?.to_string_lossy().into_owned();
+    let started = path.with_file_name(format!(".{name}.part"));
+    let written = std::fs::write(&started, content).and_then(|()| {
+        if let Ok(data) = std::fs::metadata(&path) {
+            std::fs::set_permissions(&started, data.permissions())?;
+        }
+        std::fs::rename(&started, &path)
+    });
+    written.map_err(|error| {
+        let _ = std::fs::remove_file(&started);
+        error.to_string()
+    })
+}
+
 /// Shows a file in the file manager, or opens it with the system's program for it.
 fn outside(path: &std::path::Path, show: bool) -> Result<(), String> {
     if !path.is_absolute() || !path.exists() {
@@ -476,7 +493,7 @@ impl Pdf {
         let dialog = SaveDialog::new().title(title).file_name(name).filter(FileFilter::new(kind, [extension]));
         let Some(path) = pick_save_path(dialog).await? else { return Ok(String::new()) };
         blocking(move || {
-            std::fs::write(&path, text).map_err(|error| error.to_string())?;
+            write_whole(&path, text.as_bytes())?;
             Ok(path.to_string_lossy().into_owned())
         }).await.map_err(|error| error.to_string())?
     }
@@ -767,7 +784,7 @@ impl Pdf {
         blocking(move || {
             let content = uri.strip_prefix("data:image/png;base64,").ok_or("无法保存图片")?;
             let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
-            std::fs::write(&path, bytes).map_err(|error| error.to_string())
+            write_whole(Path::new(&path), &bytes)
         }).await.map_err(|error| error.to_string())?
     }
 
@@ -1335,10 +1352,16 @@ mod tests {
         assert!(half.abs_diff(wide) <= 2 && third.abs_diff(high / 2) <= 2, "{wide}x{high} {half}x{third}");
         assert!(part_of_page(0, [0.5, 0.5, 0.0, 0.1], 1.0, 0).is_err() && part_of_page(999, [0.0, 0.0, 1.0, 1.0], 1.0, 0).is_err());
         assert_eq!(size(&part_of_page(0, [0.25, 0.5, 0.5, 0.25], 2.0, 90).unwrap()), (third, half));
-        // Two pixels beside each other, and one above the other after a quarter turn.
-        let pair: Vec<u8> = vec![1, 1, 1, 1, 2, 2, 2, 2];
-        assert_eq!(books::turn(pair.clone(), 2, 1, 90), (pair.clone(), 1, 2));
-        assert_eq!(books::turn(pair.clone(), 2, 1, 270), (vec![2, 2, 2, 2, 1, 1, 1, 1], 1, 2));
-        assert_eq!(books::turn(pair, 2, 1, 180), (vec![2, 2, 2, 2, 1, 1, 1, 1], 2, 1));
+
+        // A file is replaced as a whole, and nothing stays beside it.
+        let folder = std::env::temp_dir().join(format!("ultrareader-whole-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for content in ["first", "second"] {
+            write_whole(&folder.join("a.json"), content.as_bytes()).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(folder.join("a.json")).unwrap(), "second");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        assert!(write_whole(&folder.join("none/a.json"), b"x").is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

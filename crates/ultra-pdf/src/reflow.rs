@@ -235,6 +235,10 @@ fn flow_of(pages: &[PageLines], outline: &[OutlineItem], figures: &[Vec<Area>]) 
     // Figures met within it: they follow it, so that it is not parted.
     let mut held: Vec<FlowPart> = Vec::new();
     let mut next_heading = 0;
+    let titles: Vec<String> = outline.iter().map(|item| key(&item.title)).collect();
+    // The number of a heading may be on the page only.
+    let tells = |title: &str, words: &str| !words.is_empty() && !title.is_empty()
+        && (title.starts_with(words) || words.strip_suffix(title).is_some_and(|number| number.chars().all(|c| c.is_ascii_digit())));
     // What is left of a heading that goes over more than one line.
     let mut heading_rest = String::new();
     for (index, page) in pages.iter().enumerate() {
@@ -249,6 +253,10 @@ fn flow_of(pages: &[PageLines], outline: &[OutlineItem], figures: &[Vec<Area>]) 
         let step = steps.get(steps.len() / 3).copied().unwrap_or(14.0);
         let mut formula: Option<Area> = None;
         let mut here = true;
+        // One that was not found on its page does not keep back those after it.
+        while outline.get(next_heading).is_some_and(|item| item.page < index as i32) {
+            next_heading += 1;
+        }
         for line in &lines {
             let area = Area::of(line);
             // A figure comes before the first line that stands below it: that is what tells of it.
@@ -266,21 +274,26 @@ fn flow_of(pages: &[PageLines], outline: &[OutlineItem], figures: &[Vec<Area>]) 
                 *on <= index as i32 && !here && last.bottom.min(line.bottom) - last.top.max(line.top) > 0.4 * last.size.min(line.size) && line.left >= last.left
             });
             let words = key(&line.text);
-            let is_heading = !heading_rest.is_empty() && !words.is_empty() && heading_rest.starts_with(&words)
-                || outline.get(next_heading).is_some_and(|item| item.page == index as i32 && !words.is_empty() && key(&item.title).starts_with(&words));
-            if is_heading {
+            let goes_on = !heading_rest.is_empty() && !words.is_empty() && heading_rest.starts_with(&words);
+            // The next one, or a later one of this page where that is told by more than its first letters.
+            let found = if goes_on { None } else {
+                (next_heading..outline.len()).take_while(|at| outline[*at].page == index as i32)
+                    .find(|at| tells(&titles[*at], &words) && (*at == next_heading || words.len() * 2 >= titles[*at].len()))
+            };
+            if goes_on || found.is_some() {
                 if let Some(area) = formula.take() {
                     parts.push(FlowPart { page: index as i32, kind: FlowKind::Picture(area.share(page)) });
                 }
-                if heading_rest.starts_with(&words) && !heading_rest.is_empty() {
+                let Some(at) = found else {
                     heading_rest = heading_rest[words.len()..].to_owned();
-                } else {
-                    let item = &outline[next_heading];
-                    close(&mut parts, &mut open, &mut held);
-                    parts.push(FlowPart { page: index as i32, kind: FlowKind::Heading(item.depth, item.title.clone()) });
-                    heading_rest = key(&item.title)[words.len()..].to_owned();
-                    next_heading += 1;
-                }
+                    here = false;
+                    continue;
+                };
+                let item = &outline[at];
+                close(&mut parts, &mut open, &mut held);
+                parts.push(FlowPart { page: index as i32, kind: FlowKind::Heading(item.depth, item.title.clone()) });
+                heading_rest = titles[at].strip_prefix(words.as_str()).unwrap_or_default().to_owned();
+                next_heading = at + 1;
                 here = false;
                 continue;
             }
@@ -424,6 +437,18 @@ mod tests {
             "0# A Heading", "0 The first line of the text goes on and it is broken in a word.",
             "0 The second one is indented and it goes on over the end of the page, up to here.", "1 • An item",
         ]);
+    }
+
+    #[test]
+    fn a_heading_that_is_not_found_keeps_back_no_other() {
+        let pages = [
+            page(vec![line("1 Introduction", 50.0, 130.0, 80.0), line("Some text.", 50.0, 120.0, 100.0)]),
+            page(vec![line("Third", 50.0, 90.0, 80.0), line("More text.", 50.0, 120.0, 100.0)]),
+            page(vec![line("Fourth", 50.0, 90.0, 80.0), line("The last text.", 50.0, 120.0, 100.0)]),
+        ];
+        let item = |title: &str, page| OutlineItem { title: title.into(), page, depth: 0 };
+        let outline = [item("Introduction", 0), item("Lost", 0), item("Second, in a figure", 1), item("Third", 1), item("Fourth", 2)];
+        assert_eq!(told(&flow_of(&pages, &outline, &[])), ["0# Introduction", "0 Some text.", "1# Third", "1 More text.", "2# Fourth", "2 The last text."]);
     }
 
     #[test]

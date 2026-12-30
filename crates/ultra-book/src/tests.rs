@@ -1464,3 +1464,38 @@ fn documents_of_word_processors_are_read() {
     }
     assert!(open_bytes("x.docx", testkit::zip_of(&[("word/document.xml", b"<w:document/>".to_vec())])).is_err());
 }
+
+#[test]
+fn what_lies_within_itself_is_read_once() {
+    let text = |book: &Book| book.sections.iter().flat_map(|section| &section.blocks).map(|block| format!("{} {}", block.marker, block.plain_text()).trim().to_owned())
+        .collect::<Vec<_>>().join("|");
+    let odt = |content: String| open_bytes("x.odt", testkit::zip_of(&[
+        ("mimetype", b"application/vnd.oasis.opendocument.text".to_vec()),
+        ("content.xml", format!("<office:document-content xmlns:office=\"o\"><office:body><office:text>{content}</office:text></office:body></office:document-content>").into()),
+    ])).unwrap();
+    let nested = |deep: usize| format!("{}<text:p>core</text:p>{}", "<table:table><table:table-row><table:table-cell>".repeat(deep), "</table:table-cell></table:table-row></table:table>".repeat(deep));
+    assert_eq!(text(&odt(nested(2))).matches("core").count(), 1);
+    // With twice the work for each, this would never end.
+    odt(nested(60));
+    odt(format!("{}{}", "<text:p><text:note><text:note-body>".repeat(60), "</text:note-body></text:note></text:p>".repeat(60)));
+
+    let docx = |body: &str, numbers: String, relations: &str| open_bytes("x.docx", testkit::zip_of(&[
+        ("word/document.xml", format!("<w:document><w:body>{body}</w:body></w:document>").into()), ("word/numbering.xml", numbers.into()),
+        ("word/_rels/document.xml.rels", relations.into()), ("word/media/1.png", testkit::plate(8, 8, [1, 2, 3])), ("word/media/2.png", testkit::plate(8, 8, [4, 2, 3])),
+    ])).unwrap();
+    docx(&format!("{}<w:p><w:r><w:t>x</w:t></w:r></w:p>{}", "<w:tbl><w:tr><w:sdt><w:tc>".repeat(45), "</w:tc></w:sdt></w:tr></w:tbl>".repeat(45)), String::new(), "");
+
+    // Many lists that share many levels, and a list that begins anew right after another.
+    let levels: String = (0..3000).map(|level| format!("<w:lvl w:ilvl=\"{level}\"><w:numFmt w:val=\"decimal\"/></w:lvl>")).collect();
+    let lists: String = (0..3000).map(|list| format!("<w:num w:numId=\"{list}\"><w:abstractNumId w:val=\"1\"/></w:num>")).collect();
+    let item = |list: usize, text: &str| format!("<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"{list}\"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>");
+    let book = docx(&[item(1, "a"), item(1, "b"), item(2, "c"), item(2, "d")].concat(), format!("<w:numbering><w:abstractNum w:abstractNumId=\"1\">{levels}</w:abstractNum>{lists}</w:numbering>"), "");
+    assert_eq!(text(&book), "1. a|2. b|1. c|2. d");
+
+    // A group of two pictures, and one in a text box.
+    let relations = "<Relationships><Relationship Id=\"r1\" Target=\"media/1.png\"/><Relationship Id=\"r2\" Target=\"media/2.png\"/></Relationships>";
+    let pictures = |body: &str| docx(body, String::new(), relations).sections.iter().flat_map(|section| &section.blocks)
+        .map(|block| usize::from(matches!(block.kind, BlockKind::Picture(_))) + block.spans.iter().filter(|span| span.picture.is_some()).count()).sum::<usize>();
+    assert_eq!(pictures("<w:p><w:r><w:drawing><a:blip r:embed=\"r1\"/><a:blip r:embed=\"r2\"/></w:drawing></w:r></w:p>"), 2);
+    assert_eq!(pictures("<w:p><w:r><w:drawing><w:txbxContent><w:p><w:r><w:drawing><a:blip r:embed=\"r1\"/></w:drawing></w:r></w:p></w:txbxContent></w:drawing></w:r></w:p>"), 1);
+}
