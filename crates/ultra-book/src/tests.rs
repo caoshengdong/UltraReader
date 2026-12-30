@@ -431,6 +431,31 @@ mod epub {
         assert_eq!(book.outline[3].depth, 1);
     }
 
+    #[test]
+    fn what_cannot_be_shown_gives_way_to_its_fallback() {
+        let book = |spine: &str| {
+            let package = format!(
+                "<package><metadata/><manifest><item id='film' href='film.bin' media-type='video/x-own' fallback='disk'/>\
+                 <item id='disk' href='disk.dmg' media-type='application/octet-stream' fallback='page'/>\
+                 <item id='page' href='page.xhtml' media-type='application/xhtml+xml'/>\
+                 <item id='a' href='a.psd' media-type='image/psd' fallback='b'/><item id='b' href='b.psd' media-type='image/psd' fallback='a'/>\
+                 <item id='odd' href='odd.html' media-type='application/octet-stream'/></manifest><spine>{spine}</spine></package>"
+            );
+            let files: [(&str, &str); 6] = [
+                ("META-INF/container.xml", "<container><rootfiles><rootfile full-path='a.opf'/></rootfiles></container>"),
+                ("a.opf", &package), ("film.bin", "film film film"), ("disk.dmg", "disk disk"),
+                ("page.xhtml", "<html><body><p>Instead of the film</p></body></html>"), ("odd.html", "<html><body><p>A page of a wrong type</p></body></html>"),
+            ];
+            let zip = files.iter().fold(Zip::default(), |zip, (name, data)| zip.stored(name, data.as_bytes()));
+            open_bytes("fallback.epub", zip.finish())
+        };
+        let text = |book: &Book| book.sections.iter().flat_map(|section| &section.blocks).map(Block::plain_text).collect::<Vec<_>>();
+        let shown = book("<itemref idref='film'/><itemref idref='a'/><itemref idref='odd'/>").expect("opens");
+        sound(&shown);
+        assert_eq!(text(&shown), ["Instead of the film", "A page of a wrong type"]);
+        assert!(book("<itemref idref='a'/>").is_err(), "nothing of it can be shown");
+    }
+
     /// An EPUB whose only page has this in its body, and whose outline has one entry.
     fn plain_text_epub(body: &str) -> Book {
         let page = format!("<html xmlns='http://www.w3.org/1999/xhtml'><body>{body}</body></html>");
