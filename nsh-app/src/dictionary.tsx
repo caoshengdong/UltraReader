@@ -1,4 +1,4 @@
-import { t, tr } from "./i18n";
+import { language, t, tr } from "./i18n";
 import { openUrl, Scroll, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, toast } from "nsh-omarchy";
@@ -144,19 +144,33 @@ export function openDictionary() {
 
 export const toggleDictionary = () => dictionaryOpen() && !selection() ? dictionaryOpen.set(false) : openDictionary();
 
-/** Where a word can be looked up in the web. It is sent there only when the reader chooses one. */
-const SITES: { name: string; address: (word: string, language: string) => string }[] = [
-  { name: tr("维基百科"), address: (text, language) => `https://${language}.wikipedia.org/w/index.php?search=${text}` },
-  { name: tr("维基词典"), address: (text, language) => `https://${language}.wiktionary.org/w/index.php?search=${text}` },
-  { name: tr("Google 翻译"), address: (text) => `https://translate.google.com/?sl=auto&text=${text}` },
-  { name: tr("网页搜索"), address: (text) => `https://duckduckgo.com/?q=${text}` },
+/** The language of the interface as translators call it. */
+const spoken = () => ({ "zh-Hans": "zh-CN", "zh-Hant": "zh-TW", "pt-BR": "pt" })[language()] ?? language();
+
+/** Where words can be looked up in the web. They are sent there only when the reader chooses one. */
+const SITES: { name: string; address: (words: string, language: string) => string; most: number }[] = [
+  { name: tr("维基百科"), address: (text, language) => `https://${language}.wikipedia.org/w/index.php?search=${text}`, most: 200 },
+  { name: tr("维基词典"), address: (text, language) => `https://${language}.wiktionary.org/w/index.php?search=${text}`, most: LONGEST },
+  { name: tr("Google 翻译"), address: (text) => `https://translate.google.com/?sl=auto&tl=${spoken()}&text=${text}`, most: 1500 },
+  { name: tr("DeepL 翻译"), address: (text) => `https://www.deepl.com/translator#auto/${spoken().split("-")[0].toLowerCase()}/${text}`, most: 1500 },
+  { name: tr("Google 学术"), address: (text) => `https://scholar.google.com/scholar?q=${text}`, most: 300 },
+  { name: tr("网页搜索"), address: (text) => `https://duckduckgo.com/?q=${text}`, most: 300 },
 ];
 
 export function webAddress(site: number, text: string) {
-  return SITES[site].address(encodeURIComponent(text), languageOf(text));
+  // A letter of two halves is not cut in two: there is no address for a half.
+  return SITES[site].address(encodeURIComponent([...text.trim().replace(/\s+/g, " ")].slice(0, SITES[site].most).join("")), languageOf(text));
 }
 
-const showSites = () => void Menu.popup(SITES.map(({ name }, site) => ({ label: t(name), onSelect: () => void openUrl(webAddress(site, word())) })));
+/** Looks a work up that a document cites. */
+export const findPaper = (words: string) => void openUrl(webAddress(SITES.findIndex(({ name }) => name === "Google 学术"), words));
+
+/** What a menu offers for some words: every site that takes as many. */
+export const webMenu = (text: string) => SITES.map(({ name, most }, site) => ({ name, most, site }))
+  .filter(({ most }) => text.trim().length <= most || most >= 1000)
+  .map(({ name, site }) => ({ label: t(name), onSelect: () => void openUrl(webAddress(site, text)) }));
+
+const showSites = () => void Menu.popup(webMenu(word()));
 
 const showFolders = () => void Menu.popup([
   { label: t("添加词典文件夹…"), onSelect: () => void addDictionaries() },

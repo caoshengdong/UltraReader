@@ -223,3 +223,39 @@ export function PageHints(props: { index: () => number; place: (rect: PageRect) 
     </If>
   );
 }
+
+/** Where an entry of a bibliography starts: `[12]`, or `12.`. */
+const ENTRY = /(^|\s)(\[\w[^\]\s]{0,11}\]|\d{1,3}\.)\s+(?=\S)/g;
+
+/** The entry of a bibliography at a height of a page, without its number, or an empty text. `parts` are the sentences there. */
+export function entryAt(parts: { text: string; rects: PageRect[] }[], x: number, y: number) {
+  // A link leads to the top of the entry or a little above it; in columns it tells the column too.
+  const far = (rect: PageRect) => Math.abs(rect.y - y) + (rect.y + rect.height < y ? 1 : 0) + (x > 0 && (rect.x + rect.width < x || rect.x > x + 0.5) ? 1 : 0);
+  const near = (rects: PageRect[]) => Math.min(...rects.map(far));
+  const first = parts.reduce((best, part, index) => part.rects.length > 0 && near(part.rects) < near(parts[best]?.rects ?? []) ? index : best, -1);
+  if (first < 0 || near(parts[first].rects) > 0.06)
+    return "";
+  // The entry may begin within a sentence: its number is where the line of the height is.
+  const text = parts.slice(first, first + 12).map((part) => part.text).join(" ").replace(/\s+/g, " ");
+  const starts = [...text.matchAll(ENTRY)];
+  const start = starts[0];
+  if (!start || start.index > 300)
+    return "";
+  const kind = start[2].startsWith("[");
+  const from = start.index + start[0].length;
+  const end = starts.find((other) => other.index > from && other[2].startsWith("[") === kind && (kind || Number.parseInt(other[2], 10) === Number.parseInt(start[2], 10) + 1));
+  return text.slice(from, Math.min(end?.index ?? text.length, from + 300)).trim();
+}
+
+/** The work that a link at a point of a page cites, or an empty text. */
+export async function citedAt(page: number, point: { x: number; y: number }) {
+  try {
+    const link = JSON.parse(await Pdf.link(page, point.x, point.y)) as { page: number; x?: number; y: number } | null;
+    // A list of works comes after the text that names them. What is before it is a figure or a footnote.
+    if (!link || link.page <= page)
+      return "";
+    return entryAt(JSON.parse(await Pdf.sentences(link.page)) as { text: string; rects: PageRect[] }[], link.x ?? 0, link.y);
+  } catch {
+    return "";
+  }
+}

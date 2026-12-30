@@ -1,5 +1,5 @@
 import { openPicture } from "./picture";
-import { openDictionary } from "./dictionary";
+import { findPaper, openDictionary, webMenu } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Sideways } from "./parts";
 import { Clipboard, effect, List, Scroll, signal, Text, View } from "nsh";
@@ -22,7 +22,7 @@ import {
   highlightsOn, markedPart, notes, removeHighlight, STYLE_NAMES, updateHighlight,
 } from "./notes";
 import type { HighlightColor, HighlightStyle } from "./notes";
-import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
+import { citedAt, followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PageLink, PointedLink } from "./links";
 import { drawing, Drawings, drawnUnder, drawTo, finishLine, putNote, toggleDrawing } from "./draw";
 import { clearForm, fieldUnder, filledIn, finishField, FormFields, pressField, saveFilledCopy } from "./forms";
@@ -270,6 +270,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         if (link !== (pointed()?.link ?? null))
           pointed.set(link && { link, point, at: position });
         linkBelow = link;
+        linkPlace = point;
         const over = fieldUnder(props.index(), point) !== undefined;
         if (over !== onField())
           onField.set(over);
@@ -472,6 +473,7 @@ function SelectionBar() {
           <View testID="selection-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
             <Button label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
             <Button label={t("查词")} icon="search" variant="ghost" size="small" onPress={openDictionary} />
+            <IconButton icon="external-link" label={t("到网上查")} onPress={() => void Menu.popup(webMenu(selection()?.text ?? ""))} />
             <Styles chosen={highlightStyle} onPick={(style) => highlightStyle.set(style)} />
             <Swatches label={(name) => t("用{0}高亮", name)} onPick={highlightSelection} />
           </View>
@@ -518,11 +520,13 @@ function SelectionBar() {
   );
 }
 
-/** The link the pointer is on, for the menu that opens there. */
+/** The link the pointer is on, and where, for the menu that opens there. */
 let linkBelow: PageLink | null = null;
+let linkPlace = { page: 0, x: 0, y: 0 };
 
 /** The menu that a secondary click on the pages opens: the system's own. */
-function showPageMenu(at: { x: number; y: number }) {
+async function showPageMenu(at: { x: number; y: number }) {
+  const cited = linkBelow && linkBelow.page >= 0 && documentKind() === "pdf" ? await citedAt(linkPlace.page, linkPlace) : "";
   const target = linkBelow?.page ?? -1;
   const text = selection()?.text.replace(/\s+/g, " ").trim() ?? "";
   const short = text.length > 14 ? `${text.slice(0, 14)}…` : text;
@@ -536,8 +540,10 @@ function showPageMenu(at: { x: number; y: number }) {
         searchQuery.set(text.slice(0, 80));
       },
     },
+    text !== "" && { label: t("到网上查"), submenu: webMenu(text) },
     text !== "" && { type: "separator" as const },
     target >= 0 && { label: t("在旁边打开第 {0} 页", target + 1), onSelect: () => showBeside(target + 1) },
+    cited !== "" && { label: t("在 Google 学术中找这篇文献"), onSelect: () => findPaper(cited) },
     target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
     documentKind() !== "book" && { label: t("在页面上贴便签"), shortcut: "e", onSelect: () => toggleDrawing("note") },
@@ -820,7 +826,7 @@ export function Reader() {
           }}
           onPinch={({ delta, phase }) => zoomWithPinch(delta, phase)}
           onMouseMove={({ position }) => pointRuler(position.y)}
-          onContextMenu={({ pagePosition }) => showPageMenu(pagePosition)}
+          onContextMenu={({ pagePosition }) => void showPageMenu(pagePosition)}
         >
           <DocumentPages />
           <If when={rulerOn()}><ReadingRuler /></If>

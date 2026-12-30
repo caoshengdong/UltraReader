@@ -1,5 +1,5 @@
 import { expect, open } from "nsh/test";
-import { webAddress } from "./src/dictionary";
+import { webAddress, webMenu } from "./src/dictionary";
 import { answered, dueWords, wordsAsTable } from "./src/words";
 import { fixturePath, headless, picking } from "./src/test-support";
 
@@ -40,6 +40,11 @@ headless("a word is looked up in a dictionary on this computer", async () => {
 headless("a word is looked up in the web in its own language", async () => {
   expect(webAddress(0, "守灯人")).toBe(`https://zh.wikipedia.org/w/index.php?search=${encodeURIComponent("守灯人")}`);
   expect(webAddress(1, "a & b")).toBe("https://en.wiktionary.org/w/index.php?search=a%20%26%20b");
+  // A passage is for translating; a letter is never cut in two.
+  const labels = (text: string) => webMenu(text).map(({ label }) => label);
+  expect(labels("lantern").length).toBe(6);
+  expect(labels("word ".repeat(100))).toEqual(["Google 翻译", "DeepL 翻译"]);
+  expect(webAddress(0, "𝔸".repeat(250)).endsWith(encodeURIComponent("𝔸"))).toBe(true);
 });
 
 headless("a word comes back later the better it is known", async () => {

@@ -1,5 +1,6 @@
 import { expect, open } from "nsh/test";
 import { Pdf } from "ultra-reader-native";
+import { entryAt } from "./src/links";
 import { formatBytes, paperSize, pdfDate } from "./src/info";
 import { fixturePath, headless, picking } from "./src/test-support";
 
@@ -304,4 +305,15 @@ headless("a PDF is given to the printer as it is wanted", async () => {
   expect(jobs[0]?.wanted).toEqual({ printer: "Front_Office", copies: 2, sides: "long", gray: false, pages: "2-3,5" });
   expect(jobs[0]?.marks).toBe("");
   expect(app.count("id:print")).toBe(0);
+});
+
+headless("an entry of a bibliography is found below where a link leads", async () => {
+  const line = (text: string, y: number, x = 0.1) => ({ text, rects: [{ x, y, width: 0.35, height: 0.015 }] });
+  const parts = [line("References", 0.1), line("[1] A. Ada.", 0.14), line("On engines. Journal, 1843.", 0.16), line("[2] B. Boole.", 0.2), line("Laws of thought.", 0.22), line("[9] In the other column.", 0.2, 0.55)];
+  expect(entryAt(parts, 0, 0.135)).toBe("A. Ada. On engines. Journal, 1843.");
+  expect(entryAt(parts, 0.1, 0.2)).toBe("B. Boole. Laws of thought.");
+  expect(entryAt(parts, 0.55, 0.2)).toBe("In the other column.");
+  expect(entryAt([line("Plain words 3.5 and more", 0.3)], 0, 0.3)).toBe("");
+  expect(entryAt([], 0, 0.3)).toBe("");
+  expect(entryAt([line("12. Twelfth 1999. A 13 inch thing. 13. Next", 0.3)], 0, 0.3)).toBe("Twelfth 1999. A 13 inch thing.");
 });
