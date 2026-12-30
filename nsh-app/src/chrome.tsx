@@ -10,16 +10,18 @@ import { Tooltip } from "nsh/base";
 import type { IconName } from "nsh-omarchy";
 import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
-  canGoBack, canGoForward, changePage, changeZoom, currentPage, currentSpread, documentError, documentTitle, fitMode, goBack,
+  canGoBack, canGoForward, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
   documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
-  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, spreadIndexOf, spreads, viewMode, zoom,
+  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, spreadIndexOf, spreads, viewMode, zoom,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
 import { closeSearch, openSearch, searchOpen } from "./search";
+import { ProgressLine } from "./status";
+import { statsOpen } from "./stats";
 import { Logo } from "./logo";
 import { Sideways } from "./parts";
 import { GlyphButton } from "./icons";
@@ -185,14 +187,7 @@ export function ReaderToolbar() {
           />
         </View>
       </View>
-      <If when={hasDocument()}>
-        <View
-          accessibilityLabel={t("第 {0} 页，共 {1} 页", currentPage(), pages().length)}
-          class="bg-accent" style={{ height: 2 }}
-        >
-          <View class="bg-primary" style={{ height: 2, width: `${((currentSpread().at(-1) ?? 0) + 1) / pages().length * 100}%` }} />
-        </View>
-      </If>
+      <If when={hasDocument()}><ProgressLine /></If>
     </View>
   );
 }
@@ -383,6 +378,7 @@ export function SettingsPanel() {
         </Section>
         <Section title={t("窗口")}>
           <Switch label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
+          <Switch label={t("状态栏：章节和剩余时间")} checked={showStatus()} onChange={({ checked }) => showStatus.set(checked)} />
           <Switch label={t("全屏")} checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
         </Section>
         <Section title={t("页面旋转 · {0}°", rotation())}>
@@ -416,6 +412,7 @@ export function SettingsPanel() {
             settingsOpen.set(false);
             void openGestureSetup();
           }} />
+          <Button label={t("阅读统计")} variant="ghost" onPress={() => statsOpen.set(true)} />
           <Button label={t("键盘快捷键")} variant="ghost" onPress={() => shortcutsOpen.set(true)} />
         </View>
       </Scroll>
@@ -572,7 +569,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["right", tr("下一页（或 PageDown）")], ["left", tr("上一页（或 PageUp）")],
     ["space", tr("向下阅读，到页尾时翻页（↓ 小幅滚动）")], ["shift-space", tr("向上阅读，到页首时翻页（↑ 小幅滚动）")],
     ["home", tr("第一页（End 为最后一页）")], ["mod-[", tr("回到跳转前的页面")], ["mod-]", tr("再前进到返回前的页面")],
-    ["mod-d", tr("为本页添加或移除书签")],
+    ["mod-pagedown", tr("下一章（Ctrl+PageUp 为上一章）")], ["mod-d", tr("为本页添加或移除书签")],
   ]],
   [tr("查找"), [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
@@ -587,7 +584,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["r", tr("PDF 顺时针旋转")], ["shift-r", tr("PDF 逆时针旋转")], ["mod-r", tr("窗口逆时针旋转")],
     ["mod-shift-r", tr("窗口顺时针旋转")], ["mod-0", tr("窗口方向复位")],
   ]],
-  [tr("其他"), [["mod-o", tr("打开文件")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
+  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-o", tr("打开文件")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
 ];
 
 export function ShortcutsDialog() {

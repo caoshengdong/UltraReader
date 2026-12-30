@@ -139,7 +139,7 @@ test("fit modes include screen rotation and viewport limits", async () => {
   store.rotation.set(0);
   store.fitMode.set("auto");
   const withPreview = store.pageDimensions({ width: 400, height: 600 });
-  expect(withPreview.height).toBe(572);
+  expect(withPreview.height).toBe(572 - store.STATUS_HEIGHT);
   store.showSidebar.set(false);
   const withoutPreview = store.pageDimensions({ width: 400, height: 600 });
   expect(withoutPreview.width).toBe(552);

@@ -49,6 +49,8 @@ export const pageColors = signal<PageColors>("original");
 export const showSidebar = signal(true);
 export const sidebarTab = signal<SidebarTab>("pages");
 export const sidebarSize = signal(180);
+/** The line below the document that tells the chapter and how much is left. */
+export const showStatus = signal(true);
 /** Opens the last document when the reader starts. */
 export const reopenLast = signal(false);
 /** How far the page in single-page mode is scrolled, 0..1. It follows once the scrolling ends. */
@@ -112,6 +114,8 @@ export function toggleCrop() {
 
 /** The height of the row of tabs, with its border. */
 export const TABS_HEIGHT = 33;
+/** The height of the line below the document. */
+export const STATUS_HEIGHT = 22;
 /** The space between two pages side by side. */
 export const SPREAD_GAP = 4;
 const MIN_ZOOM = 0.5;
@@ -655,7 +659,7 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const availableWidth = Math.max(1, viewportWidth - 48 - gaps -
     (previewVisible && !bottomThumbnails ? sidebarSize() : 0));
   const availableHeight = Math.max(1, viewportHeight - 48 -
-    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
+    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
   const horizontal = availableWidth / spreadWidth;
   const vertical = availableHeight / spreadHeight;
   const scale = (fitMode() === "width" ? horizontal

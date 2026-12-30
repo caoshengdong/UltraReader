@@ -18,6 +18,7 @@ import {
   notesAsMarkdown, removeHighlight, toggleBookmark, updateHighlight,
 } from "./notes";
 import type { HighlightColor } from "./notes";
+import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
 import type { PageColors, PageInfo, PagePlace, PageRect, SelectedPart, SidebarTab } from "./types";
@@ -527,33 +528,6 @@ function Thumbnails() {
       contentClass="gap-3 p-3 items-center"
     >
       {(item, index) => <Thumbnail item={item} index={index} />}
-    </List>
-  );
-}
-
-function Outline() {
-  /** The last heading at or before the current page. */
-  const here = () => outline().reduce((last, item, index) =>
-    item.page >= 0 && item.page < currentPage() && item.page >= (outline()[last]?.page ?? -1) ? index : last, -1);
-  return (
-    <List
-      each={outline()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={30} contentClass="p-2"
-      keyExtractor={(_, index) => `${documentVersion()}:${index}`}
-    >
-      {(item, index) => (
-        <ListItem
-          selected={here() === index()} disabled={item().page < 0}
-          accessibilityLabel={t("目录：{0}", item().title)} onPress={() => jumpToPage(item().page + 1)}
-        >
-          <Text
-            class="flex-1 text-xs text-foreground"
-            style={{ numberOfLines: 1, paddingLeft: Math.min(item().depth, 6) * 12 }}
-          >
-            {item().title || t("（无标题）")}
-          </Text>
-          <Caption>{item().page >= 0 ? `${item().page + 1}` : ""}</Caption>
-        </ListItem>
-      )}
     </List>
   );
 }

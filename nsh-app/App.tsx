@@ -12,6 +12,10 @@ import { activeHighlight, copySelection, highlightSelection, selectShownPages } 
 import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
 import { loadLibrary, recentDocuments } from "./src/library";
 import { loadNotes } from "./src/notes";
+import { changeChapter } from "./src/chapters";
+import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
+import { keepStats, loadStats } from "./src/stats";
+import { StatsDialog, StatusLine } from "./src/status";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
@@ -38,6 +42,8 @@ function App() {
   keymap.bind("right", () => changePage(1));
   keymap.bind("up", () => readOn(-1, 0.12));
   keymap.bind("left", () => changePage(-1));
+  keymap.bind("mod+pagedown", () => changeChapter(1));
+  keymap.bind("mod+pageup", () => changeChapter(-1));
   keymap.bind("home", () => changePage(-100000));
   keymap.bind("end", () => changePage(100000));
   keymap.bind("r", rotateClockwise);
@@ -69,8 +75,11 @@ function App() {
   keymap.bind("h", () => highlightSelection());
   keymap.bind("g", toggleGestures);
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
+  keymap.bind("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
   keymap.bind("escape", () => {
-    if (gestureSetupOpen())
+    if (paletteOpen())
+      closePalette();
+    else if (gestureSetupOpen())
       void closeGestureSetup(false);
     else if (searchOpen())
       closeSearch();
@@ -90,8 +99,11 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes()]).then(() => {
-    savePending = keepPreferences();
+  const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
+    const keeping = [keepPreferences(), keepStats()];
+    savePending = async () => {
+      await Promise.all(keeping.map((save) => save()));
+    };
     // Before any book opens: it is laid out as the reader left the settings.
     return Promise.all([applyTypeset(), rustEngine() ? applyEngine() : undefined]);
   });
@@ -140,10 +152,13 @@ function App() {
           </If>
           <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
+        <If when={pages().length > 0}><StatusLine /></If>
       </If>
       <ShortcutsDialog />
       <PasswordDialog />
       <LinkDialog />
+      <StatsDialog />
+      <Palette />
       <Toaster />
     </View>
   );

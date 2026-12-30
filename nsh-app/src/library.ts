@@ -31,7 +31,7 @@ export const PAGE_LAYOUTS: PageLayout[] = ["single", "double", "cover"];
 /** The latest first. */
 export const library = signal<KnownDocument[]>([]);
 /** The documents that can be opened again without choosing their file. */
-export const recentDocuments = () => library().filter(({ path }) => path !== "").slice(0, 8);
+export const recentDocuments = (most = 8) => library().filter(({ path }) => path !== "").slice(0, most);
 
 function isKnownDocument(value: unknown): value is KnownDocument {
   const item = value as KnownDocument | null;
