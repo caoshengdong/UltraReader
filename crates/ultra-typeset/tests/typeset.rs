@@ -978,3 +978,30 @@ fn a_book_is_searched_without_being_laid_out() {
     assert_eq!(ultra_typeset::search_book(&book, "lantern", 2, || true).len(), 2);
     assert!(ultra_typeset::search_book(&book, "  ", 9, || true).is_empty() && ultra_typeset::search_book(&book, "lantern", 9, || false).is_empty());
 }
+
+#[test]
+fn long_words_are_parted_where_the_reader_wants_it() {
+    let text = "Internationalization and responsibility notwithstanding, extraordinary circumstances occasionally necessitate considerable reorganization of administrative procedures. ".repeat(12);
+    let book = |kind: BlockKind| Arc::new(Book { language: "en".into(), ..one_section(vec![Block { kind, ..Block::paragraph(&text) }]) });
+    let narrow = Settings { page_width: 200.0, margin: 20.0, ..Settings::default() };
+    let whole = Typeset::new(book(BlockKind::Paragraph), narrow.clone());
+    let parted = Typeset::new(book(BlockKind::Paragraph), Settings { hyphenate: true, ..narrow.clone() });
+    // The text is the same, to the last letter, also where a search goes over a hyphen.
+    assert_eq!(squeezed(&pages_text(&whole)), squeezed(&pages_text(&parted)));
+    assert_eq!(whole.search("extraordinary circumstances", 0, later()).0.len(), parted.search("extraordinary circumstances", 0, later()).0.len());
+    inside_text_area(&parted, "with hyphens");
+    let ink = |pages: &Typeset| pages.render(0, 400, 1190, &Colors::LIGHT);
+    if ink(&whole) == ink(&parted) {
+        eprintln!("no patterns for English are installed here");
+        return;
+    }
+    // The lines are fuller. The hyphen itself is no text, so it is not in what is selected.
+    let full = |pages: &Typeset| {
+        let rects: Vec<Rect> = (0..pages.page_count()).flat_map(|page| pages.select(page, (0.0, 0.0), (1.0, 1.0), false).unwrap().rects).collect();
+        rects.iter().map(|rect| rect.width).sum::<f32>() / rects.len() as f32
+    };
+    assert!(full(&parted) > full(&whole) * 1.03, "{} of the page, {} without", full(&parted), full(&whole));
+    // A book in a language nobody has patterns for is set as before.
+    let other = |hyphenate| Typeset::new(Arc::new(Book { language: "tlh".into(), ..one_section(vec![Block::paragraph(&text)]) }), Settings { hyphenate, ..narrow.clone() });
+    assert_eq!(ink(&other(true)), ink(&other(false)));
+}

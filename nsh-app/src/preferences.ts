@@ -24,6 +24,7 @@ function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSettings {
     indent: one(saved?.indent, INDENTS, TYPESET_DEFAULT.indent),
     letterSpacing: one(saved?.letterSpacing, LETTER_SPACINGS, TYPESET_DEFAULT.letterSpacing),
     weight: one(saved?.weight, WEIGHTS, TYPESET_DEFAULT.weight),
+    hyphenate: one(saved?.hyphenate, [true, false], TYPESET_DEFAULT.hyphenate),
     justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
   };
 }

@@ -5,7 +5,7 @@ import { Pdf } from "ultra-reader-native";
 import { Section } from "./chrome";
 import { Sideways } from "./parts";
 import {
-  FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS,
+  FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS, canHyphenate,
 } from "./store";
 import type { TypesetSettings } from "./types";
 
@@ -100,6 +100,10 @@ export function TypesetSection() {
         <Steps title={t("字间距")} name="letterSpacing" steps={LETTER_SPACINGS} labels={[t("标准"), t("稍宽"), t("宽"), t("特宽")]} />
       </If>
       <Switch label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
+      <Switch label={t("长单词在行尾断开")} checked={typeset().hyphenate} onChange={({ checked }) => void setTypeset({ hyphenate: checked })} />
+      <If when={typeset().hyphenate && !canHyphenate()}>
+        <Caption>{t("系统里没有这本书语言的断词规则。Linux 上可以安装对应的软件包，例如 hyphen-en。")}</Caption>
+      </If>
       <If when={!usual()}>
         <Button label={t("恢复默认排版")} variant="ghost" size="small" onPress={() => void setTypeset(TYPESET_DEFAULT)} />
       </If>

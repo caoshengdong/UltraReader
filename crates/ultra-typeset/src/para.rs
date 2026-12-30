@@ -59,12 +59,14 @@ pub(crate) struct Spec<'a> {
     pub letter_spacing: f32,
     pub language: Option<&'a rustybuzz::Language>,
     pub language_key: u64,
+    /// Where long words may be parted.
+    pub hyphens: Option<&'a crate::hyphens::Patterns>,
 }
 
 const BLANK: u8 = 1; // nothing is drawn; dropped at the end of a line
 const STRETCH: u8 = 2; // a space that takes up the slack of a justified line
 const WIDE: u8 = 4; // set on the square of East Asian type
-const SHY: u8 = 8; // a soft hyphen: a line that ends here shows a hyphen
+const SHY: u8 = 8; // a soft hyphen, or the end of a part of a word: a line that ends here shows a hyphen
 const PICTURE: u8 = 16;
 const BREAK: u8 = 32; // a line may end after it
 const MUST: u8 = 64; // a line must end after it
@@ -179,6 +181,9 @@ pub(crate) fn layout(text: &str, pieces: &[Piece], spec: &Spec) -> Vec<Line> {
         }];
     }
     para.find_breaks();
+    if let Some(patterns) = spec.hyphens.filter(|_| !para.bidi) {
+        para.part_words(patterns);
+    }
     para.fit_punctuation();
     para.measure();
     let mut lines = Vec::new();
@@ -482,6 +487,41 @@ impl Para<'_> {
         }
         if let Some(last) = self.units.last_mut() {
             last.flags |= BREAK | MUST;
+        }
+    }
+
+    /// Lets lines end within long words, where a hyphen may stand.
+    fn part_words(&mut self, patterns: &crate::hyphens::Patterns) {
+        let text = self.text;
+        // A word that says itself where it can be parted knows better.
+        let letter = |c: char| c.is_alphabetic() || c == '\u{AD}';
+        let mut unit = 0;
+        let mut rest = 0;
+        while let Some(from) = text[rest..].find(letter).map(|at| rest + at) {
+            let to = text[from..].find(|c: char| !letter(c)).map_or(text.len(), |at| from + at);
+            rest = to;
+            let word = &text[from..to];
+            // Not before the last letters of "doesn't".
+            let after = text[to..].strip_prefix(['\'', '\u{2019}']).map(|after| after.chars().take_while(|c| c.is_alphabetic()).count());
+            if word.contains('\u{AD}') || after.is_some_and(|count| (1..=2).contains(&count)) {
+                continue;
+            }
+            let parts = patterns.parts(word);
+            if parts.is_empty() {
+                continue;
+            }
+            for (at, (byte, _)) in word.char_indices().enumerate() {
+                if parts.binary_search(&at).is_err() {
+                    continue;
+                }
+                while unit < self.units.len() && (self.units[unit].end as usize) < from + byte {
+                    unit += 1;
+                }
+                // Letters drawn as one are not parted.
+                if self.units.get(unit).is_some_and(|unit| unit.end as usize == from + byte && unit.flags & (BLANK | PICTURE | WIDE) == 0) {
+                    self.units[unit].flags |= SHY | BREAK;
+                }
+            }
         }
     }
 

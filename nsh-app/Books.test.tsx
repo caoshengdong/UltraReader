@@ -118,6 +118,8 @@ headless("a book is set in any installed font, with spacing to taste", async () 
   await app.waitFor(`text:${font.name}`);
   await app.keyboard.press("enter");
   await app.waitUntil(() => set().font === font.name);
+  await app.press("长单词在行尾断开");
+  await app.waitUntil(() => set().hyphenate === true);
   await app.press("恢复默认排版");
-  await app.waitUntil(() => set().font === "" && set().indent === null && set().weight === 0);
+  await app.waitUntil(() => set().font === "" && !set().hyphenate && set().indent === null && set().weight === 0);
 });

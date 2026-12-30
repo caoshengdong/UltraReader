@@ -32,6 +32,8 @@ export interface DocumentInfo {
   form?: boolean;
   /** Beside it lies what `latex -synctex=1` writes, which leads to its source. */
   source?: boolean;
+  /** For a book: long words of its language can be parted at the end of a line. */
+  hyphens?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */
@@ -48,6 +50,8 @@ export interface TypesetSettings {
   indent: number | null;
   /** Room after every letter, and how much thicker the strokes are, in ems. */
   letterSpacing: number;
+  /** Long words are parted at the end of a line. */
+  hyphenate: boolean;
   weight: number;
 }
 

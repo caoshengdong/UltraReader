@@ -12,6 +12,7 @@ pub use ultra_book_model as model;
 
 mod chars;
 mod fonts;
+mod hyphens;
 mod layout;
 mod page;
 mod para;
@@ -50,6 +51,14 @@ pub struct Settings {
     pub letter_spacing: f32,
     /// How much thicker the strokes are drawn, in ems. The lines stay as they are. Default 0.
     pub weight: f32,
+    /// Long words are parted at the end of a line, where patterns for the book's language are
+    /// installed. Default false.
+    pub hyphenate: bool,
+}
+
+/// Whether long words of a language, such as `en` or `de-AT`, can be parted: patterns for it are installed.
+pub fn hyphenates(language: &str) -> bool {
+    hyphens::patterns(language).is_some()
 }
 
 impl Default for Settings {
@@ -67,6 +76,7 @@ impl Default for Settings {
             indent: None,
             letter_spacing: 0.0,
             weight: 0.0,
+            hyphenate: false,
         }
     }
 }

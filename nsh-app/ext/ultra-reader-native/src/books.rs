@@ -194,7 +194,7 @@ impl OpenBook {
         json!({
             "origins": origins, "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
             "kind": if comic { "comic" } else { "book" }, "places": places,
-            "rightToLeft": self.book.right_to_left,
+            "rightToLeft": self.book.right_to_left, "hyphens": !comic && ultra_typeset::hyphenates(&self.book.language),
         })
     }
 
@@ -350,7 +350,7 @@ fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u3
 
 /// Sets how books are laid out from now on, from
 /// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
-/// "indent", "letterSpacing", "weight"}`, and lays the open book out anew. `null` for the room between
+/// "indent", "letterSpacing", "weight", "hyphenate"}`, and lays the open book out anew. `null` for the room between
 /// paragraphs and before them is what the language of the book has. Returns whether the layout of the open book changed.
 pub fn typeset(wanted: &Value) -> bool {
     let mut next = Settings::default();
@@ -362,6 +362,7 @@ pub fn typeset(wanted: &Value) -> bool {
     next.margin = number("margin", 8.0, 120.0, next.margin);
     next.family = if wanted["family"] == "sans" { Family::Sans } else { Family::Serif };
     next.justify = wanted["justify"].as_bool().unwrap_or(next.justify);
+    next.hyphenate = wanted["hyphenate"].as_bool().unwrap_or(next.hyphenate);
     next.font = wanted["font"].as_str().unwrap_or_default().to_owned();
     next.paragraph_gap = wanted["paragraphGap"].as_f64().map(|gap| (gap as f32).clamp(0.0, 3.0));
     next.indent = wanted["indent"].as_f64().map(|indent| (indent as f32).clamp(0.0, 6.0));

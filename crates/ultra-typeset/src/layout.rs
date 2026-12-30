@@ -32,6 +32,7 @@ pub(crate) struct Geometry {
     pub paragraph_gap: Option<f32>,
     pub indent: Option<f32>,
     pub letter_spacing: f32,
+    pub hyphenate: bool,
 }
 
 impl Geometry {
@@ -58,6 +59,7 @@ impl Geometry {
             paragraph_gap: settings.paragraph_gap.map(|gap| sane(gap, 0.0, 0.0, 5.0)),
             indent: settings.indent.map(|indent| sane(indent, 0.0, 0.0, 10.0)),
             letter_spacing: sane(settings.letter_spacing, 0.0, 0.0, 1.0),
+            hyphenate: settings.hyphenate,
         }
     }
 }
@@ -136,6 +138,7 @@ struct Setter<'a> {
     region: Region,
     language: Option<rustybuzz::Language>,
     language_key: u64,
+    hyphens: Option<std::sync::Arc<crate::hyphens::Patterns>>,
 }
 
 /// Points for a pixel of a picture: a picture of 96 pixels is an inch wide.
@@ -186,7 +189,7 @@ pub(crate) fn lay_out(book: &Book, geometry: &Geometry, pictures: &Pictures) -> 
     let language = (!book.language.is_empty()).then(|| book.language.parse::<rustybuzz::Language>().ok()).flatten();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     book.language.hash(&mut hasher);
-    let setter = Setter { book, geometry, pictures, east: east_sections, region, language, language_key: hasher.finish() };
+    let setter = Setter { book, geometry, pictures, east: east_sections, region, language, language_key: hasher.finish(), hyphens: geometry.hyphenate.then(|| crate::hyphens::patterns(&book.language)).flatten() };
 
     // The sizes of the pictures the text shows, read side by side.
     let mut shown = BTreeSet::new();
@@ -558,6 +561,7 @@ impl Setter<'_> {
                 letter_spacing: 0.0,
                 language: self.language.as_ref(),
                 language_key: self.language_key,
+                hyphens: None,
             };
             if let Some(mut line) = para::layout(&block.marker, &[piece], &spec).into_iter().next() {
                 let wide = line.clusters.iter().map(|cluster| cluster.x1).fold(0.0f32, f32::max);
@@ -587,6 +591,8 @@ impl Setter<'_> {
             letter_spacing: if code { 0.0 } else { g.letter_spacing * size },
             language: self.language.as_ref(),
             language_key: self.language_key,
+            // Code is as it is, and a heading looks better with its words whole.
+            hyphens: if code || heading.is_some() { None } else { self.hyphens.as_deref() },
         };
         let mut lines = para::layout(&text, &pieces, &spec);
         if let Some(first) = lines.first_mut() {
