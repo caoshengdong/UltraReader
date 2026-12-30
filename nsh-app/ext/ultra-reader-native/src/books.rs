@@ -138,6 +138,11 @@ impl OpenBook {
         self.typeset.page_count()
     }
 
+    /// The size of a page in points.
+    pub fn page_size(&self, page: u32) -> Option<(f32, f32)> {
+        ((page as usize) < self.typeset.page_count()).then(|| self.typeset.page_size(page as usize))
+    }
+
     /// A page as large as fits into `width` × `height` points, in RGBA: its pixels and size.
     pub fn render(&self, page: u32, width: u32, height: u32, rotation: u32, pixel_ratio: f32,
                   colors: u32) -> Result<(Vec<u8>, u32, u32), String> {

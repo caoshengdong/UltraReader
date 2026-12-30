@@ -15,6 +15,7 @@ import { startMark } from "./marks";
 import { openInfo, openOutside } from "./info";
 import { openDictionary } from "./dictionary";
 import { allNotesOpen } from "./allnotes";
+import { toggleCapture } from "./capture";
 import { catalogsOpen } from "./catalogs";
 import { addFolder, shelfOpen, toggleShelf } from "./shelf";
 import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
@@ -127,6 +128,7 @@ export const COMMANDS: Command[] = [
   { title: tr("备份阅读记录"), run: () => void saveBackup() },
   { title: tr("恢复阅读记录"), run: () => void openBackup() },
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
+  { title: tr("截取页面的一部分"), shortcut: "x", run: toggleCapture, when: reading },
   { title: tr("在文件夹中显示"), run: () => openOutside(true), when: reading },
   { title: tr("用其他程序打开"), run: () => openOutside(false), when: reading },
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },

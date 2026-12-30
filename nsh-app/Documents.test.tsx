@@ -230,3 +230,27 @@ headless("a PDF without an outline gets one from its headings", async () => {
   await app.press("目录：2 End");
   await app.waitFor("第 2 页，共 2 页");
 });
+
+headless("a part of a page is framed and taken as a picture", async () => {
+  const taken: number[][] = [];
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", { "ultra-reader-native": {
+    "Pdf.capture": async (...parts: [number, number, number, number, number, number]) => {
+      taken.push(parts);
+      return Pdf.capture(...parts);
+    },
+  } }) });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("x");
+  await app.waitFor("id:capture-prompt");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:capture-prompt") === 0);
+  await app.keyboard.press("x");
+  await app.drag("id:page-text-1", { x: -150, y: -120 });
+  await app.waitFor("text:图片已复制");
+  const [page, x, y, width, height] = taken[0] ?? [];
+  expect(page).toBe(0);
+  expect(x > 0 && y > 0 && width > 0.1 && height > 0.05 && x + width < 1 && y + height < 1).toBe(true);
+  // The text under the frame was not selected.
+  expect(app.count("id:selection")).toBe(0);
+});

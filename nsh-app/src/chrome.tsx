@@ -538,6 +538,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
   [tr("查找"), [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
     ["mod-a", tr("选中本页全部文字")], ["h", tr("高亮选中的文字")],
+    ["x", tr("截取页面的一部分，复制成图片")],
   ]],
   [tr("显示"), [
     ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],

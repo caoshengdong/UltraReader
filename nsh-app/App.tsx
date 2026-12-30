@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
+import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
 import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
 import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
@@ -94,6 +95,7 @@ function App() {
   keymap.bind("m", () => startMark("set"));
   keymap.bind("'", () => startMark("go"));
   keymap.bind("mod+b", toggleShelf);
+  keymap.bind("x", toggleCapture);
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
   keymap.bind("f5", togglePresentation);
@@ -103,6 +105,8 @@ function App() {
       closePalette();
     else if (infoOpen() || statsOpen() || shortcutsOpen())
       [infoOpen, statsOpen, shortcutsOpen].forEach((dialog) => dialog.set(false));
+    else if (capturing())
+      toggleCapture();
     else if (marking() !== "off")
       marking.set("off");
     else if (shownPicture())
@@ -205,6 +209,7 @@ function App() {
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={settingsOpen()}><SettingsPanel /></If>
           <If when={marking() !== "off"}><MarkPrompt /></If>
+          <If when={capturing()}><CapturePrompt /></If>
           <If when={shownPicture() !== null}><PictureView /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>

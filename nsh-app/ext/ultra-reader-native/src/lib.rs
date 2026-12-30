@@ -247,6 +247,38 @@ fn rendered_page(key: PageKey) -> Result<RenderedPage, String> {
     result
 }
 
+/// A part of a page of the open document as the `data:` address of a PNG.
+fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64) -> Result<String, String> {
+    const LONGEST: f64 = 6000.0;
+    let book = books::current();
+    let (wide, high) = match &book {
+        Some(book) => book.page_size(page).ok_or("没有这一页")?,
+        None => pdf::document().and_then(|document| document.page_sizes().get(page as usize).map(|size| (size.width, size.height))).ok_or("没有这一页")?,
+    };
+    let (wide, high) = (f64::from(wide), f64::from(high));
+    let scale = scale.clamp(0.1, 10.0).min(LONGEST / wide.max(high));
+    let (wide, high) = ((wide * scale).round().max(1.0) as u32, (high * scale).round().max(1.0) as u32);
+    let (pixels, wide, high) = match book {
+        Some(book) => book.render(page, wide, high, 0, 1.0, 0)?,
+        None => {
+            let image = pdf::render(page as i32, wide as i32, high as i32, 0, 1.0, 0)?;
+            (image.pixels.as_slice().to_vec(), image.width, image.height)
+        }
+    };
+    let edge = |share: f64, size: u32| (share.clamp(0.0, 1.0) * f64::from(size)).round() as u32;
+    let (left, top) = (edge(x, wide), edge(y, high));
+    let (right, bottom) = (edge(x + width, wide), edge(y + height, high));
+    if right <= left || bottom <= top {
+        return Err("区域太小".to_owned());
+    }
+    let part: Vec<u8> = (top..bottom).flat_map(|row| {
+        let start = (row as usize * wide as usize + left as usize) * 4;
+        pixels[start..start + (right - left) as usize * 4].iter().copied()
+    }).collect();
+    let png = shelf::png_of(part, right - left, bottom - top)?;
+    Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)))
+}
+
 /// Shows a file in the file manager, or opens it with the system's program for it.
 fn outside(path: &std::path::Path, show: bool) -> Result<(), String> {
     if !path.is_absolute() || !path.exists() {
@@ -607,6 +639,21 @@ impl Pdf {
     pub async fn picture(page: u32, x: f32, y: f32) -> Result<String, String> {
         blocking(move || books::current().map_or_else(|| Ok("null".to_owned()), |book| book.picture(page, x, y)))
             .await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns a part of a page, given in 0..1 of it, as the `data:` address of a PNG: in its own
+    /// colors, with `scale` pixels for each point unless the page would get too large.
+    pub async fn capture(page: u32, x: f64, y: f64, width: f64, height: f64, scale: f64) -> Result<String, String> {
+        blocking(move || part_of_page(page, [x, y, width, height], scale)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Writes a picture given as the `data:` address of a PNG to a file.
+    pub async fn write_picture(path: String, uri: String) -> Result<(), String> {
+        blocking(move || {
+            let content = uri.strip_prefix("data:image/png;base64,").ok_or("无法保存图片")?;
+            let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
+            std::fs::write(&path, bytes).map_err(|error| error.to_string())
+        }).await.map_err(|error| error.to_string())?
     }
 
     /// Returns what is printed on a page as JSON, `{x, y, width, height}` in 0..1 of the page, or
@@ -1033,6 +1080,7 @@ mod tests {
         let page = rendered_page(key).unwrap();
         assert!(page.width > page.height);
         assert_eq!(page.bytes, page.width as usize * page.height as usize * 4);
+        check_parts_of_pages();
         // The same page again is the one that was drawn, and another size is another image.
         assert_eq!(PAGES.lock().unwrap().len(), 1);
         rendered_page(key).unwrap();
@@ -1096,5 +1144,18 @@ mod tests {
     fn a_path_is_written_as_an_address() {
         assert_eq!(uri_path(std::path::Path::new("/a b/书,1.pdf")), "/a%20b/%E4%B9%A6%2C1.pdf");
         assert!(outside(std::path::Path::new("book.pdf"), true).is_err() && outside(std::path::Path::new("/no/such.pdf"), false).is_err());
+    }
+
+    /// What is taken of the open document, which another test must not change meanwhile.
+    fn check_parts_of_pages() {
+        let size = |uri: &str| {
+            let bytes = STANDARD.decode(uri.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+            let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+            (reader.info().width, reader.info().height)
+        };
+        let (wide, high) = size(&part_of_page(0, [0.0, 0.0, 1.0, 1.0], 1.0).unwrap());
+        let (half, third) = size(&part_of_page(0, [0.25, 0.5, 0.5, 0.25], 2.0).unwrap());
+        assert!(half.abs_diff(wide) <= 2 && third.abs_diff(high / 2) <= 2, "{wide}x{high} {half}x{third}");
+        assert!(part_of_page(0, [0.5, 0.5, 0.0, 0.1], 1.0).is_err() && part_of_page(999, [0.0, 0.0, 1.0, 1.0], 1.0).is_err());
     }
 }

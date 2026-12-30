@@ -9,6 +9,7 @@ import {
   Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, Tab, Tabs, toast,
 } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
+import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
   canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
   goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, pageColors, pageDimensions, pages, pageShift,
@@ -252,11 +253,11 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   return (
     <View
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
-      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: pointed() ? "pointer" : "text" }}
+      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() ? "crosshair" : pointed() ? "pointer" : "text" }}
       onMouseEnter={() => void linksOf(props.index())}
       onMouseMove={({ position, pressedButton }) => {
         const point = place(position);
-        const link = pressedButton === null ? linkUnder(props.index(), point) : null;
+        const link = pressedButton === null && !capturing() ? linkUnder(props.index(), point) : null;
         // The card stays where it opened while the pointer moves along its link.
         if (link !== (pointed()?.link ?? null))
           pointed.set(link && { link, point, at: position });
@@ -270,6 +271,11 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       onTouchMove={(event) => {
         if (!start)
           return;
+        if (capturing()) {
+          dragged = true;
+          captureFrame.set({ page: props.index(), rect: frameBetween(place(start), place({ x: event.locationX, y: event.locationY })) });
+          return;
+        }
         const position = { x: event.locationX, y: event.locationY };
         if (!dragged && Math.hypot(position.x - start.x, position.y - start.y) < 4)
           return;
@@ -278,9 +284,15 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         // The pointer may be over another page by now.
         void select(place(start), placeAt(props.index(), position), false);
       }}
-      onTouchEnd={() => { start = null; }}
+      onTouchEnd={() => {
+        start = null;
+        if (capturing())
+          void finishCapture();
+      }}
       onTouchCancel={() => { start = null; }}
       onPressDown={(event) => {
+        if (capturing())
+          return;
         if (event.clickCount === 2) {
           const point = place(event.position);
           void (documentKind() === "book" ? openPicture(props.index(), point) : Promise.resolve(false)).then((opened) => {
@@ -292,7 +304,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           selection.set(null);
       }}
       onPress={(event) => {
-        if (dragged || event.clickCount !== 1)
+        if (dragged || capturing() || event.clickCount !== 1)
           return;
         const point = place(event.position);
         const highlight = highlightsOn(props.index()).find((item) => item.rects.some((rect) => inside(rect, point)));
@@ -306,6 +318,9 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         }
       }}
     >
+      <If when={captureFrame()?.page === props.index()}>
+        <Mark rect={captureFrame()?.rect ?? { x: 0, y: 0, width: 0, height: 0 }} testID="capture-frame" color="#0a84ff40" />
+      </If>
       {highlightsOn(props.index()).flatMap((item) => item.rects.map((rect) => (
         <Mark
           rect={markedPart(rect, item.style)} testID={item.id === activeHighlight() ? "active-highlight" : "highlight"}

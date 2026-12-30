@@ -33,6 +33,11 @@ fn encoded(picture: &Picture, compression: png::Compression) -> Result<Vec<u8>, 
     Ok(encoded)
 }
 
+/// Opaque pixels as a PNG.
+pub fn png_of(pixels: Vec<u8>, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    encoded(&Picture { pixels, width, height }, png::Compression::Balanced)
+}
+
 fn white() -> Colors {
     Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false }
 }
