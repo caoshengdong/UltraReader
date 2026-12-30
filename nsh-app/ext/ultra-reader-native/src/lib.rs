@@ -415,6 +415,35 @@ impl Pdf {
         Ok(picked.into_iter().flatten().next().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
+    /// Reads a page of an OPDS catalog. Returns JSON, `{title, next, search, searchDescription,
+    /// entries: [{title, author, summary, page, cover, files: [[type, address]]}]}`, or `null` for
+    /// what is no catalog. Addresses may be relative.
+    pub async fn read_catalog(text: String) -> Result<String, String> {
+        blocking(move || {
+            let Some(catalog) = ultra_book::read_catalog(&text) else { return "null".to_owned() };
+            let entries: Vec<serde_json::Value> = catalog.entries.iter().map(|entry| serde_json::json!({
+                "title": entry.title, "author": entry.author, "summary": entry.summary, "page": entry.page, "cover": entry.cover, "files": entry.files,
+            })).collect();
+            serde_json::json!({
+                "title": catalog.title, "next": catalog.next, "search": catalog.search, "searchDescription": catalog.search_description, "entries": entries,
+            }).to_string()
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Returns where the description of a search says to search, with `{searchTerms}` in it, or an empty text.
+    pub fn search_address(description: String) -> String {
+        ultra_book::search_address(&description).unwrap_or_default()
+    }
+
+    /// Writes a downloaded book, given as base64, into a folder under a name that is free there.
+    /// Returns its path. A file with the same content is not written twice.
+    pub async fn keep_book(folder: String, name: String, extension: String, content: String) -> Result<String, String> {
+        blocking(move || {
+            let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
+            shelf::keep(std::path::Path::new(&folder), &name, &extension, &bytes).map(|path| path.to_string_lossy().into_owned())
+        }).await.map_err(|error| error.to_string())?
+    }
+
     /// Begins a search of many files and ends the one before. Returns its number for `searchFile`.
     pub fn begin_search() -> u32 {
         shelf::begin_search()

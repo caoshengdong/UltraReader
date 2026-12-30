@@ -3,6 +3,7 @@ import { computed, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { Catalogs, catalogsOpen } from "./catalogs";
 import { findInAll, FoundInAll, wantedWords } from "./findall";
 import { forget, forgetAll, library } from "./library";
 import { formatDay, interfaceWidth } from "./parts";
@@ -163,6 +164,13 @@ export async function addFolder() {
   }
 }
 
+/** Puts a folder that got a new book on the shelf, if it is not there, and looks through it. */
+async function takeIn(folder: string) {
+  if (!shelf().folders.includes(folder))
+    change({ folders: [...shelf().folders, folder] });
+  await rescan();
+}
+
 function removeFolder(folder: string) {
   const inside = (path: string) => path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
   const folders = shelf().folders.filter((other) => other !== folder);
@@ -285,8 +293,15 @@ function Tile(props: { book: () => ShelfBook }) {
   );
 }
 
-/** What the reader has: every book that was read or lies in one of the folders, with its cover. */
+/** The books of the reader, or the catalogs to get more from. */
 export function Shelf() {
+  return (
+    <If when={catalogsOpen()} else={<Books />}><Catalogs onKept={takeIn} onOpen={() => shelfOpen.set(false)} /></If>
+  );
+}
+
+/** What the reader has: every book that was read or lies in one of the folders, with its cover. */
+function Books() {
   queueMicrotask(() => void rescan());
   const columns = () => Math.max(2, Math.floor((interfaceWidth() - 48) / (TILE_WIDTH + 8)));
   const shown = computed(() => arrange(books(), query(), filter(), shelf().sort));
@@ -320,6 +335,7 @@ export function Shelf() {
           />
         </View>
         <Button label={t("文件夹")} icon="folder" onPress={showFolders} />
+        <Button label={t("书库")} icon="search" onPress={() => catalogsOpen.set(true)} />
         <Button label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="plus" variant="primary" onPress={() => {
           shelfOpen.set(false);
           void pickPdf();

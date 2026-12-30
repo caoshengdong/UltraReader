@@ -75,26 +75,37 @@ export function FoundInAll(props: { onOpen: () => void }) {
         keyExtractor={(row, index) => `${row.book.path}:${index}`}
       >
         {(row) => {
-          const it = row();
-          return "count" in it ? (
-            <View class="flex-row items-end gap-3 pb-1" style={{ height: 44 }}>
-              <Text class="text-sm font-semibold text-foreground" style={{ numberOfLines: 1, flexShrink: 1 }}>{it.book.title}</Text>
-              <Caption>{t("{0} 处", `${it.count}${it.count >= MOST ? "+" : ""}`)}</Caption>
-            </View>
-          ) : (
-            <ListItem
-              style={{ height: 34 }} accessibilityLabel={t("打开 {0}", `${it.found.before}${it.found.text}${it.found.after}`)}
-              onPress={() => {
-                props.onOpen();
-                void open(it.book, it.found);
-              }}
-            >
-              <View class="flex-1 flex-row" style={{ minWidth: 0 }}>
-                <Text class="text-sm text-muted-foreground" style={{ numberOfLines: 1 }}>
-                  {it.found.before}<Text class="text-sm font-semibold text-foreground">{it.found.text}</Text>{it.found.after}
-                </Text>
+          const found = () => {
+            const it = row();
+            return "found" in it ? it.found : null;
+          };
+          const count = () => {
+            const it = row();
+            return "count" in it ? it.count : 0;
+          };
+          return (
+            <If when={found() !== null} else={
+              <View class="flex-row items-end gap-3 pb-1" style={{ height: 44 }}>
+                <Text class="text-sm font-semibold text-foreground" style={{ numberOfLines: 1, flexShrink: 1 }}>{row().book.title}</Text>
+                <Caption>{t("{0} 处", `${count()}${count() >= MOST ? "+" : ""}`)}</Caption>
               </View>
-            </ListItem>
+            }>
+              <ListItem
+                style={{ height: 34 }} accessibilityLabel={t("打开 {0}", `${found()?.before ?? ""}${found()?.text ?? ""}${found()?.after ?? ""}`)}
+                onPress={() => {
+                  const place = found();
+                  props.onOpen();
+                  if (place)
+                    void open(row().book, place);
+                }}
+              >
+                <View class="flex-1 flex-row" style={{ minWidth: 0 }}>
+                  <Text class="text-sm text-muted-foreground" style={{ numberOfLines: 1 }}>
+                    {found()?.before ?? ""}<Text class="text-sm font-semibold text-foreground">{found()?.text ?? ""}</Text>{found()?.after ?? ""}
+                  </Text>
+                </View>
+              </ListItem>
+            </If>
           );
         }}
       </List>

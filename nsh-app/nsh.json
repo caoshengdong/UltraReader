@@ -6,6 +6,9 @@
     "application": true,
     "windows": true,
     "clipboard": true,
+    "network": {
+      "http": [{ "host": "*", "methods": ["GET"] }]
+    },
     "openUrl": {
       "schemes": ["https", "http", "mailto"]
     },

@@ -91,6 +91,38 @@ fn read(path: &str) -> Result<(Value, Option<Picture>), String> {
     Ok((json!({"title": document.title(), "author": "", "kind": "pdf"}), picture))
 }
 
+/// Writes a book into `folder` under `name`, or the next free name after it. What `name` holds of
+/// signs that mean something in a path is left out.
+pub fn keep(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    if !matches!(extension, "epub" | "pdf" | "mobi" | "azw3" | "fb2" | "cbz" | "cbt" | "txt" | "html") {
+        return Err("不支持的文件格式".to_owned());
+    }
+    let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    let clean: String = clean.split_whitespace().collect::<Vec<_>>().join(" ").trim_start_matches('.').chars().take(80).collect();
+    let clean = if clean.trim().is_empty() { "book" } else { clean.trim() };
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    for number in 1..1000 {
+        let path = folder.join(if number == 1 { format!("{clean}.{extension}") } else { format!("{clean} ({number}).{extension}") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                use std::io::Write;
+                return file.write_all(bytes).map(|()| path.clone()).map_err(|error| {
+                    // Half a book is none.
+                    let _ = std::fs::remove_file(&path);
+                    error.to_string()
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if std::fs::read(&path).is_ok_and(|there| there == bytes) {
+                    return Ok(path);
+                }
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err("文件夹里同名的文件太多".to_owned())
+}
+
 /// The number of the search that is wanted. An older one ends at the next page.
 static SEARCH: AtomicU32 = AtomicU32::new(0);
 /// A file takes no longer than this, so that one odd PDF does not hold up the others.
@@ -218,5 +250,33 @@ mod tests {
         assert!(names.contains(&"book.pdf") && names.contains(&"sample.epub"));
         assert!(!names.contains(&"sample-gbk.txt") && !names.contains(&"hand.rgb"));
         assert_eq!(scan("/no/such/folder"), json!([]));
+    }
+
+    #[test]
+    fn every_kind_of_file_is_searched_without_being_open() {
+        let search = |name: &str, query: &str, number: u32| search(&data(name), query, 5, number).unwrap().as_array().unwrap().clone();
+        let number = begin_search();
+        let found = search("books/sample.epub", "WOVEN cotton", number);
+        assert_eq!((found.len(), &found[0]["page"], &found[0]["text"]), (1, &json!(-1), &json!("woven cotton")));
+        assert_eq!(found[0]["place"].as_str().unwrap().split(':').count(), 3);
+        let found = search("book.pdf", "the", number);
+        assert!(!found.is_empty() && found.len() <= 5 && found.iter().all(|it| it["page"].as_i64().unwrap() >= 0), "{found:?}");
+        assert!(search("book.pdf", "  ", number).is_empty());
+        // A later search ends this one.
+        begin_search();
+        assert!(search("book.pdf", "the", number).is_empty());
+    }
+
+    #[test]
+    fn a_book_is_kept_under_a_free_name() {
+        let folder = std::env::temp_dir().join(format!("ultrareader-kept-{}", std::process::id()));
+        let name = |path: PathBuf| path.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name(keep(&folder, "../a/b: \"c\"?", "epub", b"1").unwrap()), "a b c.epub");
+        assert_eq!(name(keep(&folder, "../a/b: \"c\"?", "epub", b"1").unwrap()), "a b c.epub");
+        assert_eq!(name(keep(&folder, "a b c", "epub", b"2").unwrap()), "a b c (2).epub");
+        assert_eq!(name(keep(&folder, "..", "pdf", b"3").unwrap()), "book.pdf");
+        assert!(keep(&folder, "a", "sh", b"4").is_err() && keep(&folder, "a", "../x", b"4").is_err());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 3);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

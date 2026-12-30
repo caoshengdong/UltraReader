@@ -5,8 +5,10 @@
 //! Everything is read from the published descriptions of the formats. A file that is broken,
 //! cut short or made to mislead gives an [`Error`], never a panic.
 
+pub use catalog::{Catalog, Entry, read_catalog, search_address};
 pub use ultra_book_model as model;
 
+mod catalog;
 mod comic;
 mod css;
 pub mod dictionary;

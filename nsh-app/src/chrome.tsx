@@ -1,5 +1,6 @@
 import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
 import { openBackup, saveBackup } from "./backup";
+import { catalogsOpen } from "./catalogs";
 import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
@@ -472,7 +473,7 @@ export function LinkDialog() {
 
 export function ReaderEmpty() {
   return (
-    <If when={!loading() && documentError() === "" && books().length > 0} else={<NoDocument />}><Shelf /></If>
+    <If when={!loading() && documentError() === "" && (books().length > 0 || catalogsOpen())} else={<NoDocument />}><Shelf /></If>
   );
 }
 
@@ -507,6 +508,7 @@ function StartScreen() {
         <Shortcut keys="mod-o" />
       </Button>
       <Button class="self-center" label={t("添加放书的文件夹…")} variant="ghost" onPress={() => void addFolder()} />
+      <Button class="self-center" label={t("从网上的书库找书…")} variant="ghost" onPress={() => catalogsOpen.set(true)} />
     </View>
   );
 }
