@@ -3,6 +3,7 @@ import { computed, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { AllNotes, allNotesOpen } from "./allnotes";
 import { Catalogs, catalogsOpen } from "./catalogs";
 import { findInAll, FoundInAll, wantedWords } from "./findall";
 import { forget, forgetAll, library } from "./library";
@@ -342,7 +343,7 @@ function Books() {
         }} />
         <If when={pages().length > 0}><IconButton icon="x" label={t("关闭书架")} onPress={() => shelfOpen.set(false)} /></If>
       </View>
-      <If when={wantedWords() === ""}>
+      <If when={wantedWords() === "" && !allNotesOpen()}>
         <View class="flex-row items-center px-6 pb-2">
           <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
             {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
@@ -352,6 +353,7 @@ function Books() {
             <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
           </If>
           <If when={library().length > 0}>
+            <Button label={t("全部笔记")} size="small" variant="ghost" onPress={() => allNotesOpen.set(true)} />
             <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
               const undo = forgetAll();
               toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
@@ -359,11 +361,12 @@ function Books() {
           </If>
         </View>
       </If>
+      <If when={wantedWords() === "" && allNotesOpen()}><AllNotes onOpen={() => shelfOpen.set(false)} /></If>
       <If when={wantedWords() !== ""}><FoundInAll onOpen={() => shelfOpen.set(false)} /></If>
-      <If when={wantedWords() === "" && shown().length === 0}>
+      <If when={wantedWords() === "" && !allNotesOpen() && shown().length === 0}>
         <View class="flex-1 items-center justify-center"><Caption>{scanning() ? t("正在查找…") : t("这里还没有书")}</Caption></View>
       </If>
-      <If when={wantedWords() === "" && shown().length > 0}>
+      <If when={wantedWords() === "" && !allNotesOpen() && shown().length > 0}>
         <List
           each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={TILE_HEIGHT + 12} contentClass="px-6 pb-6 gap-3"
           keyExtractor={(row) => row.map(({ path }) => path).join("\n")}

@@ -16,7 +16,7 @@ import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
-  documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
+  documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
   setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom,
@@ -331,6 +331,17 @@ export function SettingsPanel() {
               <Tab value="dark" label={t("夜间")} />
             </Tabs>
           </Sideways>
+          <If when={documentKind() === "pdf"}>
+            <Caption>{t("加深文字，让发灰的扫描件更清楚")}</Caption>
+            <Sideways>
+              <Tabs variant="segmented" accessibilityLabel={t("加深文字")} value={`${ink()}`} onChange={({ value }) => ink.set(Number(value))}>
+                <Tab value="0" label={t("不加深")} />
+                <Tab value="1" label={t("轻")} />
+                <Tab value="2" label={t("中")} />
+                <Tab value="3" label={t("强")} />
+              </Tabs>
+            </Sideways>
+          </If>
         </Section>
         <Section title={t("窗口")}>
           <Switch label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />

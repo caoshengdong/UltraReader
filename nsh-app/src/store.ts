@@ -51,11 +51,19 @@ export const fitMode = signal<FitMode>("auto");
 export const viewMode = signal<ViewMode>("single");
 export const pageLayout = signal<PageLayout>("single");
 export const pageColors = signal<PageColors>("original");
+/** How much darker the text of a PDF is made, for pale scans: 0 leaves it as it is. */
+export const INKS = [0, 1, 2, 3];
+export const ink = signal(0);
+/** The colors of a page as the drawing takes them. */
+export const drawnColors = () => ({ original: 0, sepia: 1, dark: 2 })[pageColors()] + (documentKind() === "pdf" ? ink() * 256 : 0);
 export const showSidebar = signal(true);
 export const sidebarTab = signal<SidebarTab>("pages");
 export const sidebarSize = signal(180);
 /** The line below the document that tells the chapter and how much is left. */
 export const showStatus = signal(true);
+/** The minutes to read every day, or 0 for no goal. */
+export const GOALS = [0, 10, 20, 30, 45, 60, 90, 120];
+export const dailyGoal = signal(0);
 /** Opens the last document when the reader starts. */
 export const reopenLast = signal(false);
 /** How far the page in single-page mode is scrolled, 0..1. It follows once the scrolling ends. */

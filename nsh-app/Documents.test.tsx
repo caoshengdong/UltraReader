@@ -199,3 +199,20 @@ headless("a file that is no backup changes nothing", async () => {
   await app.press("恢复阅读记录");
   await app.waitFor("text:这不是 UltraReader 的备份文件");
 });
+
+headless("pale text is made darker, and the file is shown in its folder", async () => {
+  const outside: unknown[][] = [];
+  const app = await open("./App.tsx", {
+    ...reading, modules: picking("book.pdf", { "ultra-reader-native": { "Pdf.openOutside": (...parts: unknown[]) => { outside.push(parts); } } }),
+  });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+,");
+  await app.press("强");
+  await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").ink === 3);
+  await app.keyboard.press("escape");
+  await app.keyboard.press("i");
+  await app.press("在文件夹中显示");
+  await app.waitUntil(() => outside.length === 1);
+  expect(outside[0]).toEqual([fixturePath("book.pdf"), true]);
+});

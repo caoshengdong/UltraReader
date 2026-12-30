@@ -72,3 +72,32 @@ headless("words are looked for inside all books, and one is opened where they ar
   await app.waitFor("第 4 页");
   await app.waitFor("text:1 / 1");
 });
+
+headless("the notes of all books are shown together, and lead to their place", async () => {
+  const path = fixturePath("book.pdf");
+  const mark = (id: string, page: number, text: string, color: string, note = "") => ({ id, page, rects: [], text, color, style: "mark", note, createdAt: 1 });
+  const app = await open("./App.tsx", {
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN",
+    storage: {
+      library: JSON.stringify([
+        { id: "one", title: "First book", path, page: 1, pageCount: 6, zoom: 1, rotation: 0, readAt: 9 }, { id: "two", title: "Second book", path: "/gone.pdf", page: 1, pageCount: 9, zoom: 1, rotation: 0, readAt: 5 },
+      ]),
+      notes: JSON.stringify({
+        one: { bookmarks: [], crop: false, highlights: [mark("b", 3, "later words", "green"), mark("a", 1, "early words", "yellow", "my thought")] },
+        two: { bookmarks: [], crop: false, highlights: [mark("c", 2, "other words", "green")] },
+      }),
+    },
+  });
+  await app.waitFor("id:shelf");
+  await app.press("全部笔记");
+  await app.waitFor("id:all-notes");
+  await app.waitFor("text:Second book");
+  await app.type("筛选全部笔记", "thought");
+  await app.waitUntil(() => app.count("text:Second book") === 0);
+  await app.clear("筛选全部笔记");
+  await app.press("绿色");
+  await app.waitFor("打开 other words");
+  expect(app.count("打开 early words  my thought")).toBe(0);
+  await app.press("打开 later words");
+  await app.waitFor("第 4 页");
+});

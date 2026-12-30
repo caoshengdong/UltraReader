@@ -99,6 +99,11 @@ headless("reading is counted by day and document, and tells the time left", asyn
   await app.waitUntil(() => app.texts().some((text) => text.includes("读完还需 3 分钟")));
   await app.press("id:status-line");
   await app.waitFor("id:stats");
+  expect(app.count("id:goal")).toBe(0);
+  await app.press("每日目标");
+  await app.press("每天读 10 分钟");
+  await app.waitFor("id:goal");
+  await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").dailyGoal === 10);
   await app.waitFor("text:1 天");
   await app.press("清除统计");
   await app.waitUntil(() => app.count("text:0 天") === 1);

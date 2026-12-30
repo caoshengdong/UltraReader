@@ -254,6 +254,25 @@ fn one_document_is_shared_by_the_process() {
 }
 
 #[test]
+fn pale_text_is_made_darker() {
+    let darkened = |value: u8, step: u32| {
+        // Enough pixels for more than one part.
+        let mut pixels = [value, value, value, 7].repeat(1_100_000);
+        ultra_pdf::darken(&mut pixels, step);
+        assert!(pixels.as_chunks::<4>().0.iter().all(|pixel| *pixel == [pixels[0], pixels[0], pixels[0], 7]));
+        pixels[0]
+    };
+    assert_eq!([0, 90, 255].map(|value| darkened(value, 0)), [0, 90, 255]);
+    let mut before = 150;
+    for step in 1..=3 {
+        assert_eq!((darkened(0, step), darkened(255, step)), (0, 255), "black and white stay");
+        assert!(darkened(150, step) < before, "step {step}");
+        before = darkened(150, step);
+    }
+    assert_eq!((darkened(225, 2), darkened(150, 9)), (255, before), "grayish paper gets white, and there is no fourth step");
+}
+
+#[test]
 fn pages_are_recolored() {
     let recolored = |color: [u8; 3], colors: PageColors| {
         let mut image = Image { width: 1, height: 1, pixels: vec![color[0], color[1], color[2], 255], order: PixelOrder::Bgra };

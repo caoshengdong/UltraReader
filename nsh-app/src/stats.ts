@@ -1,5 +1,7 @@
 import { effect, signal, Storage, untracked } from "nsh";
-import { currentPage, documentId, documentVersion, pagePosition, pages } from "./store";
+import { toast } from "nsh-omarchy";
+import { t } from "./i18n";
+import { currentPage, dailyGoal, documentId, documentVersion, pagePosition, pages } from "./store";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 
 const STORAGE_KEY = "stats";
@@ -110,6 +112,9 @@ export function addReading(id: string, seconds: number, read: number, pageCount:
       },
     },
   });
+  const goal = dailyGoal() * 60;
+  if (goal > 0 && today.seconds < goal && today.seconds + seconds >= goal)
+    toast({ id: "goal", title: t("今天的目标达成了：{0} 分钟", dailyGoal()), kind: "success", timeout: 4000 });
   saving ??= setTimeout(() => void saveStats(), 5000);
 }
 

@@ -1,10 +1,10 @@
 import { t } from "./i18n";
 import { signal, Text, View } from "nsh";
-import { BarChart, Button, Caption, Dialog, ListItem, toast } from "nsh-omarchy";
+import { BarChart, Button, Caption, Dialog, ListItem, Select, toast } from "nsh-omarchy";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 import { library } from "./library";
 import { chapterTitle, forgetStats, lastDays, stats, statsOpen, streak, dayKey, timeLeft } from "./stats";
-import { currentPage, jumpToPage, openKnown, pages, showStatus, STATUS_HEIGHT } from "./store";
+import { currentPage, dailyGoal, GOALS, jumpToPage, openKnown, pages, showStatus, STATUS_HEIGHT } from "./store";
 
 /** A time in the words of the interface: minutes, and hours once there are some. */
 export function formatTime(seconds: number) {
@@ -132,6 +132,19 @@ export function StatsDialog() {
           <Figure value={formatTime(today())} label={t("今天")} />
           <Figure value={t("{0} 天", streak(stats().days))} label={t("连续阅读")} />
           <Figure value={formatTime(total())} label={t("总共")} />
+        </View>
+        <View class="flex-row items-center gap-3">
+          <Select
+            size="small" accessibilityLabel={t("每日目标")} value={`${dailyGoal()}`}
+            items={GOALS.map((minutes) => ({ value: `${minutes}`, label: minutes === 0 ? t("没有每日目标") : t("每天读 {0} 分钟", minutes) }))}
+            onChange={({ value }) => dailyGoal.set(Number(value))}
+          />
+          <If when={dailyGoal() > 0}>
+            <View testID="goal" class="flex-1 bg-accent" style={{ height: 4 }}>
+              <View class="bg-primary" style={{ height: 4, width: `${Math.min(1, today() / 60 / Math.max(1, dailyGoal())) * 100}%` }} />
+            </View>
+            <Caption>{`${Math.min(100, Math.floor(today() / 60 / Math.max(1, dailyGoal()) * 100))}%`}</Caption>
+          </If>
         </View>
         <BarChart
           name={t("分钟")} height={120} legend={false} decimals={0}

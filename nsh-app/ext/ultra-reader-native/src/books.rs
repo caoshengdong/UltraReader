@@ -155,7 +155,7 @@ impl OpenBook {
         let drawn_width = ultra_pdf::whole_place(pixels(page_width), wide, pixel_ratio);
         let drawn_height = ultra_pdf::whole_place(pixels(page_height), high, pixel_ratio);
         // The page colors of a PDF: white, a cool paper, and the dark page.
-        let colors = match colors {
+        let colors = match colors & 0xff {
             1 => Colors { paper: [217, 236, 246], ink: [42, 54, 67], link: [28, 92, 170], dim_pictures: false },
             2 => Colors { paper: [30, 25, 24], ink: [220, 216, 214], link: [122, 176, 255], dim_pictures: true },
             _ => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },

@@ -11,7 +11,7 @@ import {
 import { PageImage, Pdf } from "ultra-reader-native";
 import {
   canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
-  goBack, goToPage, jumpToPage, keepPosition, outline, pageColors, pageDimensions, pages, pageShift,
+  goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, pageColors, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
@@ -32,7 +32,6 @@ import type { PageColors, PageInfo, PagePlace, PageRect, SelectedPart, SidebarTa
 
 /** The space above and below the page: `py-4`. */
 const PAGE_PADDING = 16;
-const COLOR_NUMBERS: Record<PageColors, number> = { original: 0, sepia: 1, dark: 2 };
 /** The paper, while a page is being drawn. */
 const PAPER: Record<PageColors, string> = { original: "#ffffff", sepia: "#f6ecd9", dark: "#18191e" };
 
@@ -64,7 +63,7 @@ const pixelRatio = () => windowState()?.scaleFactor ?? 1;
 /** Draws a page before it is turned to. The native side keeps the latest pages. */
 function preparePage(index: number) {
   const { width, height } = pageFrame(index);
-  void Pdf.prepare(index, width, height, rotation(), pixelRatio(), COLOR_NUMBERS[pageColors()]).catch(() => undefined);
+  void Pdf.prepare(index, width, height, rotation(), pixelRatio(), drawnColors()).catch(() => undefined);
 }
 
 /** From a place on the shown page to the same place before the page was rotated, 0..1. */
@@ -335,7 +334,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
       <LinkPreview
         pointed={pointed} index={props.index} size={props.size} pixelRatio={pixelRatio}
-        colors={() => COLOR_NUMBERS[pageColors()]} paper={() => PAPER[pageColors()]}
+        colors={() => drawnColors()} paper={() => PAPER[pageColors()]}
       />
     </View>
   );
@@ -465,7 +464,7 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
   const size = () => pageSize(props.index());
   const frame = () => pageFrame(props.index());
   /** What the image shows now, and what failed, by the page they belong to. */
-  const wanted = () => `${documentVersion()}:${props.index()}:${rotation()}:${pageColors()}`;
+  const wanted = () => `${documentVersion()}:${props.index()}:${rotation()}:${drawnColors()}`;
   const drawn = signal("");
   const failed = signal({ page: "", message: "" });
   return (
@@ -477,7 +476,7 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
       <PageImage
         testID={`page-image-${props.index() + 1}`}
         page={props.index()} width={frame().width} height={frame().height} rotation={rotation()}
-        pixelRatio={pixelRatio()} colors={COLOR_NUMBERS[pageColors()]} version={documentVersion()}
+        pixelRatio={pixelRatio()} colors={drawnColors()} version={documentVersion()}
         // The page before stays while this one is drawn at another size, but not another page.
         style={{
           position: "absolute", left: frame().left, top: frame().top, width: frame().width, height: frame().height,
@@ -553,7 +552,7 @@ function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
         <View class="h-[140px] w-[108px] items-center justify-center">
           <PageImage
             page={props.index()} width={108} height={140} rotation={rotation()} pixelRatio={pixelRatio()}
-            colors={COLOR_NUMBERS[pageColors()]} version={documentVersion()}
+            colors={drawnColors()} version={documentVersion()}
             style={{ width: size().width, height: size().height, backgroundColor: PAPER[pageColors()] }}
           />
         </View>

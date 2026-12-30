@@ -14,7 +14,7 @@ use crate::unicode::{to_utf8, to_utf16};
 use crate::words::{Cut, LineBox, TOLERANCE, Words};
 use crate::{
     Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
-    PageSize, PixelOrder, PlacedLink, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
+    PageSize, PixelOrder, PlacedLink, SearchResults, TextMatch, TextSelection, apply_page_colors, darken, json, sys,
 };
 
 /// The lock on PDFium, which the whole process shares. Whoever holds one may call PDFium, and
@@ -769,13 +769,15 @@ impl Document {
     }
 
     /// The page as the interface shows it: red first, at the size that fits, in the page colors
-    /// of that number (see [`PageColors::from_index`]).
+    /// of that number (see [`PageColors::from_index`]), to which 256 is added for each step its text is
+    /// made darker (see [`crate::darken`]).
     pub fn render_page(&self, page: i32, viewport_width: i32, viewport_height: i32, rotation: i32,
                        pixel_ratio: f32, colors: i32) -> Result<Image, String> {
         let mut image =
             self.render(page, viewport_width, viewport_height, rotation, 1.0, pixel_ratio, PixelOrder::Rgba)?;
         // Not under the lock: the colors are no work of PDFium's.
-        apply_page_colors(&mut image, PageColors::from_index(colors));
+        darken(&mut image.pixels, (colors.max(0) >> 8) as u32);
+        apply_page_colors(&mut image, PageColors::from_index(colors.max(0) & 0xff));
         Ok(image)
     }
 

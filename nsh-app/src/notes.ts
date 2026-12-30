@@ -260,6 +260,9 @@ export function markedPart(rect: PageRect, style: HighlightStyle): PageRect {
   return { ...rect, y: rect.y + rect.height * (style === "underline" ? 0.95 : 0.55) - height / 2, height };
 }
 
+/** What is marked in every document, by its id. */
+export const allNotes = () => all;
+
 /** The highlights that have the words, in their text or in what was written about them, and one of the colors. */
 export function findNotes(items: DocumentNotes, text: string, colors: readonly HighlightColor[]) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);

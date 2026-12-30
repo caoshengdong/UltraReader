@@ -247,6 +247,37 @@ fn rendered_page(key: PageKey) -> Result<RenderedPage, String> {
     result
 }
 
+/// Shows a file in the file manager, or opens it with the system's program for it.
+fn outside(path: &std::path::Path, show: bool) -> Result<(), String> {
+    if !path.is_absolute() || !path.exists() {
+        return Err("找不到文件".to_owned());
+    }
+    let run = |program: &str, arguments: &[&std::ffi::OsStr]| {
+        std::process::Command::new(program).args(arguments).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null()).status().is_ok_and(|status| status.success())
+    };
+    let done = if cfg!(target_os = "macos") {
+        if show { run("open", &["-R".as_ref(), path.as_os_str()]) } else { run("open", &[path.as_os_str()]) }
+    } else if show {
+        // The file manager marks the file when it can; else its folder is opened.
+        let uri = format!("array:string:file://{}", uri_path(path));
+        run("dbus-send", &["--session".as_ref(), "--print-reply".as_ref(), "--dest=org.freedesktop.FileManager1".as_ref(), "/org/freedesktop/FileManager1".as_ref(),
+                           "org.freedesktop.FileManager1.ShowItems".as_ref(), uri.as_ref(), "string:".as_ref()])
+            || path.parent().is_some_and(|folder| run("xdg-open", &[folder.as_os_str()]))
+    } else {
+        run("xdg-open", &[path.as_os_str()])
+    };
+    if done { Ok(()) } else { Err("系统没有能打开它的程序".to_owned()) }
+}
+
+/// A path as it is written in an address. A comma would part it in the list `dbus-send` reads.
+fn uri_path(path: &std::path::Path) -> String {
+    path.to_string_lossy().bytes().map(|byte| match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+        _ => format!("%{byte:02X}"),
+    }).collect()
+}
+
 /// Draws a page of the open document: a book lays its pages out here, a PDF is drawn by PDFium.
 fn draw_page(key: &PageKey) -> Result<RenderedPage, String> {
     if let Some(book) = books::current() {
@@ -294,7 +325,7 @@ pub struct PageImageProps {
     /// Device pixels per point (default 1).
     #[prop(default)]
     pub pixel_ratio: Prop<f64>,
-    /// 0 original, 1 sepia, 2 dark.
+    /// 0 original, 1 sepia, 2 dark; and 256 for each step the text of a PDF is made darker.
     #[prop(default)]
     pub colors: Prop<u32>,
     /// Changes when another document is opened, so that its page is drawn.
@@ -442,6 +473,11 @@ impl Pdf {
             let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
             shelf::keep(std::path::Path::new(&folder), &name, &extension, &bytes).map(|path| path.to_string_lossy().into_owned())
         }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Shows a file in the file manager, or opens it with the program the system has for it.
+    pub async fn open_outside(path: String, show: bool) -> Result<(), String> {
+        blocking(move || outside(std::path::Path::new(&path), show)).await.map_err(|error| error.to_string())?
     }
 
     /// Begins a search of many files and ends the one before. Returns its number for `searchFile`.
@@ -1049,5 +1085,11 @@ mod tests {
         assert_eq!(fingerprint(&fixture("book.pdf")), fingerprint(&copy.to_string_lossy()));
         assert_ne!(fingerprint(&fixture("book.pdf")), fingerprint(&fixture("locked.pdf")));
         std::fs::remove_file(copy).unwrap();
+    }
+
+    #[test]
+    fn a_path_is_written_as_an_address() {
+        assert_eq!(uri_path(std::path::Path::new("/a b/书,1.pdf")), "/a%20b/%E4%B9%A6%2C1.pdf");
+        assert!(outside(std::path::Path::new("book.pdf"), true).is_err() && outside(std::path::Path::new("/no/such.pdf"), false).is_err());
     }
 }

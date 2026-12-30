@@ -21,7 +21,7 @@ mod sys;
 pub mod unicode;
 
 pub use annotate::{Mark, MarkKind};
-pub use colors::{PageColors, apply_page_colors, recolor};
+pub use colors::{PageColors, apply_page_colors, darken, recolor};
 pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};
 

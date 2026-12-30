@@ -22,6 +22,36 @@ impl PageColors {
     }
 }
 
+/// What becomes black, what becomes white, and how much darker what lies between gets, for each
+/// step of [`darken`].
+const STEPS: [(f32, f32, f32); 3] = [(15.0, 240.0, 1.2), (35.0, 220.0, 1.5), (60.0, 200.0, 1.9)];
+
+/// Makes pale text of a scan darker and its grayish paper white, in three steps. 0 changes nothing.
+/// The fourth byte of a pixel stays as it is.
+pub fn darken(pixels: &mut [u8], step: u32) {
+    let Some(&(black, white, power)) = step.checked_sub(1).map(|step| &STEPS[(step as usize).min(STEPS.len() - 1)]) else {
+        return;
+    };
+    let after: [u8; 256] = std::array::from_fn(|value| {
+        (((value as f32 - black) / (white - black)).clamp(0.0, 1.0).powf(power) * 255.0).round() as u8
+    });
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let parts = (pixels.len() / 2_000_000).clamp(1, cores.max(1));
+    let part = pixels.len().div_ceil(4 * parts).max(1) * 4;
+    std::thread::scope(|scope| {
+        for part in pixels.chunks_mut(part) {
+            let after = &after;
+            scope.spawn(move || {
+                for pixel in part.as_chunks_mut::<4>().0 {
+                    for byte in &mut pixel[..3] {
+                        *byte = after[*byte as usize];
+                    }
+                }
+            });
+        }
+    });
+}
+
 /// Every value a byte can take, between black and white as the page shows them, for each byte of
 /// a pixel as it is stored.
 type Between = [[u8; 256]; 3];

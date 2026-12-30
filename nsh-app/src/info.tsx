@@ -1,8 +1,8 @@
-import { t, tr } from "./i18n";
+import { t, tn, tr } from "./i18n";
 import { signal, Text, View } from "nsh";
-import { Button, Dialog } from "nsh-omarchy";
+import { Button, Dialog, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { currentPage, documentKind, documentPath, documentTitle, pages, tidyLabel } from "./store";
+import { currentPage, documentKind, documentPath, documentTitle, errorText, pages, tidyLabel } from "./store";
 
 export const infoOpen = signal(false);
 const told = signal<[name: string, text: string][]>([]);
@@ -50,6 +50,13 @@ export async function openInfo() {
   }
 }
 
+/** Shows the document's file in its folder, or opens it with the program the system has for it. */
+export function openOutside(show: boolean) {
+  Pdf.openOutside(documentPath(), show).catch((error: unknown) => {
+    toast({ id: "outside", title: t("无法打开"), description: tn(errorText(error)), kind: "error" });
+  });
+}
+
 /** What the open document says of itself. */
 export function InfoDialog() {
   const rows = (): [name: string, text: string][] => {
@@ -67,7 +74,11 @@ export function InfoDialog() {
   return (
     <Dialog
       title={t("文档信息")} open={infoOpen()} onOpenChange={({ open }) => infoOpen.set(open)}
-      footer={[<Button label={t("知道了")} variant="primary" onPress={() => infoOpen.set(false)} />]}
+      footer={[
+        <Button label={t("用其他程序打开")} variant="ghost" onPress={() => openOutside(false)} />,
+        <Button label={t("在文件夹中显示")} variant="ghost" onPress={() => openOutside(true)} />,
+        <Button label={t("知道了")} variant="primary" onPress={() => infoOpen.set(false)} />,
+      ]}
     >
       <View testID="document-info" class="gap-2">
         {rows().map(([name, text]) => (

@@ -1,7 +1,7 @@
 import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, documentId, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
+  currentPage, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
   presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
@@ -44,6 +44,8 @@ export async function loadPreferences() {
       restore(saved.pageColors, PAGE_COLORS, (value) => pageColors.set(value));
       restore(saved.showSidebar, [true, false], (value) => showSidebar.set(value));
       restore(saved.showStatus, [true, false], (value) => showStatus.set(value));
+      restore(saved.ink, INKS, (value) => ink.set(value));
+      restore(saved.dailyGoal, GOALS, (value) => dailyGoal.set(value));
       restore(saved.reopenLast, [true, false], (value) => reopenLast.set(value));
       restore(saved.rustEngine, [true, false], (value) => rustEngine.set(value));
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
@@ -88,7 +90,7 @@ export function keepPreferences() {
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
       showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
-      rustEngine: rustEngine(), typeset: typeset(),
+      rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(),
     });
     preferences.schedule(() => Storage.setItem(STORAGE_KEY, value).catch(() => undefined));
   });

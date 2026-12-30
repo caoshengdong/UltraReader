@@ -12,8 +12,9 @@ import { notes } from "./notes";
 import { reload } from "./watch";
 import { openBackup, saveBackup } from "./backup";
 import { startMark } from "./marks";
-import { openInfo } from "./info";
+import { openInfo, openOutside } from "./info";
 import { openDictionary } from "./dictionary";
+import { allNotesOpen } from "./allnotes";
 import { catalogsOpen } from "./catalogs";
 import { addFolder, shelfOpen, toggleShelf } from "./shelf";
 import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
@@ -99,6 +100,11 @@ export const COMMANDS: Command[] = [
   { title: tr("演示：全屏只显示页面"), shortcut: "f5", run: togglePresentation, when: reading },
   { title: tr("书架"), shortcut: "mod-b", run: toggleShelf, when: reading },
   { title: tr("添加放书的文件夹…"), run: () => void addFolder() },
+  { title: tr("所有书里的笔记"), run: () => {
+    catalogsOpen.set(false);
+    allNotesOpen.set(true);
+    shelfOpen.set(true);
+  }, when: reading },
   { title: tr("从网上的书库找书…"), run: () => {
     catalogsOpen.set(true);
     shelfOpen.set(true);
@@ -121,6 +127,8 @@ export const COMMANDS: Command[] = [
   { title: tr("备份阅读记录"), run: () => void saveBackup() },
   { title: tr("恢复阅读记录"), run: () => void openBackup() },
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
+  { title: tr("在文件夹中显示"), run: () => openOutside(true), when: reading },
+  { title: tr("用其他程序打开"), run: () => openOutside(false), when: reading },
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },
   { title: tr("阅读设置"), shortcut: "mod-period", run: () => settingsOpen.set(true) },
