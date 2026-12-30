@@ -21,6 +21,8 @@ pub(crate) struct Props {
     pub break_before: Option<bool>,
     pub break_after: Option<bool>,
     pub no_marker: Option<bool>,
+    /// `align` names a side of the page, not the start or the end of the line.
+    pub by_side: Option<bool>,
 }
 
 impl Props {
@@ -28,7 +30,7 @@ impl Props {
         macro_rules! take {
             ($($field:ident),*) => { $( if other.$field.is_some() { self.$field = other.$field; } )* };
         }
-        take!(hidden, align, bold, italic, underline, strike, script, mono, pre, break_before, break_after, no_marker);
+        take!(hidden, align, bold, italic, underline, strike, script, mono, pre, break_before, break_after, no_marker, by_side);
     }
 
     /// The declarations between the braces of a rule, or of a `style` attribute.
@@ -52,6 +54,9 @@ impl Props {
                         "center" | "-webkit-center" | "-moz-center" => Some(Align::Center),
                         "justify" => Some(Align::Auto),
                         _ => props.align,
+                    };
+                    if props.align.is_some() {
+                        props.by_side = Some(value.ends_with("left") || value.ends_with("right"));
                     }
                 }
                 "font-weight" => {

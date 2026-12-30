@@ -8,6 +8,10 @@ pub(crate) struct Line {
     pub spans: Vec<Span>,
     /// The last character written is a space that stands for white space.
     space: bool,
+    /// That white space had the end of a line of the file in it.
+    broken: bool,
+    /// The last character that is not white space.
+    before: Option<char>,
     /// White space is wanted before what comes next, in whatever style that has.
     wanted: bool,
     /// Something to see has been written: text that is not blank, or a picture.
@@ -21,6 +25,11 @@ fn same_style(a: &Span, b: &Span) -> bool {
 /// Characters that take room but show nothing.
 fn is_blank(c: char) -> bool {
     matches!(c, '\u{A0}' | '\u{3000}' | '\u{200B}' | '\u{FEFF}' | '\u{2060}' | '\u{AD}' | '\u{2002}'..='\u{200A}') || is_space(c)
+}
+
+/// Characters of a writing without spaces between its words. Korean has them.
+fn is_set_solid(c: char) -> bool {
+    matches!(c, '\u{2E80}'..='\u{A4CF}' | '\u{F900}'..='\u{FAFF}' | '\u{FE30}'..='\u{FE4F}' | '\u{FF00}'..='\u{FF60}' | '\u{FFE0}'..='\u{FFE6}' | '\u{20000}'..='\u{3FFFF}')
 }
 
 impl Line {
@@ -37,6 +46,17 @@ impl Line {
         let mut ready = false;
         for c in text.chars() {
             let space = is_space(c);
+            if space {
+                self.broken = self.broken && self.space || c == '\n';
+            } else if self.space && self.broken && is_set_solid(c) && self.before.is_some_and(is_set_solid) {
+                // A line of the file that ends within a Chinese text is no space in it.
+                if let Some(last) = self.spans.iter_mut().rev().find(|span| span.picture.is_some() || !span.text.is_empty())
+                    && last.picture.is_none()
+                    && last.text.ends_with(' ')
+                {
+                    last.text.pop();
+                }
+            }
             // White space is one space, in the style it was written in, and none where the
             // block starts. The room a Chinese paragraph starts with is the typesetter's to give.
             if space && (self.space || self.spans.is_empty()) || c == '\u{3000}' && !self.ink {
@@ -56,6 +76,7 @@ impl Line {
             self.space = space;
             if !space {
                 last.text.push(c);
+                self.before = Some(c);
                 self.ink |= !is_blank(c);
             }
         }
@@ -89,6 +110,7 @@ impl Line {
             last.text.push(' ');
         }
         self.space = false;
+        self.before = None;
         self.wanted = false;
         self.spans.push(Span { text: alt.to_string(), picture: Some(index), ..style.clone() });
         self.ink = true;

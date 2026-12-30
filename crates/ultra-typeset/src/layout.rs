@@ -350,21 +350,26 @@ impl Setter<'_> {
         Some((picture, width, height, height - below))
     }
 
-    /// The picture a paragraph is, where it is nothing else and the picture is too large for
-    /// a line.
-    fn lone_picture(&self, block: &Block) -> Option<usize> {
-        let mut found = None;
+    /// The pictures a paragraph is, where it is nothing else and they are too large for a
+    /// line, with where each stands in its text. A comic or a scroll may be one paragraph
+    /// of many: those stand below one another. A row of small ones stays a line.
+    fn only_pictures(&self, block: &Block) -> Vec<(usize, u32)> {
+        let mut found = Vec::new();
+        let mut at = 0u32;
         for span in &block.spans {
             match span.picture {
-                Some(picture) if found.is_none() => found = Some(picture),
-                Some(_) => return None,
+                Some(picture) => found.push((picture, at)),
                 None if span.text.trim().is_empty() => {}
-                None => return None,
+                None => return Vec::new(),
             }
+            at += span.text.len() as u32;
         }
-        let picture = found?;
-        let (_, height) = self.pictures.size(picture)?;
-        (height as f32 * POINTS_A_PIXEL > self.geometry.leading).then_some(picture)
+        let limit = self.geometry.leading * if found.len() > 1 { 3.0 } else { 1.0 };
+        let is_large = |picture: usize| self.pictures.size(picture).is_some_and(|(_, height)| height as f32 * POINTS_A_PIXEL > limit);
+        if !found.iter().any(|(picture, _)| is_large(*picture)) {
+            return Vec::new();
+        }
+        found
     }
 
     fn rows(&self, section_index: usize, block_index: usize) -> Vec<Row> {
@@ -415,22 +420,32 @@ impl Setter<'_> {
         }
 
         // A picture on lines of its own.
-        let picture = match block.kind {
-            BlockKind::Picture(picture) => Some(picture),
-            BlockKind::Paragraph => self.lone_picture(block),
-            _ => None,
+        let pictures = match block.kind {
+            BlockKind::Picture(picture) => vec![(picture, 0)],
+            BlockKind::Paragraph => self.only_pictures(block),
+            _ => Vec::new(),
         };
-        if let Some(picture) = picture
-            && let Some((width, height)) = self.pictures.size(picture)
-        {
+        // The words for the pictures are kept with the first.
+        let mut text: usize = block.spans.iter().map(|span| span.text.len()).sum();
+        let mut placed: Vec<Row> = Vec::with_capacity(pictures.len());
+        for (picture, start) in pictures {
+            let Some((width, height)) = self.pictures.size(picture) else { continue };
             let (width, height) = (width as f32 * POINTS_A_PIXEL, height as f32 * POINTS_A_PIXEL);
             let scale = (g.text_width / width).min(g.text_height / height).min(1.0);
             let (width, height) = (width * scale, height * scale);
-            let text: usize = block.spans.iter().map(|span| span.text.len()).sum();
-            let mut placed = row(Item::Picture { picture, x: g.left + (g.text_width - width) / 2.0, width, end: text as u32 }, height);
-            placed.before = apart(Group::Picture);
-            placed.after = apart(Group::Picture);
-            return vec![placed];
+            let end = std::mem::take(&mut text) as u32;
+            let mut picture = row(Item::Picture { picture, x: g.left + (g.text_width - width) / 2.0, width, end }, height);
+            picture.start = start;
+            placed.push(picture);
+        }
+        if let Some(first) = placed.first_mut() {
+            first.before = apart(Group::Picture);
+        }
+        if let Some(last) = placed.last_mut() {
+            last.after = apart(Group::Picture);
+        }
+        if !placed.is_empty() {
+            return placed;
         }
         if matches!(block.kind, BlockKind::Picture(_)) && block.spans.iter().all(|span| span.text.trim().is_empty()) {
             // A picture that cannot be read, and no words in its place.

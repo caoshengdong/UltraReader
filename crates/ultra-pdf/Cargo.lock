@@ -32,7 +32,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-fpdfdoc",
  "pdfium-rs-fpdftext",
@@ -46,17 +46,17 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-agg"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-cmaps"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-face"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-fxcrt",
 ]
@@ -64,7 +64,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-fdrm"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-fxcrt",
 ]
@@ -72,7 +72,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-font"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-cmaps",
  "pdfium-rs-fontdata",
@@ -84,12 +84,12 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-fontdata"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-fpdfdoc"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-font",
  "pdfium-rs-fxcrt",
@@ -102,7 +102,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-fpdftext"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-font",
  "pdfium-rs-fxcrt",
@@ -113,7 +113,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-fxcodec"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "miniz_oxide",
  "pdfium-rs-fxcrt",
@@ -125,12 +125,12 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-fxcrt"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-fxge"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-agg",
  "pdfium-rs-face",
@@ -141,7 +141,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-jbig2"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-fxcodec",
  "pdfium-rs-fxcrt",
@@ -150,17 +150,17 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-lcms"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-openjpeg"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 
 [[package]]
 name = "pdfium-rs-page"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-font",
  "pdfium-rs-fxcodec",
@@ -173,7 +173,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-parser"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-fdrm",
  "pdfium-rs-fxcodec",
@@ -183,7 +183,7 @@ dependencies = [
 [[package]]
 name = "pdfium-rs-render"
 version = "0.1.0"
-source = "git+https://github.com/caoshengdong/pdfium-rs?rev=2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f#2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f"
+source = "git+https://github.com/caoshengdong/pdfium-rs?rev=3ffff551ec5d6258d945e07f82ff737ff91269a0#3ffff551ec5d6258d945e07f82ff737ff91269a0"
 dependencies = [
  "pdfium-rs-font",
  "pdfium-rs-fpdfdoc",

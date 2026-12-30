@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 # PDFium rewritten in Rust, the second engine.
-pdfium-rs = { git = "https://github.com/caoshengdong/pdfium-rs", rev = "2fe0b424a3e62bac4cdb5bd2bf4614a41335a42f" }
+pdfium-rs = { git = "https://github.com/caoshengdong/pdfium-rs", rev = "3ffff551ec5d6258d945e07f82ff737ff91269a0" }
 
 [dev-dependencies]
 serde_json = "1"

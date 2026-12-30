@@ -668,8 +668,8 @@ impl Para<'_> {
     /// How a justified line `from..to` takes up `slack`: what every space and every gap
     /// between East Asian characters gets, how far the line is from what it likes to be (1
     /// is a space half as wide again), and whether the line ends at the margin so: where
-    /// the spaces would open too wide they open as far as they may, and the line is left
-    /// short of the margin.
+    /// the spaces would open too wide they stay as they are, and the line ends where it
+    /// does, as in a text that is not justified.
     fn stretch(&self, from: usize, to: usize, slack: f32) -> (f32, f32, f32, bool) {
         let end = self.visible_end(from, to);
         let spaces = (self.spaces[end] - self.spaces[from]) as f32;
@@ -688,14 +688,15 @@ impl Para<'_> {
             // An East Asian line: every gap takes the same.
             let each = slack / (gaps + spaces);
             let ratio = each / (self.spec.size * 0.1);
-            let most = self.spec.size * 0.3;
-            return (each.min(most), each.min(most), ratio, each <= most);
+            let fits = each <= self.spec.size * 0.3;
+            return if fits { (each, each, ratio, true) } else { (0.0, 0.0, ratio, false) };
         }
         if spaces > 0.0 {
-            // The widest gap is a little more than two and a half spaces.
+            // The widest gap is as wide as four spaces: seldom more than a line that ends
+            // before a long word needs.
             let ratio = slack / (space_width * 0.5);
-            let most = space_width * 1.65 / spaces;
-            return ((slack / spaces).min(most), 0.0, ratio, ratio <= 3.3);
+            let fits = ratio <= 6.0;
+            return (if fits { slack / spaces } else { 0.0 }, 0.0, ratio, fits);
         }
         (0.0, 0.0, slack / (self.spec.size * 0.14), slack < 0.01)
     }
