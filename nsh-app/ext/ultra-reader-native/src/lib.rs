@@ -13,6 +13,7 @@ use ultra_pdf::{OpenFailure, shared as pdf};
 mod books;
 mod shelf;
 mod speech;
+mod words;
 
 /// Mirrors `UltraImage` in `src/ffi.cpp`: keep both in the same order.
 #[repr(C)]
@@ -564,7 +565,28 @@ fn model_directory(places: &[PathBuf]) -> PathBuf {
         .cloned().unwrap_or_default()
 }
 
-/// Local camera hand tracking and gesture recognition.
+/// Dictionaries on this computer, in the format of StarDict.
+#[module]
+pub struct Words;
+
+#[module]
+impl Words {
+    /// Returns the dictionaries in a folder and in those inside it as JSON: `[{path, name, words}]`.
+    pub async fn dictionaries(folder: String) -> Result<String, String> {
+        blocking(move || words::list(&folder).to_string()).await.map_err(|error| error.to_string())
+    }
+
+    /// Looks a word or a phrase up in the dictionaries at `paths`, which is a JSON array. Returns
+    /// JSON: `[{dictionary, word, text}]`.
+    pub async fn look_up(paths: String, text: String) -> Result<String, String> {
+        blocking(move || {
+            let paths: Vec<String> = serde_json::from_str(&paths).unwrap_or_default();
+            words::look_up(&paths, &text).to_string()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
+/// Reads text aloud with the voices of the system.
 #[module]
 pub struct Speech;
 
@@ -587,6 +609,7 @@ impl Speech {
     }
 }
 
+/// Local camera hand tracking and gesture recognition.
 #[module]
 pub struct Gestures;
 
@@ -801,7 +824,7 @@ fn native(registry: &mut Registry) {
     // PDFium sets itself up on the first page it draws, the system's fonts above all: that
     // happens here, while the window opens, instead of when the first document does.
     std::thread::spawn(pdf::warm);
-    registry.module::<Pdf>().module::<Speech>().module::<Gestures>().register::<PageImage>();
+    registry.module::<Pdf>().module::<Speech>().module::<Words>().module::<Gestures>().register::<PageImage>();
 }
 
 #[cfg(test)]

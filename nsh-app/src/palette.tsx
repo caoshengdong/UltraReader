@@ -9,6 +9,7 @@ import { recentDocuments } from "./library";
 import { openHints } from "./links";
 import { exportNotes } from "./notebook";
 import { notes } from "./notes";
+import { openDictionary } from "./dictionary";
 import { addFolder, toggleShelf } from "./shelf";
 import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
 import { stopSpeech, toggleSpeech } from "./speech";
@@ -83,6 +84,7 @@ export const COMMANDS: Command[] = [
   { title: tr("导出笔记为 Markdown…"), run: () => void exportNotes("md"), when: hasNotes },
   { title: tr("导出笔记为 HTML…"), run: () => void exportNotes("html"), when: hasNotes },
   { title: tr("导出笔记为 CSV…"), run: () => void exportNotes("csv"), when: hasNotes },
+  { title: tr("查词"), shortcut: "d", run: openDictionary, when: reading },
   { title: tr("朗读"), shortcut: "s", run: toggleSpeech, when: () => reading() && speech() === "off" },
   { title: tr("停止朗读"), run: stopSpeech, when: () => speech() !== "off" },
   { title: tr("自动滚动和翻页"), shortcut: "a", run: toggleAutoRead, when: () => reading() && autoRead() === "off" },

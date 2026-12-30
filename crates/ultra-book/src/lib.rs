@@ -9,6 +9,7 @@ pub use ultra_book_model as model;
 
 mod comic;
 mod css;
+pub mod dictionary;
 mod encoding;
 mod epub;
 mod fb2;

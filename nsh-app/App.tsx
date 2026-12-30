@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
+import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
@@ -82,6 +83,7 @@ function App() {
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
   keymap.bind("l", () => void openHints());
   keymap.bind("s", toggleSpeech);
+  keymap.bind("d", toggleDictionary);
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
@@ -92,6 +94,8 @@ function App() {
       closePalette();
     else if (shelfOpen())
       shelfOpen.set(false);
+    else if (dictionaryOpen())
+      dictionaryOpen.set(false);
     else if (hints().length > 0)
       closeHints();
     else if (gestureSetupOpen())
@@ -122,7 +126,7 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadShelf(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadDictionaries(), loadShelf(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
     const keeping = [keepPreferences(), keepStats()];
     savePending = async () => {
       await Promise.all(keeping.map((save) => save()));
@@ -180,6 +184,7 @@ function App() {
           <If when={shelfOpen() && pages().length > 0}>
             <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Shelf /></View>
           </If>
+          <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>

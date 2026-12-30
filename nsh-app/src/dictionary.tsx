@@ -1,0 +1,195 @@
+import { t, tr } from "./i18n";
+import { openUrl, Scroll, signal, Storage, Text, View } from "nsh";
+import { Menu } from "nsh/desktop";
+import { Button, Caption, IconButton, Input, toast } from "nsh-omarchy";
+import { Pdf, Words } from "ultra-reader-native";
+import { interfaceWidth } from "./parts";
+import { languageOf } from "./speech";
+import { documentTitle, errorText, selection } from "./store";
+
+const STORAGE_KEY = "dictionaries";
+const MOST_WORDS = 300;
+/** A longer selection is a passage, not a word. */
+const LONGEST = 80;
+
+interface Dictionary { path: string; name: string; words: number }
+interface Article { dictionary: string; word: string; text: string }
+/** A word that was looked up, and the book it stood in. */
+interface Looked { word: string; book: string; at: number }
+
+export const dictionaryOpen = signal(false);
+const dictionaries = signal<Dictionary[]>([]);
+const folders = signal<string[]>([]);
+export const lookedUp = signal<Looked[]>([]);
+const word = signal("");
+const articles = signal<Article[]>([]);
+const looking = signal(false);
+let turn = 0;
+
+export async function loadDictionaries() {
+  try {
+    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as { folders?: unknown; words?: unknown } | null;
+    folders.set(Array.isArray(saved?.folders) ? saved.folders.filter((folder): folder is string => typeof folder === "string") : []);
+    lookedUp.set(Array.isArray(saved?.words) ? (saved.words as Looked[]).filter((item) => typeof item?.word === "string" && typeof item.book === "string") : []);
+  } catch {
+    // Unreadable settings are none.
+  }
+}
+
+const save = () => void Storage.setItem(STORAGE_KEY, JSON.stringify({ folders: folders(), words: lookedUp() })).catch(() => undefined);
+
+/** Finds the dictionaries in the reader's folders. Large ones take a moment, so it is done when they are first needed. */
+async function findDictionaries() {
+  const found: Dictionary[] = [];
+  for (const folder of folders())
+    found.push(...JSON.parse(await Words.dictionaries(folder)) as Dictionary[]);
+  dictionaries.set(found.filter((item, index) => found.findIndex(({ path }) => path === item.path) === index));
+}
+
+async function addDictionaries() {
+  try {
+    const folder = await Pdf.pickFolder(t("选择放词典的文件夹"));
+    if (folder === "")
+      return;
+    const found = JSON.parse(await Words.dictionaries(folder)) as Dictionary[];
+    if (found.length === 0) {
+      toast({ id: "dictionary", title: t("这个文件夹里没有词典"), description: t("支持 StarDict 格式：.ifo、.idx 和 .dict 文件放在一起。"), kind: "warning" });
+      return;
+    }
+    if (!folders().includes(folder))
+      folders.update((before) => [...before, folder]);
+    save();
+    await findDictionaries();
+    if (word() !== "")
+      await search(word());
+  } catch (error) {
+    toast({ id: "dictionary", title: t("无法读取文件夹"), description: errorText(error), kind: "error" });
+  }
+}
+
+function removeFolder(folder: string) {
+  folders.update((before) => before.filter((other) => other !== folder));
+  save();
+  void findDictionaries().then(() => search(word()));
+}
+
+async function search(text: string) {
+  const mine = ++turn;
+  const wanted = text.trim().replace(/\s+/g, " ");
+  word.set(wanted);
+  if (wanted === "" || folders().length === 0) {
+    articles.set([]);
+    return;
+  }
+  looking.set(true);
+  try {
+    if (dictionaries().length === 0)
+      await findDictionaries();
+    const found = JSON.parse(await Words.lookUp(JSON.stringify(dictionaries().map(({ path }) => path)), wanted)) as Article[];
+    if (mine === turn)
+      articles.set(found);
+  } catch {
+    if (mine === turn)
+      articles.set([]);
+  } finally {
+    if (mine === turn)
+      looking.set(false);
+  }
+}
+
+function remember(text: string) {
+  const entry = { word: text, book: documentTitle(), at: Date.now() };
+  lookedUp.update((before) => [entry, ...before.filter((item) => item.word.toLowerCase() !== text.toLowerCase())].slice(0, MOST_WORDS));
+  save();
+}
+
+function lookUp(text: string) {
+  const wanted = text.trim().replace(/\s+/g, " ").slice(0, LONGEST);
+  if (wanted !== "")
+    remember(wanted);
+  void search(wanted);
+}
+
+/** Opens the dictionary at the selected word, or empty. */
+export function openDictionary() {
+  dictionaryOpen.set(true);
+  lookUp(selection()?.text ?? "");
+}
+
+export const toggleDictionary = () => dictionaryOpen() && !selection() ? dictionaryOpen.set(false) : openDictionary();
+
+/** Where a word can be looked up in the web. It is sent there only when the reader chooses one. */
+const SITES: { name: string; address: (word: string, language: string) => string }[] = [
+  { name: tr("维基百科"), address: (text, language) => `https://${language}.wikipedia.org/w/index.php?search=${text}` },
+  { name: tr("维基词典"), address: (text, language) => `https://${language}.wiktionary.org/w/index.php?search=${text}` },
+  { name: tr("Google 翻译"), address: (text) => `https://translate.google.com/?sl=auto&text=${text}` },
+  { name: tr("网页搜索"), address: (text) => `https://duckduckgo.com/?q=${text}` },
+];
+
+export function webAddress(site: number, text: string) {
+  return SITES[site].address(encodeURIComponent(text), languageOf(text));
+}
+
+const showSites = () => void Menu.popup(SITES.map(({ name }, site) => ({ label: t(name), onSelect: () => void openUrl(webAddress(site, word())) })));
+
+const showFolders = () => void Menu.popup([
+  { label: t("添加词典文件夹…"), onSelect: () => void addDictionaries() },
+  ...(folders().length > 0 ? [{ type: "separator" as const }] : []),
+  ...folders().map((folder) => ({ label: t("不再使用 {0}", folder), onSelect: () => removeFolder(folder) })),
+]);
+
+/** A card with what the reader's dictionaries say of a word. */
+export function DictionaryCard() {
+  return (
+    <View
+      testID="dictionary" class="absolute gap-3 border border-border bg-background p-4 shadow-lg"
+      style={{ top: 16, right: 16, width: Math.min(380, interfaceWidth() - 32), maxHeight: "80%" }}
+    >
+      <View class="flex-row items-center gap-2">
+        <View class="flex-1">
+          <Input
+            accessibilityLabel={t("要查的词")} placeholder={t("输入要查的词")} value={word()}
+            onChange={({ value }) => void search(value)} onSubmit={({ value }) => lookUp(value)}
+          />
+        </View>
+        <IconButton icon="settings" label={t("词典设置")} onPress={showFolders} />
+        <IconButton icon="x" label={t("关闭词典")} onPress={() => dictionaryOpen.set(false)} />
+      </View>
+      <Scroll style={{ flexShrink: 1, minHeight: 0 }} contentClass="gap-4">
+        {articles().map((article, index) => (
+          <View class="gap-1">
+            <If when={index === 0 || articles()[index - 1].dictionary !== article.dictionary}><Caption>{article.dictionary}</Caption></If>
+            <Text class="text-sm font-semibold text-foreground">{article.word}</Text>
+            <Text class="text-sm text-foreground" style={{ lineHeight: 21 }}>{article.text}</Text>
+          </View>
+        ))}
+        <If when={word() !== "" && articles().length === 0 && folders().length > 0 && !looking()}>
+          <Caption>{t("词典里没有这个词")}</Caption>
+        </If>
+        <If when={folders().length === 0}>
+          <View class="gap-3">
+            <Caption>{t("还没有词典。把 StarDict 格式的词典放进一个文件夹，再添加进来，就能离线查词。")}</Caption>
+            <Button class="self-start" label={t("添加词典文件夹…")} icon="folder" size="small" onPress={() => void addDictionaries()} />
+          </View>
+        </If>
+        <If when={word() === "" && lookedUp().length > 0}>
+          <View class="gap-1">
+            <Caption>{t("查过的词")}</Caption>
+            {lookedUp().slice(0, 50).map((item) => (
+              <View
+                role="button" accessibilityLabel={t("再查 {0}", item.word)} class="flex-row items-center gap-3 px-2 py-1 hover:bg-accent"
+                onPress={() => lookUp(item.word)}
+              >
+                <Text class="text-sm text-foreground" style={{ numberOfLines: 1, flexShrink: 0, maxWidth: "50%" }}>{item.word}</Text>
+                <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, flexShrink: 1 }}>{item.book}</Text>
+              </View>
+            ))}
+          </View>
+        </If>
+      </Scroll>
+      <If when={word() !== ""}>
+        <Button class="self-start" label={t("上网查…")} icon="external-link" size="small" variant="ghost" onPress={showSites} />
+      </If>
+    </View>
+  );
+}

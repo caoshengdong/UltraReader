@@ -1,3 +1,4 @@
+import { openDictionary } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Sideways } from "./parts";
 import { Clipboard, effect, List, Scroll, signal, Text, View } from "nsh";
@@ -388,6 +389,7 @@ function SelectionBar() {
         <If when={highlight() !== undefined} else={
           <View testID="selection-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
             <Button label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
+            <Button label={t("查词")} icon="search" variant="ghost" size="small" onPress={openDictionary} />
             <Styles chosen={highlightStyle} onPick={(style) => highlightStyle.set(style)} />
             <Swatches label={(name) => t("用{0}高亮", name)} onPick={highlightSelection} />
           </View>
