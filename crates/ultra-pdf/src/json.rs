@@ -104,6 +104,8 @@ pub fn link(link: Option<&PageLink>) -> String {
     append_text(&mut json, &link.address);
     json.push_str(",\"y\":");
     append_number(&mut json, link.y);
+    json.push_str(",\"x\":");
+    append_number(&mut json, link.x);
     json.push('}');
     json
 }
@@ -214,9 +216,9 @@ mod tests {
         assert_eq!(selection(&TextSelection { text: "a\nb".into(), rects: vec![rect] }),
                    format!(r#"{{"text":"a\u000ab","rects":[{one}]}}"#));
         assert_eq!(link(None), "null");
-        assert_eq!(link(Some(&PageLink { page: 5, address: String::new(), y: 0.25 })), r#"{"page":5,"address":"","y":0.250000}"#);
-        assert_eq!(link(Some(&PageLink { page: -1, address: "https://example.com/book".into(), y: 0.0 })),
-                   r#"{"page":-1,"address":"https://example.com/book","y":0.000000}"#);
+        assert_eq!(link(Some(&PageLink { page: 5, address: String::new(), y: 0.25, x: 0.5 })), r#"{"page":5,"address":"","y":0.250000,"x":0.500000}"#);
+        assert_eq!(link(Some(&PageLink { page: -1, address: "https://example.com/book".into(), y: 0.0, x: 0.0 })),
+                   r#"{"page":-1,"address":"https://example.com/book","y":0.000000,"x":0.000000}"#);
         assert_eq!(content_box(None), "null");
         assert_eq!(content_box(Some(&rect)), one);
     }

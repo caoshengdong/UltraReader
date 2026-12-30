@@ -977,7 +977,7 @@ impl Document {
             if !destination.is_null() {
                 let target = unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) };
                 if target >= 0 {
-                    return Some(PageLink::page(target, self.destination_height(&pdfium, target, destination)));
+                    return Some(PageLink::page(target, self.destination_place(&pdfium, target, destination)));
                 }
             }
             if let Some(address) = self.action_address(&pdfium, action) {
@@ -1023,7 +1023,7 @@ impl Document {
             let destination = if elsewhere { null_mut() } else { unsafe { sys::FPDFLink_GetDest(document, link) } };
             let target = if destination.is_null() { -1 } else { unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) } };
             let leads = if target >= 0 {
-                PageLink::page(target, 0.0)
+                PageLink::page(target, (0.0, 0.0))
             } else if let Some(address) = self.action_address(&pdfium, action) {
                 PageLink::address(address)
             } else {
@@ -1060,8 +1060,8 @@ impl Document {
         (!address.is_empty()).then(|| String::from_utf8_lossy(&address).into_owned())
     }
 
-    /// How far down its page a destination is, 0..1.
-    fn destination_height(&self, pdfium: &Pdfium, page: i32, destination: *mut sys::Dest) -> f32 {
+    /// How far across and down its page a destination is, 0..1.
+    fn destination_place(&self, pdfium: &Pdfium, page: i32, destination: *mut sys::Dest) -> (f32, f32) {
         let (mut has_x, mut has_y, mut has_zoom, mut x, mut y, mut zoom) = (0, 0, 0, 0.0, 0.0, 0.0);
         // SAFETY: the lock is held, the destination is one of the open document, and the results
         // are written to the numbers given.
@@ -1069,11 +1069,12 @@ impl Document {
             sys::FPDFDest_GetLocationInPage(destination, &mut has_x, &mut has_y, &mut has_zoom, &mut x, &mut y, &mut zoom)
         } != 0;
         if !known || has_y == 0 {
-            return 0.0;
+            return (0.0, 0.0);
         }
-        let Some(page) = Page::load(pdfium, self, page) else { return 0.0 };
+        let Some(page) = Page::load(pdfium, self, page) else { return (0.0, 0.0) };
         let x = if has_x == 0 { 0.0 } else { f64::from(x) };
-        page.rect(x, y.into(), x, y.into()).y.clamp(0.0, 1.0)
+        let place = page.rect(x, y.into(), x, y.into());
+        (place.x.clamp(0.0, 1.0), place.y.clamp(0.0, 1.0))
     }
 
     /// [`Document::outline`] as JSON: `[{"title","page","depth"}]`.

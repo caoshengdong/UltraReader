@@ -561,4 +561,6 @@ fn a_paper_is_read_column_by_column() {
     let left: Vec<bool> = paper.reading_parts(0).iter().map(|part| part.x < 0.2 && part.width < 0.5).collect();
     assert_eq!(left, [false, true, false], "the title, the left column and the right one");
     assert_eq!(paper.reading_parts(1).len(), 2);
+    let link = paper.link_at(0, PagePoint::new(0.42, 0.095)).unwrap();
+    assert!(link.page == 1 && (link.x - 325.0 / 612.0).abs() < 0.002 && (link.y - 532.0 / 792.0).abs() < 0.002, "{link:?}");
 }

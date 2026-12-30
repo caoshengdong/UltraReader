@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { effect, keymap, signal, Text, untracked, View } from "nsh";
 import { Caption } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
-import { afterLeaving, currentSpread, documentVersion, pageVersion, jumpToPage, linkRequest, pages } from "./store";
+import { afterLeaving, currentSpread, documentVersion, pageVersion, jumpToSpot, linkRequest, pages } from "./store";
 import type { PageRect } from "./types";
 
 /** A link on a page: it leads to a page of the document, from 0, or to an address and then `page` is -1. */
@@ -45,15 +45,15 @@ export function linkUnder(page: number, point: { x: number; y: number }): PageLi
 }
 
 /** Goes where a link leads. An address is only opened once the reader says so. */
-export function follow(link: { page: number; address: string }) {
+export function follow(link: { page: number; address: string; x?: number; y?: number }) {
   if (link.page >= 0)
-    jumpToPage(link.page + 1);
+    jumpToSpot(link.page, link.y ? { x: link.x ?? 0, y: link.y } : undefined);
   else if (/^(https?|mailto):/i.test(link.address))
     linkRequest.set(link.address);
 }
 
 export async function followLink(page: number, point: { x: number; y: number }) {
-  const link = JSON.parse(await Pdf.link(page, point.x, point.y)) as { page: number; address: string } | null;
+  const link = JSON.parse(await Pdf.link(page, point.x, point.y)) as { page: number; address: string; x?: number; y?: number } | null;
   if (link)
     follow(link);
   return link !== null;

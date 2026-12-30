@@ -261,14 +261,15 @@ export async function findColumns(page: number) {
   }
 }
 
-/** Shows the column that has this place of a page. */
+/** Shows the column that has this place of a page, or the one next to it. */
 export function showPart(page: number, rect: PageRect) {
   const parts = columnParts()[page];
   columnTarget = parts ? null : { page, rect };
+  if (!parts || parts.length === 0)
+    return;
   const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
-  const at = parts?.findIndex((part) => x >= part.x && x <= part.x + part.width && y >= part.y && y <= part.y + part.height) ?? -1;
-  if (at >= 0)
-    columnPart.set(at);
+  const away = (part: PageRect) => Math.max(0, part.x - x, x - part.x - part.width) + Math.max(0, part.y - y, y - part.y - part.height);
+  columnPart.set(parts.map(away).reduce((best, distance, index, all) => distance < all[best] ? index : best, 0));
 }
 
 /** Reads the pages of this document column by column, or shows them whole again. */
@@ -389,7 +390,10 @@ export function spreadIndexOf(page: number) {
 
 export const currentSpread = () => spreads()[spreadIndexOf(currentPage())] ?? [];
 
-export const readerRefs: { main: ListRef | null; thumbnails: ListRef | null; single: ScrollRef | null } = {
+export const readerRefs: { main: ListRef | null; thumbnails: ListRef | null; single: ScrollRef | null;
+  /** Scrolls to a place on a page that is shown, unless it is in the window already. */
+  reveal?: (page: number, spot: { x: number; y: number }) => void;
+} = {
   main: null,
   thumbnails: null,
   single: null,
@@ -924,6 +928,19 @@ export function jumpToPage(page: number) {
     history.set([...history().slice(-49), from]);
     future.set([]);
   }
+}
+
+/** Goes to a place on a page (0..1), remembers the way back, and brings the place into the window. */
+export function jumpToSpot(page: number, spot?: { x: number; y: number }) {
+  jumpToPage(page + 1);
+  if (!spot)
+    return;
+  showPart(page, { ...spot, width: 0, height: 0.01 });
+  // Once the page is laid out.
+  setTimeout(() => {
+    if (currentSpread().includes(page))
+      readerRefs.reveal?.(page, spot);
+  }, 60);
 }
 
 export function goBack() {

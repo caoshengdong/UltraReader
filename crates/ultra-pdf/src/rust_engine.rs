@@ -247,7 +247,8 @@ impl RustDocument {
         let Some((mut link, position)) = self.read(page, move |text| text.link_at(point))? else { return Some(None) };
         if let Some(position) = position {
             let rect = FloatRect { left: position.x, bottom: position.y, right: position.x, top: position.y };
-            link.y = self.read(link.page, move |text| text.rect(&rect).y.clamp(0.0, 1.0)).unwrap_or(0.0);
+            let place = self.read(link.page, move |text| text.rect(&rect)).unwrap_or_default();
+            (link.x, link.y) = (place.x.clamp(0.0, 1.0), place.y.clamp(0.0, 1.0));
         }
         Some(Some(link))
     }
@@ -298,7 +299,7 @@ impl RustText<'_> {
         let link = self.page.links().into_iter().rev().find(|link| link.rect.contains_point(position));
         if let Some(Target::Page { index, position }) = link.as_ref().and_then(|link| link.target.as_ref()) {
             let position = position.as_ref().map(|position| PointF::new(position.x, position.y));
-            return Some((PageLink::page(i32::try_from(*index).ok()?, 0.0), position));
+            return Some((PageLink::page(i32::try_from(*index).ok()?, (0.0, 0.0)), position));
         }
         if let Some(link) = link.and_then(|link| leads(link.target?)) {
             return Some((link, None));
@@ -333,7 +334,7 @@ impl RustText<'_> {
 
 fn leads(target: Target) -> Option<PageLink> {
     match target {
-        Target::Page { index, .. } => Some(PageLink::page(i32::try_from(index).ok()?, 0.0)),
+        Target::Page { index, .. } => Some(PageLink::page(i32::try_from(index).ok()?, (0.0, 0.0))),
         Target::Uri(address) => {
             let address = address.split('\0').next().unwrap_or_default();
             (!address.is_empty()).then(|| PageLink::address(address.to_owned()))

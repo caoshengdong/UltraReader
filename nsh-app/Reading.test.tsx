@@ -365,6 +365,13 @@ headless("a paper is read column by column", async () => {
   await app.keyboard.press("v");
   // The title comes first, then the left column, then the right one.
   await app.waitUntil(title);
+  // A link leads to a place on a page: its column is shown, and as far down as that is.
+  const page = app.layout("id:page-text-1")!;
+  await app.press("id:page-text-1", { position: { x: page.width * 0.42, y: page.height * 0.095 } });
+  await app.waitUntil(right(2));
+  await app.waitUntil(() => app.layout("id:page-text-2")!.y < -300);
+  await app.keyboard.press("mod+[");
+  await app.waitUntil(title);
   expect(app.storage().notes).toContain('"columns":true');
   await read("space", left(1));
   await read("space", right(1));

@@ -5,7 +5,7 @@ import { Button, Select, toast } from "nsh-omarchy";
 import { Pdf, Speech } from "ultra-reader-native";
 import { chapterAt } from "./chapters";
 import { GlyphButton } from "./icons";
-import { afterLeaving, afterLayout, autoRead, currentPage, currentSpread, documentId, errorText, goToPage, pages, selection, speech } from "./store";
+import { afterLeaving, afterLayout, autoRead, currentPage, currentSpread, documentId, errorText, goToPage, pages, readerRefs, selection, showPart, speech } from "./store";
 import type { PageRect } from "./types";
 
 const STORAGE_KEY = "speech";
@@ -100,8 +100,17 @@ function pauseSpeech() {
 }
 
 function showSaid() {
-  if (!currentSpread().includes(said().page))
-    goToPage(said().page + 1);
+  const { page, index } = said();
+  if (!currentSpread().includes(page))
+    goToPage(page + 1);
+  const rect = sentences()[index]?.rects[0];
+  if (!rect)
+    return;
+  showPart(page, rect);
+  setTimeout(() => {
+    if (speech() !== "off" && said().page === page && said().index === index && currentSpread().includes(page))
+      readerRefs.reveal?.(page, rect);
+  }, 60);
 }
 
 /** Whether the timer ends the reading before this sentence. */

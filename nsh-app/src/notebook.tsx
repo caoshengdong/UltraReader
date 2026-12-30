@@ -8,7 +8,7 @@ import {
 } from "./notes";
 import type { Bookmark, ExportFormat, Highlight, HighlightColor } from "./notes";
 import { activeHighlight } from "./reader";
-import { afterLeaving, currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage } from "./store";
+import { afterLeaving, currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage, jumpToSpot } from "./store";
 
 /** From this many notes on, they can be filtered. */
 const MANY = 6;
@@ -149,7 +149,7 @@ export function NotesList() {
                 accessibilityLabel={t("高亮：{0}", calledOf(row().highlight))}
                 selected={row().highlight?.id === activeHighlight()}
                 onPress={() => {
-                  jumpToPage((row().highlight?.page ?? 0) + 1);
+                  jumpToSpot(row().highlight?.page ?? 0, row().highlight?.rects[0]);
                   activeHighlight.set(row().highlight?.id ?? "");
                 }}
               >

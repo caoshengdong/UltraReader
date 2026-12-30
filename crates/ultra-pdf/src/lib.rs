@@ -167,15 +167,17 @@ pub struct PageLink {
     pub address: String,
     /// How far down that page it leads, 0..1. 0 where the document does not say.
     pub y: f32,
+    /// How far across it, in the same way.
+    pub x: f32,
 }
 
 impl PageLink {
-    fn page(page: i32, y: f32) -> Self {
-        Self { page, address: String::new(), y }
+    fn page(page: i32, (x, y): (f32, f32)) -> Self {
+        Self { page, address: String::new(), y, x }
     }
 
     fn address(address: String) -> Self {
-        Self { page: -1, address, y: 0.0 }
+        Self { page: -1, address, y: 0.0, x: 0.0 }
     }
 }
 

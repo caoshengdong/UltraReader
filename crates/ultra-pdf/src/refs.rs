@@ -20,12 +20,15 @@ enum Kind {
     Entry,
 }
 
+/// A page, and how far down and across it, 0..1.
+type Spot = (i32, f32, f32);
+
 /// Where the things that can be named are: the page, and how far down it, 0..1.
 #[derive(Debug, Default)]
 pub(crate) struct Places {
-    named: HashMap<(Kind, String), (i32, f32)>,
+    named: HashMap<(Kind, String), Spot>,
     /// The bibliographies: a list of entries that begins with `[1]` and counts on.
-    lists: Vec<Vec<(i32, f32)>>,
+    lists: Vec<Vec<Spot>>,
 }
 
 /// The words that name something, longer ones before what they begin with.
@@ -134,14 +137,14 @@ fn is_caption(line: &TextLine, kind: Kind, end: usize, text: &[char]) -> bool {
 
 impl Places {
     /// Where something is that is named on `page`: a bibliography is the next one from there on.
-    fn find(&self, kind: Kind, number: &str, page: i32) -> Option<(i32, f32)> {
+    fn find(&self, kind: Kind, number: &str, page: i32) -> Option<Spot> {
         const FEWEST: usize = 3;
         if kind != Kind::Entry {
             return self.named.get(&(kind, number.to_owned())).copied();
         }
         let at = number.parse::<usize>().ok()?.checked_sub(1)?;
         let mut lists = self.lists.iter().filter(|list| list.len() >= FEWEST && at < list.len());
-        lists.clone().find(|list| list.last().is_some_and(|(last, _)| *last >= page)).or_else(|| lists.next_back()).map(|list| list[at])
+        lists.clone().find(|list| list.last().is_some_and(|(last, ..)| *last >= page)).or_else(|| lists.next_back()).map(|list| list[at])
     }
 
     /// Adds what a page has.
@@ -152,23 +155,24 @@ impl Places {
         for line in &lines.lines {
             let text: Vec<char> = line.text.chars().collect();
             let top = (line.top / height - 0.01).max(0.0);
+            let left = line.left / lines.width.max(1.0);
             if let Some((kind, number, _)) = name_at(&text, 0).filter(|(kind, _, end)| is_caption(line, *kind, *end, &text)) {
                 if matches!(kind, Kind::Figure | Kind::Table | Kind::Algorithm) {
                     let y = if kind == Kind::Figure { (line.bottom / height + 0.02 - SHOWN).max(0.0) } else { top };
-                    self.named.entry((kind, number)).or_insert((page, y));
+                    self.named.entry((kind, number)).or_insert((page, y, left));
                 }
             } else if text.first() == Some(&'[') {
                 // A line of the text may begin with such a number as well, but does not count on.
                 let number = number_at(&text, 1).filter(|(_, end)| text.get(*end) == Some(&']')).and_then(|(number, _)| number.parse::<usize>().ok());
                 match (number, self.lists.last_mut()) {
                     // One or two that were not told stand where the next one does.
-                    (Some(number), Some(list)) if number > list.len() && number <= list.len() + 3 => list.resize(number, (page, top)),
-                    (Some(1), _) => self.lists.push(vec![(page, top)]),
+                    (Some(number), Some(list)) if number > list.len() && number <= list.len() + 3 => list.resize(number, (page, top, left)),
+                    (Some(1), _) => self.lists.push(vec![(page, top, left)]),
                     _ => {}
                 }
             } else if numbered(&line.text).is_some() && line.text.chars().count() < 90 {
                 if let Some((number, _)) = number_at(&text, 0) {
-                    self.named.entry((Kind::Section, number)).or_insert((page, top));
+                    self.named.entry((Kind::Section, number)).or_insert((page, top, left));
                 }
             }
             // An equation has its number at the end of the line.
@@ -177,7 +181,7 @@ impl Places {
                 let numbered = number_at(&text, open + 1).filter(|(_, end)| *end == text.len() - 1);
                 let before: String = text[..open].iter().collect();
                 if let Some((number, _)) = numbered.filter(|_| before.trim().is_empty() || !is_wording(&before)) {
-                    self.named.entry((Kind::Equation, number)).or_insert((page, (line.top / height - 0.06).max(0.0)));
+                    self.named.entry((Kind::Equation, number)).or_insert((page, (line.top / height - 0.06).max(0.0), left));
                 }
             }
         }
@@ -210,7 +214,7 @@ impl Document {
         let Some(text) = PageText::load(&loaded) else { return Vec::new() };
         let signs: Vec<char> = (0..text.count()).map(|index| char::from_u32(text.unicode(index)).unwrap_or('\u{fffd}')).collect();
         names_in(&signs).into_iter().filter_map(|(kind, number, start, length)| {
-            let (target, y) = places.find(kind, &number, page)?;
+            let (target, y, x) = places.find(kind, &number, page)?;
             let rects: Vec<PageRect> = text.rects(start as i32, length as i32).into_iter().filter(|rect| rect.width > 0.0 && rect.height > 0.0).collect();
             // A caption does not lead to itself.
             let first = rects.first()?;
@@ -219,7 +223,7 @@ impl Document {
                 Kind::Equation => (first.y - y - 0.06).abs() < 0.015,
                 _ => (first.y - y - 0.01).abs() < 0.01,
             };
-            (!itself).then(|| PlacedLink { rects, link: PageLink::page(target, y) })
+            (!itself).then(|| PlacedLink { rects, link: PageLink::page(target, (x, y)) })
         }).collect()
     }
 }
@@ -252,7 +256,7 @@ mod tests {
             line("2.1 What Was Known", 700.0), line("[5] is cited here", 720.0),
         ] });
         places.read(1, &PageLines { width: 600.0, height: 1000.0, lines: vec![line("Table 2. Results", 200.0), line("[1] A. Author. A Title. 2001.", 400.0), line("[2] B. Author.", 420.0), line("[9] in a text", 425.0), line("[3] C. Author.", 440.0), line("Figure 1: Again.", 800.0)] });
-        let at = |kind, number: &str| places.find(kind, number, 0).map(|(page, y)| (page, (y * 100.0).round()));
+        let at = |kind, number: &str| places.find(kind, number, 0).map(|(page, y, _)| (page, (y * 100.0).round()));
         assert_eq!(at(Kind::Figure, "1"), Some((0, 23.0)));
         assert_eq!(at(Kind::Equation, "3"), Some((0, 54.0)));
         assert_eq!(at(Kind::Equation, "4"), None);

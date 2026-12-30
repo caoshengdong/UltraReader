@@ -115,6 +115,19 @@ function revealMatch(view: ViewRef, page: number, rect: PageRect) {
     readerRefs.main?.scrollToIndex({ index: spreadIndexOf(page + 1), viewOffset: -(top - readerSize().height * 0.3), animated: true });
 }
 
+readerRefs.reveal = (page, spot) => {
+  const frame = pageFrame(page);
+  const top = toShown({ ...spot, width: 0, height: 0 }, rotation()).y * frame.height + frame.top + PAGE_PADDING;
+  const view = readerSize().height;
+  if (viewMode() !== "single") {
+    if (top > view * 0.7)
+      readerRefs.main?.scrollToIndex({ index: spreadIndexOf(page + 1), viewOffset: -(top - view * 0.2), animated: true });
+  } else if (top < scrollOffset.y || top > scrollOffset.y + view * 0.8) {
+    scrollOffset.y = Math.max(0, Math.min(scrollOffset.max, top - view * 0.2));
+    readerRefs.single?.scrollTo({ x: 0, y: scrollOffset.y, animated: false });
+  }
+};
+
 /** The highlight whose color and note are shown, by its id, or an empty text. */
 export const activeHighlight = signal("");
 /** The space between the screens of pages below each other: `gap-4`. */
