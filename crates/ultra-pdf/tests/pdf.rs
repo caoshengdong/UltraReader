@@ -564,3 +564,32 @@ fn a_paper_is_read_column_by_column() {
     let link = paper.link_at(0, PagePoint::new(0.42, 0.095)).unwrap();
     assert!(link.page == 1 && (link.x - 325.0 / 612.0).abs() < 0.002 && (link.y - 532.0 / 792.0).abs() < 0.002, "{link:?}");
 }
+
+#[test]
+fn a_turned_and_cut_page_tells_where_a_word_was_set() {
+    let folder = std::env::temp_dir().join(format!("ultrareader-sheet-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (turn, cut) in [(0, ""), (90, ""), (270, "/CropBox [50 100 550 700]"), (180, "/CropBox [50 100 550 700]")] {
+        let content = "BT /F1 20 Tf 200 500 Td (Landscape) Tj ET";
+        let bodies = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] {cut} /Rotate {turn} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        ];
+        let (mut pdf, mut table) = (String::from("%PDF-1.4\n"), String::from("xref\n0 6\n0000000000 65535 f \n"));
+        for (at, body) in bodies.iter().enumerate() {
+            table += &format!("{:010} 00000 n \n", pdf.len());
+            pdf += &format!("{} 0 obj\n{body}\nendobj\n", at + 1);
+        }
+        let start = pdf.len();
+        pdf += &format!("{table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n");
+        let path = folder.join(format!("{turn}.pdf"));
+        std::fs::write(&path, pdf).unwrap();
+        let document = Document::open(&path, "").unwrap();
+        let rect = document.search(0, "Landscape")[0].rects[0];
+        let (x, y) = document.on_sheet(0, point(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)).unwrap();
+        assert!((x - 248.0).abs() < 8.0 && (y - (792.0 - 507.0)).abs() < 6.0, "{turn}: {x} {y}");
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}

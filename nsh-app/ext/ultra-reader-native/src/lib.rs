@@ -644,8 +644,8 @@ impl Pdf {
     /// or empty for one that is found. Returns the file's name and the line, as `main.tex:12`.
     pub async fn edit_source(path: String, page: u32, x: f64, y: f64, editor: String) -> Result<String, String> {
         blocking(move || {
-            let (width, height) = pdf::page_sizes().get(page as usize).map(|size| (f64::from(size.width), f64::from(size.height))).ok_or("没有这一页")?;
-            let (file, line) = source::find(Path::new(&path), page, x * width, y * height)?;
+            let (x, y) = pdf::document().and_then(|document| document.on_sheet(page as i32, ultra_pdf::PagePoint::new(x as f32, y as f32))).ok_or("没有这一页")?;
+            let (file, line) = source::find(Path::new(&path), page, x, y)?;
             if !source::edit(&editor, &file, line)? {
                 // No editor is known that takes a line: the system's program shows the file at its start.
                 outside(&file, false)?;

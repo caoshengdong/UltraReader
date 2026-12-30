@@ -402,6 +402,25 @@ headless("a paper is read column by column", async () => {
   expect(app.storage().notes).toBe("{}");
 });
 
+headless("a paper from right to left begins with its right column", async () => {
+  const app = await openFixture("columns.pdf", { width: 1200, height: 800 });
+  await app.waitFor("第 1 页");
+  const middle = () => {
+    const [whole, view] = [app.layout("id:page-text-1"), app.layout("id:single-page-viewport")];
+    return whole && view ? (view.x + view.width / 2 - whole.x) / whole.width : -1;
+  };
+  await app.keyboard.press("mod+,");
+  await app.press("从右往左翻页");
+  await app.press("关闭设置");
+  await app.keyboard.press("v");
+  await app.waitUntil(() => middle() > 0.4 && middle() < 0.45);
+  for (let step = 0; step < 6 && middle() < 0.5; step++) {
+    await app.keyboard.press("space");
+    await app.wait(80);
+  }
+  expect(middle()).toBeGreaterThan(0.6);
+});
+
 headless("the page that fills the window is the current one", async () => {
   const app = await openFixture("book.pdf", { width: 1200, height: 800 });
   await app.waitFor("第 1 页，共 6 页");

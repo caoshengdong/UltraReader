@@ -153,6 +153,8 @@ unsafe extern "C" {
     pub fn FPDF_DeviceToPage(page: *mut Page, start_x: c_int, start_y: c_int, size_x: c_int, size_y: c_int,
                              rotate: c_int, device_x: c_int, device_y: c_int,
                              page_x: *mut c_double, page_y: *mut c_double) -> c_int;
+    pub fn FPDFPage_GetMediaBox(page: *mut Page, left: *mut f32, bottom: *mut f32, right: *mut f32, top: *mut f32) -> c_int;
+    pub fn FPDF_GetPageBoundingBox(page: *mut Page, rect: *mut RectF) -> c_int;
     pub fn FPDFBitmap_CreateEx(width: c_int, height: c_int, format: c_int, first_scan: *mut c_void,
                                stride: c_int) -> *mut Bitmap;
     pub fn FPDFBitmap_FillRect(bitmap: *mut Bitmap, left: c_int, top: c_int, width: c_int, height: c_int,

@@ -955,6 +955,21 @@ impl Document {
         printed_area(&image)
     }
 
+    /// A point of the shown page on the sheet it was set on, in points from that one's top left corner:
+    /// as it lies before the page is turned or cut to what is shown.
+    pub fn on_sheet(&self, page: i32, point: PagePoint) -> Option<(f64, f64)> {
+        let pdfium = pdfium();
+        let page = Page::load(&pdfium, self, page)?;
+        let (x, y) = page.position(point);
+        let mut sheet = sys::RectF::default();
+        // SAFETY: the page is loaded, and the results are written to the numbers given.
+        let known = unsafe {
+            sys::FPDFPage_GetMediaBox(page.get(), &mut sheet.left, &mut sheet.bottom, &mut sheet.right, &mut sheet.top) != 0
+                || sys::FPDF_GetPageBoundingBox(page.get(), &mut sheet) != 0
+        };
+        known.then(|| (x - f64::from(sheet.left.min(sheet.right)), f64::from(sheet.top.max(sheet.bottom)) - y))
+    }
+
     /// The link at a point of a page: one of the document's own, or else an address written in
     /// the text.
     pub fn link_at(&self, page: i32, point: PagePoint) -> Option<PageLink> {
