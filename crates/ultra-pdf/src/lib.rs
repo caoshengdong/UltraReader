@@ -150,8 +150,35 @@ pub struct TextSelection {
 }
 
 /// A link leads to a page of the document, or to an address outside it and then `page` is -1.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PageLink {
     pub page: i32,
     pub address: String,
+    /// How far down that page it leads, 0..1. 0 where the document does not say.
+    pub y: f32,
+}
+
+impl PageLink {
+    fn page(page: i32, y: f32) -> Self {
+        Self { page, address: String::new(), y }
+    }
+
+    fn address(address: String) -> Self {
+        Self { page: -1, address, y: 0.0 }
+    }
+}
+
+/// A link with its place on the page. `y` of the link is left at 0: [`Document::link_at`] tells it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedLink {
+    pub rects: Vec<PageRect>,
+    pub link: PageLink,
+}
+
+impl PlacedLink {
+    /// Whether the middle of `rect` is on the link.
+    fn covers(&self, rect: &PageRect) -> bool {
+        let (x, y) = (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
+        self.rects.iter().any(|own| x >= own.x && x <= own.x + own.width && y >= own.y && y <= own.y + own.height)
+    }
 }

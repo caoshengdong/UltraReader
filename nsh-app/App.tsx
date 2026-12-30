@@ -14,6 +14,7 @@ import { loadLibrary, recentDocuments } from "./src/library";
 import { loadNotes } from "./src/notes";
 import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
+import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
 import { StatsDialog, StatusLine } from "./src/status";
 import { keepPreferences, loadPreferences } from "./src/preferences";
@@ -75,10 +76,13 @@ function App() {
   keymap.bind("h", () => highlightSelection());
   keymap.bind("g", toggleGestures);
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
+  keymap.bind("l", () => void openHints());
   keymap.bind("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
+    else if (hints().length > 0)
+      closeHints();
     else if (gestureSetupOpen())
       void closeGestureSetup(false);
     else if (searchOpen())
@@ -159,6 +163,7 @@ function App() {
       <LinkDialog />
       <StatsDialog />
       <Palette />
+      <If when={hints().length > 0}><HintKeys /></If>
       <Toaster />
     </View>
   );

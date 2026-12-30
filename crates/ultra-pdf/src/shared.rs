@@ -112,7 +112,12 @@ pub fn select_json(page: i32, from_x: f32, from_y: f32, to_x: f32, to_y: f32, wo
     )
 }
 
-/// `{"page","address"}`, or `null` where there is no link.
+/// `[{"rects","page","address"}]`: the links of a page, for showing where they are.
+pub fn links_json(page: i32) -> String {
+    document().map_or_else(|| json::links(&[]), |document| document.links_json(page))
+}
+
+/// `{"page","address","y"}`, or `null` where there is no link.
 pub fn link_json(page: i32, x: f32, y: f32) -> String {
     document().map_or_else(|| json::link(None), |document| document.link_json(page, x, y))
 }

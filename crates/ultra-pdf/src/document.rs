@@ -14,7 +14,7 @@ use crate::unicode::{to_utf8, to_utf16};
 use crate::words::{LineBox, TOLERANCE, Words};
 use crate::{
     Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
-    PageSize, PixelOrder, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
+    PageSize, PixelOrder, PlacedLink, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
 };
 
 /// The lock on PDFium, which the whole process shares. Whoever holds one may call PDFium, and
@@ -179,6 +179,9 @@ impl Drop for Page<'_> {
     }
 }
 
+/// More links than this on one page are not listed.
+pub(crate) const MAX_LINKS: usize = 2000;
+
 /// The text of a loaded page.
 struct PageText<'a> {
     page: &'a Page<'a>,
@@ -194,6 +197,39 @@ impl<'a> PageText<'a> {
 
     fn get(&self) -> *mut sys::TextPage {
         self.handle.as_ptr()
+    }
+}
+
+/// Left, top, right and bottom in the page's own measure.
+type Area = (f64, f64, f64, f64);
+
+/// Hands over every address written in a text, with its rectangles, until `each` answers false.
+/// The address itself is only read where it is asked for.
+fn web_links(text: &PageText<'_>, mut each: impl FnMut(&[Area], &dyn Fn() -> String) -> bool) {
+    // SAFETY: the text is loaded.
+    let Some(handle) = NonNull::new(unsafe { sys::FPDFLink_LoadWebLinks(text.get()) }) else { return };
+    let links = WebLinks { handle, _text: PhantomData };
+    let handle = links.handle.as_ptr();
+    // SAFETY: the links are loaded; an index out of range is answered with nothing.
+    for index in 0..unsafe { sys::FPDFLink_CountWebLinks(handle) } {
+        let rects: Vec<Area> = (0..unsafe { sys::FPDFLink_CountRects(handle, index) })
+            .filter_map(|part| {
+                let (mut left, mut top, mut right, mut bottom) = (0.0, 0.0, 0.0, 0.0);
+                // SAFETY: the results are written to the numbers given.
+                let found = unsafe { sys::FPDFLink_GetRect(handle, index, part, &mut left, &mut top, &mut right, &mut bottom) };
+                (found != 0).then_some((left, top, right, bottom))
+            })
+            .collect();
+        let address = || {
+            let length = unsafe { sys::FPDFLink_GetURL(handle, index, null_mut(), 0) };
+            let mut buffer = vec![0u16; length.max(1) as usize];
+            // SAFETY: the buffer has room for `length` characters, or PDFium is told that there is none.
+            unsafe { sys::FPDFLink_GetURL(handle, index, buffer.as_mut_ptr(), length.max(0)) };
+            to_utf8(until_zero(&buffer))
+        };
+        if !each(&rects, &address) {
+            return;
+        }
     }
 }
 
@@ -860,50 +896,103 @@ impl Document {
             if !destination.is_null() {
                 let target = unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) };
                 if target >= 0 {
-                    return Some(PageLink { page: target, address: String::new() });
+                    return Some(PageLink::page(target, self.destination_height(&pdfium, target, destination)));
                 }
             }
-            if !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } == sys::PDFACTION_URI {
-                let bytes = unsafe { sys::FPDFAction_GetURIPath(document, action, null_mut(), 0) };
-                let mut address = vec![0u8; bytes as usize];
-                // SAFETY: the buffer is as large as PDFium is told.
-                unsafe { sys::FPDFAction_GetURIPath(document, action, address.as_mut_ptr().cast(), bytes) };
-                address.truncate(address.iter().position(|byte| *byte == 0).unwrap_or(address.len()));
-                if !address.is_empty() {
-                    return Some(PageLink { page: -1, address: String::from_utf8_lossy(&address).into_owned() });
-                }
+            if let Some(address) = self.action_address(&pdfium, action) {
+                return Some(PageLink::address(address));
             }
         }
 
         // An address written in the text, without a link of its own.
         let text = PageText::load(&page)?;
-        // SAFETY: the text is loaded.
-        let links = WebLinks { handle: NonNull::new(unsafe { sys::FPDFLink_LoadWebLinks(text.get()) })?, _text: PhantomData };
-        let links_handle = links.handle.as_ptr();
-        let mut index = 0;
-        // SAFETY: the links are loaded; an index out of range is answered with nothing.
-        while index < unsafe { sys::FPDFLink_CountWebLinks(links_handle) } {
-            let mut part = 0;
-            while part < unsafe { sys::FPDFLink_CountRects(links_handle, index) } {
-                let (mut left, mut top, mut right, mut bottom) = (0.0, 0.0, 0.0, 0.0);
-                // SAFETY: the results are written to the numbers given.
-                let found = unsafe {
-                    sys::FPDFLink_GetRect(links_handle, index, part, &mut left, &mut top, &mut right, &mut bottom)
-                } != 0;
-                part += 1;
-                if !found || x < left || x > right || y < bottom || y > top {
-                    continue;
-                }
-                let length = unsafe { sys::FPDFLink_GetURL(links_handle, index, null_mut(), 0) };
-                let mut buffer = vec![0u16; length.max(1) as usize];
-                // SAFETY: the buffer has room for `length` characters, or PDFium is told that
-                // there is none.
-                unsafe { sys::FPDFLink_GetURL(links_handle, index, buffer.as_mut_ptr(), length.max(0)) };
-                return Some(PageLink { page: -1, address: to_utf8(until_zero(&buffer)) });
+        let mut found = None;
+        web_links(&text, |rects, address| {
+            let hit = rects.iter().any(|(left, top, right, bottom)| !(x < *left || x > *right || y < *bottom || y > *top));
+            if hit {
+                found = Some(PageLink::address(address()));
             }
-            index += 1;
+            !hit
+        });
+        found
+    }
+
+    /// The links of a page and where they are, those over others last. What leads nowhere is left out.
+    pub fn links(&self, page: i32) -> Vec<PlacedLink> {
+        if let Some(links) = self.second(page).and_then(|second| second.links(page)) {
+            return links;
         }
-        None
+        let pdfium = pdfium();
+        let document = self.handle.as_ptr();
+        let Some(page) = Page::load(&pdfium, self, page) else { return Vec::new() };
+        let mut links = Vec::new();
+        let (mut position, mut link) = (0, null_mut());
+        // SAFETY: the lock is held, the document is open and the page loaded; `link` is set where
+        // PDFium answers with one.
+        while links.len() < MAX_LINKS && unsafe { sys::FPDFLink_Enumerate(page.get(), &mut position, &mut link) } != 0 {
+            if link.is_null() {
+                continue;
+            }
+            let mut area = sys::RectF { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
+            if unsafe { sys::FPDFLink_GetAnnotRect(link, &mut area) } == 0 {
+                continue;
+            }
+            let action = unsafe { sys::FPDFLink_GetAction(link) };
+            let elsewhere = !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_GOTO;
+            let destination = if elsewhere { null_mut() } else { unsafe { sys::FPDFLink_GetDest(document, link) } };
+            let target = if destination.is_null() { -1 } else { unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) } };
+            let leads = if target >= 0 {
+                PageLink::page(target, 0.0)
+            } else if let Some(address) = self.action_address(&pdfium, action) {
+                PageLink::address(address)
+            } else {
+                continue;
+            };
+            let rect = page.rect(area.left.into(), area.top.into(), area.right.into(), area.bottom.into());
+            links.push(PlacedLink { rects: vec![rect], link: leads });
+        }
+        if let Some(text) = PageText::load(&page) {
+            web_links(&text, |rects, address| {
+                let rects: Vec<_> = rects.iter().map(|(left, top, right, bottom)| page.rect(*left, *top, *right, *bottom)).collect();
+                // An address is often written on a link that leads to it.
+                if links.len() < MAX_LINKS && !rects.is_empty() && !rects.iter().any(|rect| links.iter().any(|other| other.covers(rect))) {
+                    links.push(PlacedLink { rects, link: PageLink::address(address()) });
+                }
+                links.len() < MAX_LINKS
+            });
+        }
+        links
+    }
+
+    /// The address an action opens, if it opens one.
+    fn action_address(&self, _: &Pdfium, action: *mut sys::Action) -> Option<String> {
+        // SAFETY: the lock is held, and the action is one of the open document or null.
+        if action.is_null() || unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_URI {
+            return None;
+        }
+        let document = self.handle.as_ptr();
+        let bytes = unsafe { sys::FPDFAction_GetURIPath(document, action, null_mut(), 0) };
+        let mut address = vec![0u8; bytes as usize];
+        // SAFETY: the buffer is as large as PDFium is told.
+        unsafe { sys::FPDFAction_GetURIPath(document, action, address.as_mut_ptr().cast(), bytes) };
+        address.truncate(address.iter().position(|byte| *byte == 0).unwrap_or(address.len()));
+        (!address.is_empty()).then(|| String::from_utf8_lossy(&address).into_owned())
+    }
+
+    /// How far down its page a destination is, 0..1.
+    fn destination_height(&self, pdfium: &Pdfium, page: i32, destination: *mut sys::Dest) -> f32 {
+        let (mut has_x, mut has_y, mut has_zoom, mut x, mut y, mut zoom) = (0, 0, 0, 0.0, 0.0, 0.0);
+        // SAFETY: the lock is held, the destination is one of the open document, and the results
+        // are written to the numbers given.
+        let known = unsafe {
+            sys::FPDFDest_GetLocationInPage(destination, &mut has_x, &mut has_y, &mut has_zoom, &mut x, &mut y, &mut zoom)
+        } != 0;
+        if !known || has_y == 0 {
+            return 0.0;
+        }
+        let Some(page) = Page::load(pdfium, self, page) else { return 0.0 };
+        let x = if has_x == 0 { 0.0 } else { f64::from(x) };
+        page.rect(x, y.into(), x, y.into()).y.clamp(0.0, 1.0)
     }
 
     /// [`Document::outline`] as JSON: `[{"title","page","depth"}]`.
@@ -922,7 +1011,12 @@ impl Document {
         json::selection(&self.select(page, PagePoint::new(from_x, from_y), PagePoint::new(to_x, to_y), word))
     }
 
-    /// [`Document::link_at`] as JSON: `{"page","address"}`, or `null` where there is no link.
+    /// [`Document::links`] as JSON: `[{"rects","page","address"}]`.
+    pub fn links_json(&self, page: i32) -> String {
+        json::links(&self.links(page))
+    }
+
+    /// [`Document::link_at`] as JSON: `{"page","address","y"}`, or `null` where there is no link.
     pub fn link_json(&self, page: i32, x: f32, y: f32) -> String {
         json::link(self.link_at(page, PagePoint::new(x, y)).as_ref())
     }

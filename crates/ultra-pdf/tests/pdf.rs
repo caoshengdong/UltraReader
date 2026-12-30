@@ -140,6 +140,16 @@ fn the_content_of_a_pdf_is_read() {
     let outside = document.link_at(0, point(0.2, 0.575)).expect("a link can lead to a website");
     assert!(outside.page == -1 && outside.address == "https://example.com/book", "a link can lead to a website");
     assert!(document.link_at(0, point(0.9, 0.9)).is_none(), "an empty place is no link");
+    assert!((0.0..=1.0).contains(&inside.y), "a link tells how far down its page it leads");
+    let links = document.links(0);
+    assert_eq!(links.iter().map(|placed| (placed.link.page, placed.link.address.as_str())).collect::<Vec<_>>(),
+               [(5, ""), (-1, "https://example.com/book")], "the links of a page are listed");
+    for placed in &links {
+        let rect = &placed.rects[0];
+        let there = document.link_at(0, point(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)).expect("a listed link is there");
+        assert_eq!((there.page, there.address), (placed.link.page, placed.link.address.clone()), "a listed link is there");
+    }
+    assert!(document.links(99).is_empty(), "a page that is not there has no links");
 
     let locked = Document::open(fixture("locked.pdf"), "").expect_err("a locked PDF should ask for its password");
     assert!(locked.password_needed() && locked.failure == OpenFailure::PasswordMissing && locked.code() == 2);
@@ -224,7 +234,7 @@ fn one_document_is_shared_by_the_process() {
     assert_eq!(parsed(shared::select_json(1, x, y, x, y, true))["text"], "golden");
 
     // The engine is chosen for the open document and for those opened later.
-    let answers = || (search_all("golden"), shared::link_json(0, 0.25, 0.49), shared::content_box_json(1));
+    let answers = || (search_all("golden"), (shared::link_json(0, 0.25, 0.49), shared::links_json(0)), shared::content_box_json(1));
     let by_pdfium = answers();
     assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, Engine::Pdfium));
     shared::set_engine(Engine::PdfiumRs);

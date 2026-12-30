@@ -7,6 +7,7 @@ import { changeChapter } from "./chapters";
 import { settingsOpen } from "./chrome";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import { recentDocuments } from "./library";
+import { openHints } from "./links";
 import { notes } from "./notes";
 import { copySelection, highlightSelection, selectShownPages } from "./reader";
 import { openSearch, setQuery } from "./search";
@@ -49,6 +50,7 @@ export const COMMANDS: Command[] = [
   { title: tr("复制选中的文字"), shortcut: "mod-c", run: () => void copySelection(), when: () => selection() !== null },
   { title: tr("高亮选中的文字"), shortcut: "h", run: () => highlightSelection(), when: () => selection() !== null },
   { title: tr("选中本页全部文字"), shortcut: "mod-a", run: selectShownPages, when: reading },
+  { title: tr("用键盘打开链接"), shortcut: "l", run: () => void openHints(), when: reading },
   { title: tr("单页"), shortcut: "mod-1", run: () => setPageLayout("single"), when: reading },
   { title: tr("双页"), shortcut: "mod-2", run: () => setPageLayout("double"), when: reading },
   { title: tr("双页，封面单独一页"), shortcut: "mod-3", run: () => setPageLayout("cover"), when: reading },

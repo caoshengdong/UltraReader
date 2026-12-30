@@ -178,11 +178,23 @@ impl OpenBook {
         }
     }
 
-    /// `{"page", "address"}` like the link of a PDF: a page from 0, or -1 with an address.
+    /// `[{"rects", "page", "address"}]`: the links of a page.
+    pub fn links(&self, page: u32) -> String {
+        let links: Vec<Value> = self.typeset.links(page as usize).into_iter().map(|(rect, link)| {
+            let (page, address) = match link {
+                Link::Url(address) => (-1, address),
+                Link::Page { page, .. } => (page as i64, String::new()),
+            };
+            json!({"rects": rects(&[rect]), "page": page, "address": address})
+        }).collect();
+        Value::from(links).to_string()
+    }
+
+    /// `{"page", "address", "y"}` like the link of a PDF: a page from 0, or -1 with an address.
     pub fn link(&self, page: u32, x: f32, y: f32) -> String {
         match self.typeset.link(page as usize, x, y) {
-            Some(Link::Url(address)) => json!({"page": -1, "address": address}).to_string(),
-            Some(Link::Page { page, .. }) => json!({"page": page, "address": ""}).to_string(),
+            Some(Link::Url(address)) => json!({"page": -1, "address": address, "y": 0}).to_string(),
+            Some(Link::Page { page, y }) => json!({"page": page, "address": "", "y": y}).to_string(),
             None => "null".to_owned(),
         }
     }

@@ -3,6 +3,7 @@ import { headless, openFixture } from "./src/test-support";
 import { chaptersOf } from "./src/chapters";
 import { rank } from "./src/palette";
 import { lastDays, streak } from "./src/stats";
+import { hintNames, previewPlace } from "./src/links";
 import { shownHeadings } from "./src/outline";
 import { keeps } from "./src/search";
 import { formatTime } from "./src/status";
@@ -167,4 +168,41 @@ headless("the outline folds, unfolds and is filtered", async () => {
   expect(shownHeadings(outline, new Set([1]), "")).toEqual([0, 1, 3, 4]);
   expect(shownHeadings(outline, new Set([0, 1]), "")).toEqual([0, 4]);
   expect(shownHeadings(outline, new Set([0]), "a TWO")).toEqual([3]);
+});
+
+headless("a link shows what it leads to while the pointer rests on it", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  // Every link has a name for the keyboard, and the pointer finds it there.
+  await app.hover("id:page-text-1");
+  await app.keyboard.press("l");
+  await app.waitFor("id:hint-a");
+  await app.waitFor("id:hint-s");
+  await app.hover("id:hint-a");
+  await app.waitFor("id:link-preview-page");
+  await app.hover("id:hint-s");
+  await app.waitFor("text:https://example.com/book");
+  await app.hover("id:progress");
+  await app.waitUntil(() => app.count("id:link-preview") === 0);
+  await app.keyboard.press("a");
+  await app.waitFor("第 6 页，共 6 页");
+  expect(app.count("id:hint-a")).toBe(0);
+  await app.keyboard.press("mod+[");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("l");
+  await app.waitFor("id:hint-a");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:hint-a") === 0);
+
+  expect(hintNames(3)).toEqual(["a", "s", "d"]);
+  const many = hintNames(150);
+  expect(new Set(many).size).toBe(150);
+  expect(many.every((name) => name.length === 2)).toBe(true);
+
+  const page = { width: 600, height: 800 };
+  const card = { width: 520, height: 230 };
+  expect(previewPlace({ x: 300, y: 100 }, page, card)).toEqual({ left: 72, top: 118, width: 520, height: 230 });
+  expect(previewPlace({ x: 300, y: 700 }, page, card).top).toBe(700 - 18 - 230);
+  // On a small page the card is smaller.
+  expect(previewPlace({ x: 10, y: 100 }, { width: 200, height: 220 }, card)).toEqual({ left: 8, top: 118, width: 184, height: 94 });
 });

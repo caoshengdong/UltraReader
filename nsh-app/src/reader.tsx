@@ -9,7 +9,7 @@ import {
 import { PageImage, Pdf } from "ultra-reader-native";
 import {
   canGoBack, changePage, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
-  goBack, goToPage, jumpToPage, keepPosition, linkRequest, outline, pageColors, pageDimensions, pages, pageShift,
+  goBack, goToPage, jumpToPage, keepPosition, outline, pageColors, pageDimensions, pages, pageShift,
   readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
@@ -18,6 +18,8 @@ import {
   notesAsMarkdown, removeHighlight, toggleBookmark, updateHighlight,
 } from "./notes";
 import type { HighlightColor } from "./notes";
+import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
+import type { PointedLink } from "./links";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
@@ -225,16 +227,6 @@ export function highlightSelection(color: HighlightColor = highlightColor()) {
 const inside = (rect: PageRect, point: { x: number; y: number }) =>
   point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
 
-async function followLink(page: number, point: { x: number; y: number }) {
-  const link = JSON.parse(await Pdf.link(page, point.x, point.y)) as { page: number; address: string } | null;
-  if (!link)
-    return;
-  if (link.page >= 0)
-    jumpToPage(link.page + 1);
-  else if (/^(https?|mailto):/i.test(link.address))
-    linkRequest.set(link.address);
-}
-
 export async function copySelection() {
   const text = selection()?.text;
   if (!text)
@@ -247,6 +239,7 @@ export async function copySelection() {
 function PageOverlay(props: { index: () => number; size: () => { width: number; height: number } }) {
   let start: { x: number; y: number } | null = null;
   let dragged = false;
+  const pointed = signal<PointedLink | null>(null);
   const place = (position: { x: number; y: number }): PagePlace => {
     const share = (value: number, size: number) => Math.max(0, Math.min(1, value / Math.max(1, size)));
     return { page: props.index(), ...toPage(share(position.x, props.size().width), share(position.y, props.size().height), rotation()) };
@@ -255,7 +248,16 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   return (
     <View
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
-      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: "text" }}
+      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: pointed() ? "pointer" : "text" }}
+      onMouseEnter={() => void linksOf(props.index())}
+      onMouseMove={({ position, pressedButton }) => {
+        const point = place(position);
+        const link = pressedButton === null ? linkUnder(props.index(), point) : null;
+        // The card stays where it opened while the pointer moves along its link.
+        if (link !== (pointed()?.link ?? null))
+          pointed.set(link && { link, point, at: position });
+      }}
+      onMouseLeave={() => pointed.set(null)}
       onTouchStart={(event) => {
         // A finger scrolls; only the mouse and the pen select.
         dragged = false;
@@ -310,6 +312,11 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           {selected().map((rect) => <Mark rect={rect} testID="selected-text" color="#3b82f659" />)}
         </View>
       </If>
+      <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
+      <LinkPreview
+        pointed={pointed} index={props.index} size={props.size} pixelRatio={pixelRatio}
+        colors={() => COLOR_NUMBERS[pageColors()]} paper={() => PAPER[pageColors()]}
+      />
     </View>
   );
 }

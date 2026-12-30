@@ -132,6 +132,10 @@ unsafe extern "C" {
     pub fn FPDFAction_GetURIPath(document: *mut Document, action: *mut Action, buffer: *mut c_void,
                                  buflen: c_ulong) -> c_ulong;
     pub fn FPDFDest_GetDestPageIndex(document: *mut Document, dest: *mut Dest) -> c_int;
+    pub fn FPDFDest_GetLocationInPage(dest: *mut Dest, has_x: *mut c_int, has_y: *mut c_int, has_zoom: *mut c_int,
+                                      x: *mut f32, y: *mut f32, zoom: *mut f32) -> c_int;
+    pub fn FPDFLink_Enumerate(page: *mut Page, position: *mut c_int, link: *mut *mut Link) -> c_int;
+    pub fn FPDFLink_GetAnnotRect(link: *mut Link, rect: *mut RectF) -> c_int;
     pub fn FPDFLink_GetLinkAtPoint(page: *mut Page, x: c_double, y: c_double) -> *mut Link;
     pub fn FPDFLink_GetDest(document: *mut Document, link: *mut Link) -> *mut Dest;
     pub fn FPDFLink_GetAction(link: *mut Link) -> *mut Action;

@@ -402,7 +402,15 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
-    /// Returns the link at a point of a page as JSON, or `null`.
+    /// Returns the links of a page and where they are as JSON: `[{rects, page, address}]`.
+    pub async fn links(page: u32) -> Result<String, String> {
+        blocking(move || match books::current() {
+            Some(book) => book.links(page),
+            None => pdf::links_json(page as i32),
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Returns the link at a point of a page as JSON, `{page, address, y}`, or `null`.
     pub async fn link(page: u32, x: f32, y: f32) -> Result<String, String> {
         blocking(move || Ok(match books::current() {
             Some(book) => book.link(page, x, y),
