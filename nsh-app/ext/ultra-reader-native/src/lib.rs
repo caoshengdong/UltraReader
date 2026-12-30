@@ -396,6 +396,19 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Shows the system's open dialog and returns the text of the chosen file, or an empty text.
+    pub async fn pick_text(title: String, kind: String, extension: String) -> Result<String, String> {
+        const MOST: u64 = 64 << 20;
+        let picked = pick_paths(OpenDialog::files().title(title).filter(FileFilter::new(kind, [extension]))).await?;
+        let Some(path) = picked.into_iter().flatten().next() else { return Ok(String::new()) };
+        blocking(move || {
+            if std::fs::metadata(&path).map_err(|error| error.to_string())?.len() > MOST {
+                return Err("文件太大".to_owned());
+            }
+            std::fs::read_to_string(&path).map_err(|error| error.to_string())
+        }).await.map_err(|error| error.to_string())?
+    }
+
     /// Shows the system's folder dialog. Returns the chosen path, or an empty text.
     pub async fn pick_folder(title: String) -> Result<String, String> {
         let picked = pick_paths(OpenDialog::folders().title(title)).await?;

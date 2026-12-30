@@ -16,13 +16,25 @@ let marks: Record<string, Record<string, Mark>> = {};
 /** What the next letter does. */
 export const marking = signal<"off" | "set" | "go">("off");
 
+const read = (saved: unknown): typeof marks => typeof saved !== "object" || saved === null ? {} : Object.fromEntries(
+  Object.entries(saved as typeof marks).filter(([, own]) => typeof own === "object" && own !== null)
+    .map(([id, own]) => [id, Object.fromEntries(Object.entries(own).filter(([, mark]) => Number.isInteger(mark?.page) && mark.page > 0))]));
+
 export async function loadMarks() {
   try {
-    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as typeof marks | null;
-    marks = Object.fromEntries(Object.entries(saved ?? {}).filter(([, own]) => typeof own === "object" && own !== null));
+    marks = read(JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}"));
   } catch {
     // Unreadable marks are none.
   }
+}
+
+/** Joins the marks of a backup to those there are, which stay. */
+export function joinMarks(saved: unknown) {
+  const others = read(saved);
+  for (const [id, own] of Object.entries(marks))
+    others[id] = { ...others[id], ...own };
+  marks = others;
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(marks)).catch(() => undefined);
 }
 
 export const startMark = (what: "set" | "go") => {

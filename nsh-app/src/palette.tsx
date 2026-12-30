@@ -10,6 +10,7 @@ import { openHints } from "./links";
 import { exportNotes, saveMarkedCopy } from "./notebook";
 import { notes } from "./notes";
 import { reload } from "./watch";
+import { openBackup, saveBackup } from "./backup";
 import { startMark } from "./marks";
 import { openInfo } from "./info";
 import { openDictionary } from "./dictionary";
@@ -112,6 +113,8 @@ export const COMMANDS: Command[] = [
   { title: tr("从左往右翻页"), run: () => rightToLeft.set(false), when: () => reading() && rightToLeft() },
   { title: tr("记下位置"), shortcut: "m", run: () => startMark("set"), when: reading },
   { title: tr("回到记下的位置"), run: () => startMark("go"), when: reading },
+  { title: tr("备份阅读记录"), run: () => void saveBackup() },
+  { title: tr("恢复阅读记录"), run: () => void openBackup() },
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },

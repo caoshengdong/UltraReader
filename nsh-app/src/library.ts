@@ -92,6 +92,22 @@ export function forget(id: string) {
   void save();
 }
 
+/** Joins the documents of a backup to those known: of each, what was read last counts. Returns how many it told of. */
+export function joinLibrary(saved: unknown) {
+  const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map(complete);
+  const joined = new Map(library().map((item) => [item.id, item]));
+  for (const other of others) {
+    const own = joined.get(other.id);
+    if (!own)
+      joined.set(other.id, other);
+    else if (other.readAt > own.readAt)
+      joined.set(other.id, { ...other, path: own.path || other.path });
+  }
+  library.set([...joined.values()].sort((a, b) => b.readAt - a.readAt).slice(0, MAX_DOCUMENTS));
+  void save();
+  return others.length;
+}
+
 /** Returns a function that brings everything back. */
 export function forgetAll() {
   const before = library();

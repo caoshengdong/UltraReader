@@ -1,4 +1,5 @@
 import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
+import { openBackup, saveBackup } from "./backup";
 import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
@@ -355,6 +356,13 @@ export function SettingsPanel() {
         <Section title={t("PDF 引擎")}>
           <Switch label={t("使用 pdfium-rs（实验性）")} checked={rustEngine()} onChange={({ checked }) => setRustEngine(checked)} />
           <Caption>{t("用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。")}</Caption>
+        </Section>
+        <Section title={t("阅读记录")}>
+          <View class="flex-row gap-2">
+            <Button label={t("备份…")} accessibilityLabel={t("备份阅读记录")} size="small" onPress={() => void saveBackup()} />
+            <Button label={t("恢复…")} accessibilityLabel={t("恢复阅读记录")} size="small" onPress={() => void openBackup()} />
+          </View>
+          <Caption>{t("进度、笔记、统计和书架存成一个文件，可以带到另一台电脑。恢复时只会并入，不会删掉现有的记录。")}</Caption>
         </Section>
         <If when={recentDocuments().length > 0}>
           <Section title={t("最近打开")}>

@@ -48,16 +48,30 @@ const scanning = signal(false);
 
 const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item !== "") : [];
 
+function read(value: unknown): Shelf {
+  const saved = value as Partial<Shelf> | null;
+  const files = Array.isArray(saved?.files) ? saved.files : [];
+  return {
+    folders: texts(saved?.folders), favorites: texts(saved?.favorites), hidden: texts(saved?.hidden),
+    sort: SORTS.find((sort) => sort === saved?.sort) ?? "recent",
+    files: files.filter((file) => typeof file?.path === "string" && file.path !== "" && typeof file.title === "string")
+      .map((file) => ({ path: file.path, title: file.title, author: typeof file.author === "string" ? file.author : "", added: Number(file.added) || 0 })),
+  };
+}
+
+/** Joins the folders and favorites of a backup to those there are. */
+export function joinShelf(saved: unknown) {
+  const [own, other] = [shelf(), read(saved)];
+  const join = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+  change({
+    folders: join(own.folders, other.folders), favorites: join(own.favorites, other.favorites), hidden: join(own.hidden, other.hidden),
+    files: [...own.files, ...other.files.filter(({ path }) => !own.files.some((file) => file.path === path))],
+  });
+}
+
 export async function loadShelf() {
   try {
-    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as Partial<Shelf> | null;
-    const files = Array.isArray(saved?.files) ? saved.files : [];
-    shelf.set({
-      folders: texts(saved?.folders), favorites: texts(saved?.favorites), hidden: texts(saved?.hidden),
-      sort: SORTS.find((sort) => sort === saved?.sort) ?? "recent",
-      files: files.filter((file) => typeof file?.path === "string" && file.path !== "" && typeof file.title === "string")
-        .map((file) => ({ path: file.path, title: file.title, author: typeof file.author === "string" ? file.author : "", added: Number(file.added) || 0 })),
-    });
+    shelf.set(read(JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}")));
   } catch {
     // An unreadable shelf is an empty one.
   }

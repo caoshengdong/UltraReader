@@ -49,19 +49,35 @@ export function dayKey(date: Date) {
 
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 
+function read(value: unknown): Stats {
+  const saved = value as Partial<Stats> | null;
+  const days = Object.entries(saved?.days ?? {}).filter(([day]) => /^\d{4}-\d\d-\d\d$/.test(day))
+    .map(([day, item]) => [day, { seconds: count(item?.seconds), pages: count(item?.pages) }] as const);
+  const documents = Object.entries(saved?.documents ?? {}).map(([id, item]) => [id, {
+    seconds: count(item?.seconds), pages: count(item?.pages), share: count(item?.share), days: count(item?.days),
+    lastDay: typeof item?.lastDay === "string" ? item.lastDay : "",
+  }] as const);
+  return { days: Object.fromEntries(days), documents: Object.fromEntries(documents) };
+}
+
 export async function loadStats() {
   try {
-    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as Partial<Stats> | null;
-    const days = Object.entries(saved?.days ?? {}).filter(([day]) => /^\d{4}-\d\d-\d\d$/.test(day))
-      .map(([day, item]) => [day, { seconds: count(item?.seconds), pages: count(item?.pages) }] as const);
-    const documents = Object.entries(saved?.documents ?? {}).map(([id, item]) => [id, {
-      seconds: count(item?.seconds), pages: count(item?.pages), share: count(item?.share), days: count(item?.days),
-      lastDay: typeof item?.lastDay === "string" ? item.lastDay : "",
-    }] as const);
-    stats.set({ days: Object.fromEntries(days), documents: Object.fromEntries(documents) });
+    stats.set(read(JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}")));
   } catch {
     // Unreadable statistics are the same as none.
   }
+}
+
+/** Joins the statistics of a backup: of a day or a document that both know, the longer time counts, as one mostly holds the other. */
+export function joinStats(saved: unknown) {
+  if (typeof saved !== "object" || saved === null)
+    return;
+  const other = read(saved);
+  const join = <T extends ReadingTime>(own: Record<string, T>, more: Record<string, T>) => ({
+    ...own, ...Object.fromEntries(Object.entries(more).filter(([key, item]) => item.seconds > (own[key]?.seconds ?? -1))),
+  });
+  stats.set({ days: join(stats().days, other.days), documents: join(stats().documents, other.documents) });
+  void saveStats();
 }
 
 let saving: ReturnType<typeof setTimeout> | undefined;

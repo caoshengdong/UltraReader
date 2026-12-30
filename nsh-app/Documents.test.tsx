@@ -152,3 +152,50 @@ headless("the marks are written into a copy of the PDF, which shows them", async
   expect(await size(target)).toBeGreaterThan(await size(fixturePath("book.pdf")));
   expect(JSON.parse(await Pdf.open(target, "")).pages.length).toBe(6);
 });
+
+headless("the records are written into a file and joined to those of another computer", async () => {
+  let written = "";
+  const native = { "ultra-reader-native": { "Pdf.save": (_title: string, _name: string, _kind: string, _extension: string, text: string) => {
+    written = text;
+    return "/tmp/backup.json";
+  } } };
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", native) });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("pagedown");
+  await app.waitFor("第 2 页，共 6 页");
+  await app.keyboard.press("mod+d");
+  await app.waitUntil(() => (app.storage().notes ?? "").includes('"page":1'));
+  await app.press("阅读设置");
+  await app.press("备份阅读记录");
+  await app.waitUntil(() => written !== "");
+  const other = JSON.parse(written) as { format: string; kept: Record<string, string> };
+  expect(other.format).toBe("ultrareader-backup");
+
+  // On the other computer the same book has a bookmark of its own, and is further on.
+  const [book] = JSON.parse(other.kept.library ?? app.storage().library) as { id: string; page: number; readAt: number }[];
+  const again = await open("./App.tsx", {
+    ...reading, storage: {
+      library: JSON.stringify([{ ...book, page: 5, readAt: book.readAt + 1000 }]),
+      notes: JSON.stringify({ [book.id]: { bookmarks: [{ page: 3, title: "Mine", createdAt: 1 }], highlights: [], crop: false } }),
+      theme: "dark",
+    },
+    modules: picking("book.pdf", { "ultra-reader-native": { "Pdf.pickText": () => written } }),
+  });
+  await again.waitFor("选择文件");
+  await again.press("阅读设置");
+  await again.press("恢复阅读记录");
+  await again.waitFor("text:已恢复阅读记录");
+  const joined = Object.values(storage(again, "notes"))[0] as { bookmarks: { page: number }[] };
+  expect(joined.bookmarks.map(({ page }) => page).join()).toBe("1,3");
+  expect(storage(again, "library")[0].page).toBe(5);
+  expect(again.storage().theme).toBe("dark");
+});
+
+headless("a file that is no backup changes nothing", async () => {
+  const app = await open("./App.tsx", { ...reading, modules: picking("", { "ultra-reader-native": { "Pdf.pickText": () => "[1, 2]" } }) });
+  await app.waitFor("选择文件");
+  await app.press("阅读设置");
+  await app.press("恢复阅读记录");
+  await app.waitFor("text:这不是 UltraReader 的备份文件");
+});

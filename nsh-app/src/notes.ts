@@ -219,6 +219,26 @@ export function moveNotes(id: string, located: Located) {
     notes.set(all[id]);
 }
 
+/** Joins the notes of a backup to those there are. A highlight or bookmark that is here stays as it is. */
+export function joinNotes(saved: unknown) {
+  if (typeof saved !== "object" || saved === null || Array.isArray(saved))
+    return;
+  const joined = { ...all };
+  for (const [id, value] of Object.entries(saved)) {
+    const other = complete(value as Partial<DocumentNotes>);
+    const own = joined[id];
+    joined[id] = !own ? other : {
+      ...own,
+      bookmarks: [...own.bookmarks, ...other.bookmarks.filter(({ page }) => !own.bookmarks.some((item) => item.page === page))].sort((a, b) => a.page - b.page),
+      highlights: [...own.highlights, ...other.highlights.filter(({ id: name }) => !own.highlights.some((item) => item.id === name))]
+        .sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0)),
+    };
+  }
+  all = joined;
+  notes.set(all[openId] ?? EMPTY);
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+}
+
 /** The file of a document was written anew: its notes stay with it. */
 export function renameNotes(from: string, to: string) {
   if (from === to || !all[from])
