@@ -346,6 +346,13 @@ pub(crate) struct Viewport {
     pub pixel_ratio: f32,
 }
 
+/// The side of an image in pixels: that of its `place` on the screen where `drawn` is all but
+/// that. A place is whole points wide and high, so the shape of the page is not quite its shape,
+/// and an image a pixel or two smaller is stretched to it: every letter on the page is blurred.
+pub fn whole_place(drawn: u32, place: u32, pixel_ratio: f32) -> u32 {
+    if place > 0 && drawn.abs_diff(place) as f32 <= 2.0 * pixel_ratio.max(1.0) { place } else { drawn }
+}
+
 /// The pixels of a page of that size in points, `sideways` when it is turned by a quarter.
 pub(crate) fn image_size((page_width, page_height): (f32, f32), sideways: bool, viewport: &Viewport) -> (i32, i32) {
     let oriented_width = if sideways { page_height } else { page_width };
@@ -356,8 +363,12 @@ pub(crate) fn image_size((page_width, page_height): (f32, f32), sideways: bool, 
     scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_width);
     scale = lesser(scale, MAXIMUM_IMAGE_SIDE as f32 / oriented_height);
     scale = lesser(scale, (MAXIMUM_IMAGE_PIXELS as f32 / (oriented_width * oriented_height)).sqrt());
-    (((oriented_width * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE),
-     ((oriented_height * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE))
+    let side = |length: f32, place: i32| {
+        let place = (place as f32 * clamped(viewport.zoom, 0.5, 4.0) * viewport.pixel_ratio).round() as i32;
+        let drawn = ((length * scale).ceil() as i32).clamp(1, MAXIMUM_IMAGE_SIDE);
+        whole_place(drawn as u32, place.clamp(0, MAXIMUM_IMAGE_SIDE) as u32, viewport.pixel_ratio) as i32
+    };
+    (side(oriented_width, viewport.width), side(oriented_height, viewport.height))
 }
 
 /// A bitmap of PDFium, destroyed when dropped. It draws into memory that is not its own.
@@ -949,6 +960,21 @@ mod tests {
             assert_eq!(sys::FPDF_GetPageCount(document), 1);
             sys::FPDF_CloseDocument(document);
         }
+    }
+
+    #[test]
+    fn an_image_has_the_pixels_of_its_place() {
+        let view = |width, height, pixel_ratio| Viewport { width, height, zoom: 1.0, pixel_ratio };
+        // A page of A4 in a place of whole points, which is not quite its shape.
+        for (width, height) in [(670, 948), (671, 949), (595, 842), (333, 471)] {
+            for ratio in [1.0, 1.5, 2.0, 3.0] {
+                let wanted = ((width as f32 * ratio).round() as i32, (height as f32 * ratio).round() as i32);
+                assert_eq!(image_size((595.276, 841.89), false, &view(width, height, ratio)), wanted);
+                assert_eq!(image_size((841.89, 595.276), true, &view(width, height, ratio)), wanted);
+            }
+        }
+        // In a place of another shape the page keeps its own.
+        assert_eq!(image_size((600.0, 800.0), false, &view(600, 600, 2.0)), (900, 1200));
     }
 
     #[test]

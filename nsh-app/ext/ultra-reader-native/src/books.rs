@@ -142,7 +142,10 @@ impl OpenBook {
         let (across, down) = if turned { (page_height, page_width) } else { (page_width, page_height) };
         let scale = (width as f32 / across).min(height as f32 / down) * pixel_ratio;
         let pixels = |length: f32| (length * scale).round().clamp(1.0, 8192.0) as u32;
-        let (drawn_width, drawn_height) = (pixels(page_width), pixels(page_height));
+        let place = |length: u32| (length as f32 * pixel_ratio).round() as u32;
+        let (wide, high) = if turned { (place(height), place(width)) } else { (place(width), place(height)) };
+        let drawn_width = ultra_pdf::whole_place(pixels(page_width), wide, pixel_ratio);
+        let drawn_height = ultra_pdf::whole_place(pixels(page_height), high, pixel_ratio);
         // The page colors of a PDF: white, a cool paper, and the dark page.
         let colors = match colors {
             1 => Colors { paper: [217, 236, 246], ink: [42, 54, 67], link: [28, 92, 170], dim_pictures: false },
@@ -280,6 +283,24 @@ mod tests {
 
     /// The books share the settings and the open book, so what uses them goes one after the other.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    /// An image of any other size is stretched, which blurs the letters.
+    #[test]
+    fn a_page_has_the_pixels_of_its_place_on_the_screen() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        typeset(&json!({}));
+        let book = open(&sample("sample.epub")).unwrap();
+        for (width, height) in [(670, 950), (671, 951), (500, 708)] {
+            for ratio in [1.0, 1.5, 2.0] {
+                let wanted = ((width as f32 * ratio).round() as u32, (height as f32 * ratio).round() as u32);
+                let (pixels, across, down) = book.render(1, width, height, 0, ratio, 0).unwrap();
+                assert_eq!((across, down), wanted);
+                assert_eq!(pixels.len(), across as usize * down as usize * 4);
+                let (_, across, down) = book.render(1, height, width, 90, ratio, 0).unwrap();
+                assert_eq!((down, across), wanted);
+            }
+        }
+    }
 
     #[test]
     fn every_kind_of_book_opens_and_shows_its_pages() {
