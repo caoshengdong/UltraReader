@@ -1,4 +1,5 @@
 import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
+import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
@@ -25,7 +26,7 @@ import { TypesetSection } from "./typesetting";
 import { ProgressLine } from "./status";
 import { statsOpen } from "./stats";
 import { Logo } from "./logo";
-import { Sideways } from "./parts";
+import { formatDay, interfaceWidth, Sideways } from "./parts";
 import { GlyphButton } from "./icons";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
@@ -40,12 +41,6 @@ function Hint(props: { label: string; shortcut?: string }) {
       <TooltipLabel label={props.label} shortcut={props.shortcut} />
     </Tooltip>
   );
-}
-
-/** The width the interface has, which is the window's height while it is turned sideways. */
-function interfaceWidth() {
-  const size = windowState()?.contentBounds.size ?? { width: 1200, height: 800 };
-  return screenRotation() % 180 === 0 ? size.width : size.height;
 }
 
 function ToolButton(props: {
@@ -116,6 +111,7 @@ export function ReaderToolbar() {
       >
         <View class="flex-1 flex-row items-center gap-2" style={{ minWidth: 0 }}>
           <If when={hasDocument()}>
+            <ToolButton icon="house" label={t("书架")} shortcut="mod-b" selected={shelfOpen} onPress={toggleShelf} />
             <ToolButton
               icon="menu" label={t("显示或隐藏侧栏")} shortcut="mod-t" selected={showSidebar}
               onPress={() => showSidebar.update((shown) => !shown)}
@@ -377,22 +373,6 @@ export function SettingsPanel() {
   );
 }
 
-/** When something was, in a few words. */
-export function formatDay(time: number, now = new Date()) {
-  if (time === 0)
-    return "";
-  const date = new Date(time);
-  const midnight = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
-  if (days === 0)
-    return t("今天 {0}:{1}", date.getHours(), String(date.getMinutes()).padStart(2, "0"));
-  if (days === 1)
-    return t("昨天");
-  // Each language writes a date its own way: its table orders the month, the day and the year.
-  return date.getFullYear() === now.getFullYear() ? t("{0}月{1}日", date.getMonth() + 1, date.getDate())
-    : t("{0}年{1}月{2}日", date.getFullYear(), date.getMonth() + 1, date.getDate());
-}
-
 function RecentDocuments(props: { onOpen?: () => void }) {
   return (
     <View>
@@ -483,6 +463,12 @@ export function LinkDialog() {
 
 export function ReaderEmpty() {
   return (
+    <If when={!loading() && documentError() === "" && books().length > 0} else={<NoDocument />}><Shelf /></If>
+  );
+}
+
+function NoDocument() {
+  return (
     <View class="flex-1 items-center justify-center gap-6 p-6">
       <If when={loading()}><Progress indeterminate label={t("正在打开")} /></If>
       <If when={!loading() && documentError() !== ""}>
@@ -511,12 +497,7 @@ function StartScreen() {
       >
         <Shortcut keys="mod-o" />
       </Button>
-      <If when={recentDocuments().length > 0}>
-        <View class="gap-2 border-t border-border pt-6" style={{ width: Math.min(440, interfaceWidth() - 48) }}>
-          <Caption>{t("最近打开")}</Caption>
-          <RecentDocuments />
-        </View>
-      </If>
+      <Button class="self-center" label={t("添加放书的文件夹…")} variant="ghost" onPress={() => void addFolder()} />
     </View>
   );
 }
@@ -544,7 +525,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["r", tr("PDF 顺时针旋转")], ["shift-r", tr("PDF 逆时针旋转")], ["mod-r", tr("窗口逆时针旋转")],
     ["mod-shift-r", tr("窗口顺时针旋转")], ["mod-0", tr("窗口方向复位")],
   ]],
-  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-o", tr("打开文件")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
+  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-b", tr("书架")], ["mod-o", tr("打开文件")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
 ];
 
 export function ShortcutsDialog() {

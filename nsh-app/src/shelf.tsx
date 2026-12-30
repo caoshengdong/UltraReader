@@ -1,0 +1,323 @@
+import { t, tr } from "./i18n";
+import { computed, Image, List, signal, Storage, Text, View } from "nsh";
+import { Menu } from "nsh/desktop";
+import { Button, Caption, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
+import { Pdf } from "ultra-reader-native";
+import { forget, forgetAll, library } from "./library";
+import { formatDay, interfaceWidth } from "./parts";
+import { errorText, openKnown, pages, pickPdf } from "./store";
+
+const STORAGE_KEY = "shelf";
+const COVER_WIDTH = 124;
+const COVER_HEIGHT = 178;
+const TILE_WIDTH = COVER_WIDTH + 20;
+const TILE_HEIGHT = COVER_HEIGHT + 62;
+
+export const SORTS = ["recent", "title", "author", "added", "progress"] as const;
+export type Sort = typeof SORTS[number];
+const SORT_NAMES: Record<Sort, string> = { recent: tr("最近阅读"), title: tr("书名"), author: tr("作者"), added: tr("最近加入"), progress: tr("阅读进度") };
+export const FILTERS = ["all", "reading", "unread", "done", "favorite"] as const;
+export type Filter = typeof FILTERS[number];
+const FILTER_NAMES: Record<Filter, string> = { all: tr("全部"), reading: tr("在读"), unread: tr("未读"), done: tr("读完"), favorite: tr("收藏") };
+
+/** A file in one of the reader's folders. */
+interface ShelfFile { path: string; title: string; author: string; added: number }
+interface Shelf { folders: string[]; files: ShelfFile[]; favorites: string[]; hidden: string[]; sort: Sort }
+
+/** A book on the shelf: one that was read, or one of a folder. */
+export interface ShelfBook {
+  path: string;
+  title: string;
+  author: string;
+  /** The id it was remembered by, or an empty text while it was not opened. */
+  id: string;
+  page: number;
+  pageCount: number;
+  readAt: number;
+  added: number;
+  favorite: boolean;
+}
+
+const EMPTY: Shelf = { folders: [], files: [], favorites: [], hidden: [], sort: "recent" };
+const shelf = signal<Shelf>(EMPTY);
+export const shelfOpen = signal(false);
+export const toggleShelf = () => shelfOpen.update((open) => !open);
+const query = signal("");
+const filter = signal<Filter>("all");
+const scanning = signal(false);
+
+const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item !== "") : [];
+
+export async function loadShelf() {
+  try {
+    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as Partial<Shelf> | null;
+    const files = Array.isArray(saved?.files) ? saved.files : [];
+    shelf.set({
+      folders: texts(saved?.folders), favorites: texts(saved?.favorites), hidden: texts(saved?.hidden),
+      sort: SORTS.find((sort) => sort === saved?.sort) ?? "recent",
+      files: files.filter((file) => typeof file?.path === "string" && file.path !== "" && typeof file.title === "string")
+        .map((file) => ({ path: file.path, title: file.title, author: typeof file.author === "string" ? file.author : "", added: Number(file.added) || 0 })),
+    });
+  } catch {
+    // An unreadable shelf is an empty one.
+  }
+}
+
+function change(changes: Partial<Shelf>) {
+  shelf.update((before) => ({ ...before, ...changes }));
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(shelf())).catch(() => undefined);
+}
+
+/** Every book there is, each once: what was read knows more about itself than what lies in a folder. */
+export const books = computed<ShelfBook[]>(() => {
+  const { files, favorites, hidden } = shelf();
+  const known = library().filter(({ path }) => path !== "");
+  const liked = new Set(favorites);
+  const taken = new Set(known.map(({ path }) => path));
+  const away = new Set(hidden);
+  const authors = new Map(files.map((file) => [file.path, file]));
+  return [
+    ...known.map((item): ShelfBook => ({
+      path: item.path, title: item.title, author: authors.get(item.path)?.author ?? "", id: item.id, page: item.page, pageCount: item.pageCount,
+      readAt: item.readAt, added: authors.get(item.path)?.added ?? item.readAt, favorite: liked.has(item.path),
+    })),
+    ...files.filter(({ path }) => !taken.has(path) && !away.has(path)).map((file): ShelfBook => ({
+      ...file, id: "", page: 0, pageCount: 0, readAt: 0, favorite: liked.has(file.path),
+    })),
+  ];
+});
+
+const share = (book: ShelfBook) => book.pageCount === 0 ? 0 : Math.min(1, book.page / book.pageCount);
+const isDone = (book: ShelfBook) => book.pageCount > 0 && book.page >= book.pageCount;
+
+/** The books that pass, in order. */
+export function arrange(all: ShelfBook[], words: string, wanted: Filter, sort: Sort) {
+  const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const passes = (book: ShelfBook) => {
+    const text = `${book.title} ${book.author} ${book.path.slice(book.path.lastIndexOf("/") + 1)}`.toLowerCase();
+    return parts.every((part) => text.includes(part)) && (wanted === "all" || (wanted === "favorite" ? book.favorite
+      : wanted === "unread" ? book.id === "" : wanted === "done" ? isDone(book) : book.id !== "" && !isDone(book)));
+  };
+  const byTitle = (a: ShelfBook, b: ShelfBook) => a.title.localeCompare(b.title, undefined, { numeric: true });
+  const order: Record<Sort, (a: ShelfBook, b: ShelfBook) => number> = {
+    recent: (a, b) => b.readAt - a.readAt || b.added - a.added || byTitle(a, b),
+    title: byTitle,
+    // A book that names no author comes last.
+    author: (a, b) => Number(a.author === "") - Number(b.author === "") || a.author.localeCompare(b.author) || byTitle(a, b),
+    added: (a, b) => b.added - a.added || byTitle(a, b),
+    progress: (a, b) => share(b) - share(a) || byTitle(a, b),
+  };
+  return all.filter(passes).sort(order[sort]);
+}
+
+/** Looks for new books in the reader's folders, and lets go of those that are gone. */
+export async function rescan() {
+  const { folders } = shelf();
+  if (folders.length === 0 || scanning())
+    return;
+  scanning.set(true);
+  try {
+    const before = new Map(shelf().files.map((file) => [file.path, file]));
+    const found = new Map<string, ShelfFile>();
+    for (const folder of folders) {
+      for (const file of JSON.parse(await Pdf.scan(folder)) as { path: string; name: string; changed: number }[])
+        found.set(file.path, before.get(file.path) ?? { path: file.path, title: file.name, author: "", added: file.changed });
+    }
+    // A folder on a disk that is not there now keeps its books.
+    if (found.size > 0 || before.size === 0)
+      change({ files: [...found.values()] });
+  } catch (error) {
+    toast({ id: "shelf", title: t("无法读取文件夹"), description: errorText(error), kind: "error" });
+  } finally {
+    scanning.set(false);
+  }
+}
+
+export async function addFolder() {
+  try {
+    const folder = await Pdf.pickFolder(t("选择放书的文件夹"));
+    if (folder === "")
+      return;
+    const before = books().length;
+    if (!shelf().folders.includes(folder))
+      change({ folders: [...shelf().folders, folder] });
+    await rescan();
+    toast({ id: "shelf", title: t("书架新增 {0} 本", Math.max(0, books().length - before)), timeout: 2500 });
+  } catch (error) {
+    toast({ id: "shelf", title: t("无法读取文件夹"), description: errorText(error), kind: "error" });
+  }
+}
+
+function removeFolder(folder: string) {
+  const inside = (path: string) => path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+  const folders = shelf().folders.filter((other) => other !== folder);
+  change({ folders, files: shelf().files.filter(({ path }) => !inside(path)), hidden: shelf().hidden.filter((path) => !inside(path)) });
+  void rescan();
+}
+
+/** Takes a book off the shelf. Its file stays where it is. */
+function putAway(book: ShelfBook) {
+  if (book.id !== "")
+    forget(book.id);
+  if (shelf().files.some(({ path }) => path === book.path))
+    change({ hidden: [...shelf().hidden, book.path] });
+}
+
+const toggleFavorite = ({ path }: ShelfBook) => change({
+  favorites: shelf().favorites.includes(path) ? shelf().favorites.filter((other) => other !== path) : [...shelf().favorites, path],
+});
+
+export function openBook(book: ShelfBook) {
+  shelfOpen.set(false);
+  void openKnown({ path: book.path, title: book.title });
+}
+
+interface About { title: string; author: string; cover: string }
+
+/** The covers seen lately, by path. An empty one is that of a file that has none. */
+const covers = new Map<string, About>();
+const MOST_COVERS = 300;
+/** Covers are made one after another, the one asked for last first: it is the one that is looked at. */
+const wanted: { path: string; tell: (about: About) => void }[] = [];
+let making = false;
+
+async function makeCovers() {
+  if (making)
+    return;
+  making = true;
+  for (let next = wanted.pop(); next; next = wanted.pop()) {
+    const { path, tell } = next;
+    const about = covers.get(path) ?? await Pdf.cover(path).then((text) => JSON.parse(text) as About, () => ({ title: "", author: "", cover: "" }));
+    covers.set(path, about);
+    if (covers.size > MOST_COVERS)
+      covers.delete(covers.keys().next().value ?? "");
+    // The file knows its title better than its name does.
+    const file = shelf().files.find((item) => item.path === path);
+    if (file && ((about.title !== "" && about.title !== file.title) || (about.author ?? "") !== file.author))
+      change({ files: shelf().files.map((item) => item === file ? { ...item, title: about.title || item.title, author: about.author ?? "" } : item) });
+    tell(about);
+  }
+  making = false;
+}
+
+const COVER_COLORS = ["#3b5b8c", "#5b4b8a", "#2f6f6a", "#8a4b5b", "#6b6a3a", "#4a5568"];
+
+function Cover(props: { book: ShelfBook }) {
+  const { path } = props.book;
+  const about = signal<About | null>(covers.get(path) ?? null);
+  if (!about()) {
+    const request = { path, tell: (told: About) => about.set(told) };
+    wanted.push(request);
+    void makeCovers();
+  }
+  const color = COVER_COLORS[[...path].reduce((sum, letter) => (sum * 31 + (letter.codePointAt(0) ?? 0)) >>> 0, 7) % COVER_COLORS.length];
+  return (
+    <View class="items-center justify-end" style={{ width: COVER_WIDTH, height: COVER_HEIGHT }}>
+      <If when={(about()?.cover ?? "") !== ""} else={
+        <View class="self-stretch flex-1 p-3 shadow-md" style={{ backgroundColor: color }}>
+          <Text class="text-sm font-semibold" style={{ color: "#ffffff", numberOfLines: 6 }}>{props.book.title}</Text>
+        </View>
+      }>
+        <Image src={about()?.cover ?? undefined} style={{ width: COVER_WIDTH, height: COVER_HEIGHT, objectFit: "contain", objectPosition: "bottom" }} />
+      </If>
+    </View>
+  );
+}
+
+function Tile(props: { book: () => ShelfBook }) {
+  const book = props.book;
+  const showMenu = (at?: { x: number; y: number }) => void Menu.popup([
+    { label: t("打开"), onSelect: () => openBook(book()) },
+    { label: book().favorite ? t("取消收藏") : t("收藏"), onSelect: () => toggleFavorite(book()) },
+    { type: "separator" as const },
+    { label: t("从书架移除"), onSelect: () => putAway(book()) },
+  ], at);
+  return (
+    <View
+      role="button" accessibilityLabel={t("打开 {0}", book().title)} class="items-center gap-2 p-2 hover:bg-accent/60"
+      style={{ width: TILE_WIDTH, height: TILE_HEIGHT }} onPress={() => openBook(book())}
+      onContextMenu={({ pagePosition }) => showMenu(pagePosition)}
+    >
+      {book().path === "" ? null : <Cover book={book()} />}
+      <View class="self-stretch gap-1">
+        <Text class="text-xs text-foreground" style={{ numberOfLines: 2 }}>{`${book().favorite ? "★ " : ""}${book().title}`}</Text>
+        <If when={book().pageCount > 0} else={<Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{book().author || t("未读")}</Text>}>
+          <View class="flex-row items-center gap-2">
+            <View class="flex-1 bg-accent" style={{ height: 2 }}>
+              <View class="bg-primary" style={{ height: 2, width: `${share(book()) * 100}%` }} />
+            </View>
+            <Caption>{[`${Math.round(share(book()) * 100)}%`, formatDay(book().readAt)].filter(Boolean).join(" · ")}</Caption>
+          </View>
+        </If>
+      </View>
+      <View class="absolute" style={{ right: 4, top: 4 }}>
+        <IconButton icon="ellipsis" size="small" label={t("更多：{0}", book().title)} onPress={() => showMenu()} />
+      </View>
+    </View>
+  );
+}
+
+/** What the reader has: every book that was read or lies in one of the folders, with its cover. */
+export function Shelf() {
+  void rescan();
+  const columns = () => Math.max(2, Math.floor((interfaceWidth() - 48) / (TILE_WIDTH + 8)));
+  const shown = computed(() => arrange(books(), query(), filter(), shelf().sort));
+  const rows = computed(() => {
+    const count = columns();
+    return Array.from({ length: Math.ceil(shown().length / count) }, (_, row) => shown().slice(row * count, (row + 1) * count));
+  });
+  const showFolders = () => void Menu.popup([
+    { label: t("添加文件夹…"), onSelect: () => void addFolder() },
+    { label: t("重新扫描"), onSelect: () => void rescan() },
+    ...(shelf().folders.length > 0 ? [{ type: "separator" as const }] : []),
+    ...shelf().folders.map((folder) => ({ label: t("不再显示 {0}", folder), onSelect: () => removeFolder(folder) })),
+  ]);
+  return (
+    <View testID="shelf" class="flex-1 self-stretch" style={{ minHeight: 0 }}>
+      <View class="flex-row items-center gap-3 px-6 pt-5 pb-3" style={{ flexWrap: "wrap" }}>
+        <Title>{t("书架")}</Title>
+        <Caption>{t("{0} 本", shown().length)}</Caption>
+        <View class="flex-1" />
+        <View style={{ width: 200 }}>
+          <Input placeholder={t("搜索书名、作者")} accessibilityLabel={t("搜索书架")} value={query()} onChange={({ value }) => query.set(value)} />
+        </View>
+        <View style={{ width: 130 }}>
+          <Select
+            accessibilityLabel={t("排序")} value={shelf().sort} items={SORTS.map((value) => ({ value, label: t(SORT_NAMES[value]) }))}
+            onChange={({ value }) => change({ sort: value as Sort })}
+          />
+        </View>
+        <Button label={t("文件夹")} icon="folder" onPress={showFolders} />
+        <Button label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="plus" variant="primary" onPress={() => {
+          shelfOpen.set(false);
+          void pickPdf();
+        }} />
+        <If when={pages().length > 0}><IconButton icon="x" label={t("关闭书架")} onPress={() => shelfOpen.set(false)} /></If>
+      </View>
+      <View class="flex-row items-center px-6 pb-2">
+        <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
+          {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
+        </Tabs>
+        <View class="flex-1" />
+        <If when={library().length > 0}>
+          <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
+            const undo = forgetAll();
+            toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
+          }} />
+        </If>
+      </View>
+      <If when={shown().length > 0} else={
+        <View class="flex-1 items-center justify-center"><Caption>{scanning() ? t("正在查找…") : t("这里还没有书")}</Caption></View>
+      }>
+        <List
+          each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={TILE_HEIGHT + 12} contentClass="px-6 pb-6 gap-3"
+          keyExtractor={(row) => row.map(({ path }) => path).join("\n")}
+        >
+          {(row) => <View class="flex-row gap-2">{row().map((_, index) => <Tile book={() => row()[index] ?? NO_BOOK} />)}</View>}
+        </List>
+      </If>
+    </View>
+  );
+}
+
+const NO_BOOK: ShelfBook = { path: "", title: "", author: "", id: "", page: 0, pageCount: 0, readAt: 0, added: 0, favorite: false };

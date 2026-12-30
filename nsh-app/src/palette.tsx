@@ -9,6 +9,7 @@ import { recentDocuments } from "./library";
 import { openHints } from "./links";
 import { exportNotes } from "./notebook";
 import { notes } from "./notes";
+import { addFolder, toggleShelf } from "./shelf";
 import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { copySelection, highlightSelection, selectShownPages } from "./reader";
@@ -88,6 +89,8 @@ export const COMMANDS: Command[] = [
   { title: tr("停止自动阅读"), run: stopAutoRead, when: () => autoRead() !== "off" },
   { title: tr("阅读尺"), shortcut: "u", run: toggleRuler, when: reading },
   { title: tr("演示：全屏只显示页面"), shortcut: "f5", run: togglePresentation, when: reading },
+  { title: tr("书架"), shortcut: "mod-b", run: toggleShelf, when: reading },
+  { title: tr("添加放书的文件夹…"), run: () => void addFolder() },
   { title: tr("切换全屏"), shortcut: "mod-shift-f", run: toggleFullScreen },
   { title: tr("PDF 顺时针旋转"), shortcut: "r", run: rotateClockwise, when: reading },
   { title: tr("PDF 逆时针旋转"), shortcut: "shift-r", run: rotateCounterclockwise, when: reading },

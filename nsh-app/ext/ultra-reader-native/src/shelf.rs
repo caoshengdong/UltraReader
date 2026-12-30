@@ -1,0 +1,170 @@
+//! What the shelf shows of a file that is not open: its cover, and what it says of itself.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use ultra_typeset::model::{Block, BlockKind, Book, Kind, Section};
+use ultra_typeset::{Colors, Settings, Typeset};
+
+/// The largest cover, in pixels.
+const WIDTH: u32 = 264;
+const HEIGHT: u32 = 396;
+const MOST_FILES: usize = 5000;
+const DEEPEST: usize = 8;
+
+struct Picture {
+    pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
+fn encoded(picture: &Picture) -> Result<Vec<u8>, String> {
+    let mut encoded = Vec::new();
+    let mut encoder = png::Encoder::new(&mut encoded, picture.width, picture.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Balanced);
+    let mut writer = encoder.write_header().map_err(|error| error.to_string())?;
+    writer.write_image_data(&picture.pixels).map_err(|error| error.to_string())?;
+    writer.finish().map_err(|error| error.to_string())?;
+    Ok(encoded)
+}
+
+fn white() -> Colors {
+    Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false }
+}
+
+/// The cover the book names, or else its first page.
+fn book_cover(book: &Book) -> Option<Picture> {
+    let part = |kind: Kind, sections: Vec<Section>| Book {
+        title: String::new(), author: String::new(), language: book.language.clone(), kind, sections,
+        outline: Vec::new(), pictures: book.pictures.clone(), cover: None,
+    };
+    let drawn = |book: Book| {
+        let typeset = Typeset::new(Arc::new(book), Settings::default());
+        if typeset.page_count() == 0 {
+            return None;
+        }
+        let (width, height) = typeset.page_size(0);
+        let scale = (WIDTH as f32 / width).min(HEIGHT as f32 / height);
+        let (width, height) = ((width * scale).round().max(1.0) as u32, (height * scale).round().max(1.0) as u32);
+        Some(Picture { pixels: typeset.render(0, width, height, &white()), width, height })
+    };
+    let picture = book.cover.map(|cover| Block { kind: BlockKind::Picture(cover), ..Block::default() })
+        .and_then(|block| drawn(part(Kind::Pictures, vec![Section { name: String::new(), blocks: vec![block] }])));
+    if picture.is_some() {
+        return picture;
+    }
+    let first = book.sections.iter().find(|section| !section.blocks.is_empty())?;
+    // A page of it is enough: a chapter may be a whole book.
+    let blocks = first.blocks.iter().take(60).cloned().collect();
+    drawn(part(book.kind, vec![Section { name: first.name.clone(), blocks }]))
+}
+
+/// What a file says of itself, and its cover.
+fn read(path: &str) -> Result<(Value, Option<Picture>), String> {
+    if !crate::is_pdf(path) && crate::books::reads(path) {
+        let book = ultra_book::open(Path::new(path)).map_err(|error| format!("{error:?}"))?;
+        let kind = if book.kind == Kind::Pictures { "comic" } else { "book" };
+        return Ok((json!({"title": book.title.trim(), "author": book.author.trim(), "kind": kind}), book_cover(&book)));
+    }
+    let document = ultra_pdf::Document::open(path, "").map_err(|error| error.message)?;
+    let picture = document.render_page(0, WIDTH as i32, HEIGHT as i32, 0, 1.0, 0).ok()
+        .filter(|image| image.width > 0 && image.height > 0)
+        .map(|image| Picture { pixels: image.pixels.as_slice().to_vec(), width: image.width, height: image.height });
+    Ok((json!({"title": document.title(), "author": "", "kind": "pdf"}), picture))
+}
+
+/// `{"id", "title", "author", "kind", "cover": the file of the picture, or an empty text}`. It is made
+/// once and kept in `directory` under the name the document has by its content.
+pub fn cover(path: &str, directory: &Path) -> Result<(Value, Option<Vec<u8>>), String> {
+    let id = crate::fingerprint(path);
+    let (told, picture) = (directory.join(format!("{id}.json")), directory.join(format!("{id}.png")));
+    if let Some(known) = std::fs::read(&told).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok()) {
+        return Ok((known, std::fs::read(&picture).ok()));
+    }
+    let (mut about, drawn) = read(path)?;
+    about["id"] = json!(id);
+    let bytes = drawn.as_ref().map(encoded).transpose()?;
+    // Without a place to keep it, it is made again the next time.
+    if std::fs::create_dir_all(directory).is_ok() {
+        if let Some(bytes) = &bytes {
+            let _ = std::fs::write(&picture, bytes);
+        }
+        let _ = std::fs::write(&told, about.to_string());
+    }
+    Ok((about, bytes))
+}
+
+/// The books and PDFs in a folder and in those inside it: `[{"path", "name", "changed"}]`.
+/// Plain texts and archives are left out: most of them are no books.
+pub fn scan(folder: &str) -> Value {
+    let mut found: Vec<(PathBuf, u64)> = Vec::new();
+    let mut folders = vec![(PathBuf::from(folder), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            // Links are not followed: they may lead around in a circle.
+            let Ok(kind) = entry.file_type() else { continue };
+            if name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if kind.is_dir() {
+                if depth < DEEPEST {
+                    folders.push((path, depth + 1));
+                }
+                continue;
+            }
+            let extension = path.extension().map(|text| text.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let wanted = extension == "pdf" || (crate::books::extensions().contains(&extension.as_str()) && !matches!(extension.as_str(), "txt" | "zip"));
+            if !kind.is_file() || !wanted || found.len() >= MOST_FILES {
+                continue;
+            }
+            let changed = entry.metadata().and_then(|data| data.modified()).ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |time| time.as_millis() as u64);
+            found.push((path, changed));
+        }
+    }
+    found.sort();
+    found.into_iter().filter_map(|(path, changed)| {
+        let name = path.file_stem()?.to_string_lossy().into_owned();
+        Some(json!({"path": path.to_str()?, "name": name, "changed": changed}))
+    }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(name: &str) -> String {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/data").join(name).to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn every_kind_of_file_has_a_cover_that_is_kept() {
+        let directory = std::env::temp_dir().join(format!("ultrareader-covers-{}", std::process::id()));
+        for name in ["book.pdf", "books/sample.epub", "books/sample.fb2", "books/sample.mobi", "books/sample.cbz", "books/sample-gbk.txt"] {
+            let (about, picture) = cover(&data(name), &directory).unwrap();
+            let picture = picture.unwrap_or_else(|| panic!("{name} has no cover"));
+            assert!(picture.starts_with(b"\x89PNG"), "{name}");
+            let decoder = png::Decoder::new(std::io::Cursor::new(&picture)).read_info().unwrap();
+            let (width, height) = (decoder.info().width, decoder.info().height);
+            assert!(width <= WIDTH && height <= HEIGHT && width.max(height) > 150, "{name}: {width}x{height}");
+            assert_eq!(cover(&data(name), &directory).unwrap(), (about, Some(picture)), "{name}");
+        }
+        assert!(cover(&data("locked.pdf"), &directory).is_err());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_looked_through() {
+        let found = scan(&data(""));
+        let names: Vec<&str> = found.as_array().unwrap().iter().filter_map(|file| file["path"].as_str()?.rsplit('/').next()).collect();
+        assert!(names.contains(&"book.pdf") && names.contains(&"sample.epub"));
+        assert!(!names.contains(&"sample-gbk.txt") && !names.contains(&"hand.rgb"));
+        assert_eq!(scan("/no/such/folder"), json!([]));
+    }
+}

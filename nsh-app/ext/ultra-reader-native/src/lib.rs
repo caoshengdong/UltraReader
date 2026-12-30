@@ -11,6 +11,7 @@ use nsh_core::prelude::*;
 use ultra_pdf::{OpenFailure, shared as pdf};
 
 mod books;
+mod shelf;
 mod speech;
 
 /// Mirrors `UltraImage` in `src/ffi.cpp`: keep both in the same order.
@@ -377,6 +378,27 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Shows the system's folder dialog. Returns the chosen path, or an empty text.
+    pub async fn pick_folder(title: String) -> Result<String, String> {
+        let picked = pick_paths(OpenDialog::folders().title(title)).await?;
+        Ok(picked.into_iter().flatten().next().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
+    }
+
+    /// Returns the books and PDFs in a folder and in those inside it as JSON: `[{path, name, changed}]`.
+    pub async fn scan(folder: String) -> Result<String, String> {
+        blocking(move || shelf::scan(&folder).to_string()).await.map_err(|error| error.to_string())
+    }
+
+    /// Returns what a file says of itself and its cover as JSON: `{id, title, author, kind, cover}`,
+    /// where `cover` is a data URI or empty. The document that is open stays open.
+    pub async fn cover(path: String) -> Result<String, String> {
+        blocking(move || {
+            let (mut about, picture) = shelf::cover(&path, &data_home().join("ultrareader/covers"))?;
+            about["cover"] = picture.map(|bytes| format!("data:image/png;base64,{}", STANDARD.encode(bytes))).unwrap_or_default().into();
+            Ok(about.to_string())
+        }).await.map_err(|error| error.to_string())?
+    }
+
     /// Whether there is still a file at `path`.
     pub async fn exists(path: String) -> Result<bool, String> {
         blocking(move || PathBuf::from(path).is_file()).await.map_err(|error| error.to_string())
@@ -570,6 +592,10 @@ pub struct Gestures;
 
 /// Where applications keep their data on this system.
 fn data_home() -> PathBuf {
+    // The tests keep what they write apart from the reader's.
+    if let Some(place) = std::env::var_os("ULTRAREADER_DATA").filter(|place| !place.is_empty()) {
+        return PathBuf::from(place);
+    }
     let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
     if cfg!(target_os = "macos") {
         home.join("Library/Application Support")

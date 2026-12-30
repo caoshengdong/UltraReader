@@ -485,7 +485,7 @@ export async function pickPdf() {
 }
 
 /** Opens a document that was read before. */
-export async function openKnown({ path, title }: KnownDocument) {
+export async function openKnown({ path, title }: Pick<KnownDocument, "path" | "title">) {
   if (await Pdf.exists(path))
     return openPdfPath(path);
   toast({

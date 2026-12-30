@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
+import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
 import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
@@ -81,6 +82,7 @@ function App() {
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
   keymap.bind("l", () => void openHints());
   keymap.bind("s", toggleSpeech);
+  keymap.bind("mod+b", toggleShelf);
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
   keymap.bind("f5", togglePresentation);
@@ -88,6 +90,8 @@ function App() {
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
+    else if (shelfOpen())
+      shelfOpen.set(false);
     else if (hints().length > 0)
       closeHints();
     else if (gestureSetupOpen())
@@ -118,7 +122,7 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadShelf(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
     const keeping = [keepPreferences(), keepStats()];
     savePending = async () => {
       await Promise.all(keeping.map((save) => save()));
@@ -172,6 +176,9 @@ function App() {
         <View class="flex-1 min-h-0">
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
+          </If>
+          <If when={shelfOpen() && pages().length > 0}>
+            <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Shelf /></View>
           </If>
           <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
