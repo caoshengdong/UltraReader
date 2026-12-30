@@ -1,19 +1,22 @@
 import { t } from "./i18n";
+import { isBehind, keepRecord } from "./keep";
 import { signal, Storage } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf, Records } from "ultra-reader-native";
 import { saveWords } from "./dictionary";
-import { joinFromElsewhere, library, recall } from "./library";
+import { joinFromElsewhere, library, placeTime, recall } from "./library";
 import type { KnownDocument } from "./library";
-import { changeNotes, noteItems } from "./notes";
+import { changeNotes, isNoteItem, noteItems } from "./notes";
 import { elsewhere, readStats, stats } from "./stats";
 import { currentPage, errorText, goToPlace, plainId, settleNotes } from "./store";
-import { lookedUp } from "./words";
+import { lookedUp, MOST_WORDS } from "./words";
 import type { Looked } from "./words";
 
 const STORAGE_KEY = "sync";
 const FORMAT = "ultrareader-sync";
 const EVERY = 2 * 60 * 1000;
+/** A time further ahead than clocks go wrong would win for ever. */
+const AHEAD = 24 * 60 * 60 * 1000;
 /** What was deleted is told to the others for this long. */
 const KEPT_GONE = 400 * 24 * 60 * 60 * 1000;
 
@@ -43,18 +46,21 @@ interface DeviceFile {
 
 /** What makes an item another one: where a marked text lies in a layout of a book does not. */
 function sum(key: string, item: unknown) {
-  const { rects, page, ...rest } = item as { rects?: unknown; page?: unknown; from?: unknown };
+  const { rects, page, ...rest } = item as { rects?: unknown; page?: unknown; from?: unknown; title?: unknown };
   // An item read from the disk names its parts in another order than one just made.
   const parts = Object.entries(rest.from === undefined ? { rects, page, ...rest } : rest).filter(([, part]) => part !== undefined);
-  const text = key.startsWith("b:") ? "" : JSON.stringify(parts.sort(([a], [b]) => a < b ? -1 : 1));
+  const text = key.startsWith("b:") ? `${rest.title}` : JSON.stringify(parts.sort(([a], [b]) => a < b ? -1 : 1));
   let value = 7;
   for (let index = 0; index < text.length; ++index)
     value = (value * 31 + text.charCodeAt(index)) | 0;
   return value;
 }
 
-/** Finds what the reader added, changed and deleted since the last time. */
-export function noteChanges(before: Changes, items: Items, now: number): Changes {
+/** Finds what the reader added, changed and deleted since the last time. What is missing of a `full` kind made
+ * room for others and was not deleted. */
+export function noteChanges(before: Changes, items: Items, now: number, full = (_key: string) => false): Changes {
+  // The clock that wrote the item last may have been ahead of this one: what is done after it is later all the same.
+  const after = (key: string) => Math.max(now, (before.times[key] ?? before.gone[key] ?? 0) + 1);
   const next: Changes = { known: {}, times: {}, gone: {} };
   for (const [key, time] of Object.entries(before.gone)) {
     if (now - time < KEPT_GONE && !(key in items))
@@ -65,11 +71,11 @@ export function noteChanges(before: Changes, items: Items, now: number): Changes
     const { createdAt, at } = item as { createdAt?: number; at?: number };
     next.known[key] = is;
     next.times[key] = before.known[key] === is ? before.times[key] ?? 0
-      : key in before.known || key in before.gone ? now : Math.min(now, createdAt || at || now);
+      : key in before.known || key in before.gone ? after(key) : Math.min(now, createdAt || at || now);
   }
   for (const key of Object.keys(before.known)) {
-    if (!(key in items))
-      next.gone[key] = now;
+    if (!(key in items) && !full(key))
+      next.gone[key] = after(key);
   }
   return next;
 }
@@ -124,7 +130,13 @@ export async function loadSync() {
   }
 }
 
-const save = () => Storage.setItem(STORAGE_KEY, JSON.stringify({ folder: syncFolder(), device, changes })).catch(() => undefined);
+/** Looks at what changed here. It is done while nothing can be read or written too, so that each change has its own time. */
+function lookHere() {
+  const words = lookedUp().length >= MOST_WORDS;
+  changes = noteChanges(changes, items(), Date.now(), (key) => words && key.startsWith("w:"));
+}
+
+const save = () => keepRecord(STORAGE_KEY, { folder: syncFolder(), device, changes });
 
 const items = (): Items => ({ ...noteItems(), ...Object.fromEntries(lookedUp().map((item) => [`w:${item.word.toLowerCase()}`, item])) });
 
@@ -146,9 +158,15 @@ function readFile(text: string): DeviceFile | null {
     const file = JSON.parse(text) as Partial<DeviceFile> | null;
     if (file?.format !== FORMAT || file.version !== 1 || typeof file.device !== "string" || file.device === device)
       return null;
+    const latest = Date.now() + AHEAD;
+    const timely = (times: Record<string, number>) => Object.fromEntries(Object.entries(times).filter(([, time]) => time <= latest));
+    const times = timely(numbers(file.times));
+    // An item that is broken or without a time is left out. The others of the file count.
+    const known = typeof file.items === "object" && file.items !== null && !Array.isArray(file.items) ? Object.entries(file.items) : [];
     return {
-      ...(file as DeviceFile), made: Number(file.made) || 0, times: numbers(file.times), gone: numbers(file.gone),
-      items: typeof file.items === "object" && file.items !== null && !Array.isArray(file.items) ? file.items : {},
+      ...(file as DeviceFile), made: Number(file.made) || 0, times, gone: timely(numbers(file.gone)),
+      items: Object.fromEntries(known.filter(([key, item]) => key in times && (key.startsWith("w:") ? isWord(item) : isNoteItem(key, item)))),
+      library: Array.isArray(file.library) ? file.library.filter((item) => placeTime(item) <= latest && item.readAt <= latest) : [],
     };
   } catch {
     return null;
@@ -157,9 +175,9 @@ function readFile(text: string): DeviceFile | null {
 
 /** Offers to go where the reader was in the open document on another computer. */
 function tellPlace(document: KnownDocument) {
-  if (document.readAt <= (told.get(document.id) ?? 0))
+  if (placeTime(document) <= (told.get(document.id) ?? 0))
     return;
-  told.set(document.id, document.readAt);
+  told.set(document.id, placeTime(document));
   if (document.page !== currentPage() || (document.place ?? "") !== "") {
     toast({
       id: "elsewhere", title: t("在另一台电脑上读到了第 {0} 页", document.page), timeout: 12_000,
@@ -174,12 +192,17 @@ async function once() {
   const folder = syncFolder();
   device ||= crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   const own = `UltraReader-${device}.json`;
+  // What the disk does not have would look deleted at the next start, and the others would be told so.
+  if (isBehind("notes") || isBehind("dictionaries"))
+    return;
+  lookHere();
+  await save();
   const files = (JSON.parse(await Records.others(folder, own)) as string[]).map(readFile).filter((file) => file !== null);
   // A file that was copied, as such folders do in a conflict, counts once: the newest.
   const latest = [...new Map(files.sort((a, b) => a.made - b.made).map((file) => [file.device, file])).values()];
   if (folder !== syncFolder())
     return;
-  changes = noteChanges(changes, items(), Date.now());
+  lookHere();
   let moved = false;
   for (const file of latest) {
     const join = toJoin(changes, items(), file);
@@ -190,7 +213,7 @@ async function once() {
     }
     const open = recall(plainId());
     const there = joinFromElsewhere(file.library, plainId()).find(({ id }) => id === plainId());
-    if (there && open && there.readAt > open.readAt)
+    if (there && open && placeTime(there) > placeTime(open))
       tellPlace(there);
   }
   if (moved) {
@@ -228,7 +251,15 @@ export function sync(loud = false): Promise<void> {
 /** Keeps in step while the reader runs. */
 export function keepInStep() {
   void sync();
-  const timer = setInterval(() => void sync(), EVERY);
+  const timer = setInterval(() => {
+    if (syncFolder() !== "") {
+      void sync();
+    } else if (device !== "") {
+      // It may be taken up again.
+      lookHere();
+      void save();
+    }
+  }, EVERY);
   return () => clearInterval(timer);
 }
 

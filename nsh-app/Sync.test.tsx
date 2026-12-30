@@ -53,6 +53,32 @@ headless("what changed last counts, on whichever computer", async () => {
   expect(lap.take(desk.file())).toBe(1);
 });
 
+headless("a clock that is ahead does not beat what was done later", async () => {
+  const [desk, lap] = [computer(), computer()];
+  desk.items["h:x:a"] = mark("one", 5);
+  desk.look(10);
+  desk.items["h:x:a"] = mark("two", 5);
+  desk.look(1000);
+  lap.take(desk.file());
+  lap.look(500);
+  // The other clock says 501, and the note is rewritten after the one of 1000.
+  lap.items["h:x:a"] = mark("three", 5);
+  lap.look(501);
+  expect(desk.take(lap.file())).toBe(1);
+  delete desk.items["h:x:a"];
+  desk.look(400);
+  expect(lap.take(desk.file())).toBe(1);
+  expect(Object.keys(lap.items)).toEqual([]);
+});
+
+headless("a word that made room for others is not deleted elsewhere, and a bookmark is renamed", async () => {
+  const word = (at: number) => ({ word: "tide", book: "Sea", at });
+  const before = noteChanges(NONE, { "w:tide": word(1), "b:x:3": { page: 3, title: "Page 4", createdAt: 1 } }, 10);
+  const after = noteChanges(before, { "b:x:3": { page: 3, title: "The storm", createdAt: 1 } }, 20, (key) => key.startsWith("w:"));
+  expect(after.gone).toEqual({});
+  expect(after.times).toEqual({ "b:x:3": 20 });
+});
+
 headless("another layout of a book changes nothing", async () => {
   const item = { id: "a", page: 3, rects: [{ x: 0, y: 0, width: 1, height: 1 }], note: "", from: "1", to: "2", createdAt: 1 };
   const before = noteChanges(NONE, { "h:x:a": item }, 10);
@@ -87,7 +113,7 @@ headless("progress, notes and words come from another computer, and go there", a
   others = [{
     ...file, device: "ffffffffffffffff", made: later, items: { [`h:${document}:other`]: highlight, "w:lamp": { word: "lamp", book: "A Book", at: later } },
     times: { [`h:${document}:other`]: later, "w:lamp": later }, gone: { [Object.keys(file.items)[0]]: later },
-    library: [{ ...file.library[0], page: 5, readAt: later }], stats: { days: { "2026-01-02": { seconds: 600, pages: 9 } }, documents: {} },
+    library: [{ ...file.library[0], page: 5, readAt: later, placeAt: later }], stats: { days: { "2026-01-02": { seconds: 600, pages: 9 } }, documents: {} },
   }];
   await app.press("立即同步");
   await app.waitUntil(() => (app.storage().notes ?? "").includes("从那边来"));
@@ -98,4 +124,43 @@ headless("progress, notes and words come from another computer, and go there", a
   await app.waitFor("第 5 页，共 6 页");
   await app.press("停止同步");
   await app.waitFor("选择同步文件夹…");
+});
+
+headless("opening a book is not reading on, and one broken item does not stop the others", async () => {
+  const written: string[] = [];
+  let others: unknown[] = [];
+  const modules = picking("book.pdf", { "ultra-reader-native": {
+    "Records.others": () => JSON.stringify(others.map((other) => JSON.stringify(other))),
+    "Records.write": (_folder: string, _name: string, text: string) => { written.push(text); },
+  } });
+  const first = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules });
+  await first.press("选择文件");
+  await first.waitUntil(() => (first.storage().library ?? "").includes("book.pdf"));
+  const [book] = JSON.parse(first.storage().library) as { id: string; readAt: number }[];
+  const DAY = 24 * 60 * 60 * 1000;
+  const [then, now] = [Date.now() - DAY, Date.now()];
+  // It was at page 2 here two days ago, and the other computer went on to page 5 since then.
+  const own = { ...book, page: 2, readAt: then - DAY, placeAt: then - DAY };
+  const note = (id: string, more: object) => ({ id, page: 0, rects: [{ x: 0.1, y: 0.1, width: 0.5, height: 0.02 }], text: "a text", color: "green", style: "mark", note: "", createdAt: then, document: book.id, ...more });
+  others = [{
+    format: "ultrareader-sync", version: 1, device: "ffffffffffffffff", made: now, gone: {},
+    items: { [`h:${book.id}:a`]: note("a", { note: "ganz" }), [`h:${book.id}:b`]: null, [`h:${book.id}:c`]: note("c", { rects: "none" }), "w:x": 4, [`h:${book.id}:d`]: note("d", { note: "zu spät" }) },
+    times: { [`h:${book.id}:a`]: then, [`h:${book.id}:b`]: then, [`h:${book.id}:c`]: then, "w:x": then, [`h:${book.id}:d`]: 1e300 },
+    library: [{ ...own, page: 5, readAt: then, placeAt: then, path: "" }, { ...own, id: "gone", title: "Forgotten", readAt: then, placeAt: then, path: "" }, 7], stats: null,
+  }];
+  const app = await open("./App.tsx", {
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules,
+    storage: { library: JSON.stringify([own]), forgotten: JSON.stringify({ gone: then + 1 }), sync: JSON.stringify({ folder: "/sync", device: "0123456789abcdef" }), reading: JSON.stringify({ reopenLast: false }) },
+  });
+  await app.waitUntil(() => written.length > 0);
+  await app.waitUntil(() => (app.storage().notes ?? "").includes("ganz"));
+  expect(app.storage().notes).not.toContain("zu spät");
+  expect((JSON.parse(app.storage().library) as { id: string; page: number }[]).map(({ id, page }) => [id === book.id, page].join())).toEqual(["true,5"]);
+  await app.press("选择文件");
+  await app.waitFor("第 5 页，共 6 页");
+  await app.waitUntil(() => (JSON.parse(app.storage().library) as { readAt: number }[])[0].readAt >= now);
+  // It was only opened: were the other one further on by now, that would count.
+  expect((JSON.parse(app.storage().library) as { placeAt: number }[])[0].placeAt).toBe(then);
+  await app.keyboard.press("pagedown");
+  await app.waitUntil(() => (JSON.parse(app.storage().library) as { placeAt: number }[])[0].placeAt >= now);
 });

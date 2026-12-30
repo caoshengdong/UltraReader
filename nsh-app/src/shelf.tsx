@@ -1,4 +1,5 @@
 import { t, tr } from "./i18n";
+import { keepRecord } from "./keep";
 import { computed, effect, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, Dialog, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
@@ -108,13 +109,15 @@ export async function loadShelf() {
 
 function change(changes: Partial<Shelf>) {
   shelf.update((before) => ({ ...before, ...changes }));
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(shelf())).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, shelf());
 }
 
 /** Every book there is, each once: what was read knows more about itself than what lies in a folder. */
 export const books = computed<ShelfBook[]>(() => {
   const { files, favorites, hidden } = shelf();
-  const known = library().filter(({ path }) => path !== "");
+  // A file that was written anew is another document: the one read last stands for it.
+  const seen = new Set<string>();
+  const known = library().filter(({ path }) => path !== "" && !seen.has(path) && seen.add(path));
   const liked = new Set(favorites);
   const taken = new Set(known.map(({ path }) => path));
   const away = new Set(hidden);
@@ -163,12 +166,16 @@ export async function rescan() {
     const before = new Map(shelf().files.map((file) => [file.path, file]));
     const found = new Map<string, ShelfFile>();
     for (const folder of folders) {
-      for (const file of JSON.parse(await Pdf.scan(folder)) as { path: string; name: string; changed: number }[])
+      const files = JSON.parse(await Pdf.scan(folder)) as { path: string; name: string; changed: number }[];
+      // A folder on a disk that is not there now keeps its books.
+      if (files.length === 0 && !await Pdf.folderExists(folder)) {
+        const inside = folder.endsWith("/") ? folder : `${folder}/`;
+        before.forEach((file, path) => path.startsWith(inside) && found.set(path, file));
+      }
+      for (const file of files)
         found.set(file.path, before.get(file.path) ?? { path: file.path, title: file.name, author: "", added: file.changed });
     }
-    // A folder on a disk that is not there now keeps its books.
-    if (found.size > 0 || before.size === 0)
-      change({ files: [...found.values()] });
+    change({ files: [...found.values()] });
   } catch (error) {
     toast({ id: "shelf", title: t("无法读取文件夹"), description: errorText(error), kind: "error" });
   } finally {

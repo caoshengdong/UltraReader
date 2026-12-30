@@ -1,4 +1,5 @@
 import { language, t, tr } from "./i18n";
+import { keepRecord } from "./keep";
 import { openUrl, Scroll, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, toast } from "nsh-omarchy";
@@ -7,11 +8,10 @@ import { interfaceWidth } from "./parts";
 import type { PageRect } from "./types";
 import { languageOf } from "./speech";
 import { documentTitle, errorText, selection } from "./store";
-import { lookedUp, wordsOpen } from "./words";
+import { lookedUp, MOST_WORDS, wordsOpen } from "./words";
 import type { Article, Looked } from "./words";
 
 const STORAGE_KEY = "dictionaries";
-const MOST_WORDS = 300;
 /** A longer selection is a passage, not a word. */
 const LONGEST = 80;
 const LONGEST_SENTENCE = 400;
@@ -56,7 +56,7 @@ export async function loadDictionaries() {
 }
 
 export const saveWords = () => save();
-const save = () => void Storage.setItem(STORAGE_KEY, JSON.stringify({ folders: folders(), words: lookedUp() })).catch(() => undefined);
+const save = () => void keepRecord(STORAGE_KEY, { folders: folders(), words: lookedUp() });
 
 /** Finds the dictionaries in the reader's folders. Large ones take a moment, so it is done when they are first needed. */
 async function findDictionaries() {

@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { keepRecord } from "./keep";
 import { keymap, signal, Storage, Text, View } from "nsh";
 import { Shortcut, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
@@ -34,7 +35,16 @@ export function joinMarks(saved: unknown) {
   for (const [id, own] of Object.entries(marks))
     others[id] = { ...others[id], ...own };
   marks = others;
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(marks)).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, marks);
+}
+
+/** The file of a document was written anew: its marks stay with it. */
+export function renameMarks(from: string, to: string) {
+  const { [from]: own, ...others } = marks;
+  if (!own || from === to)
+    return;
+  marks = { ...others, [to]: { ...others[to], ...own } };
+  void keepRecord(STORAGE_KEY, marks);
 }
 
 export const startMark = (what: "set" | "go") => {
@@ -48,7 +58,7 @@ function setMark(letter: string) {
   const place = pagePlaces()[currentPage() - 1];
   // The document marked last comes last, so that the oldest go first.
   marks = Object.fromEntries([...Object.entries(others), [id, { ...own, [letter]: { page: currentPage(), ...(place ? { place } : {}) } }] as const].slice(-MOST_DOCUMENTS));
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(marks)).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, marks);
   toast({ id: "mark", title: t("已记下位置 {0}", letter), timeout: 1500 });
 }
 

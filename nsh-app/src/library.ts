@@ -1,8 +1,11 @@
 import { signal, Storage } from "nsh";
+import { keepRecord } from "./keep";
 import type { FitMode, PageLayout, ViewMode } from "./types";
 
 const STORAGE_KEY = "library";
-const MAX_DOCUMENTS = 100;
+const MAX_DOCUMENTS = 2000;
+const FORGOTTEN_KEY = "forgotten";
+const MOST_FORGOTTEN = 1000;
 
 /** What is remembered of a document. */
 export interface KnownDocument {
@@ -18,6 +21,8 @@ export interface KnownDocument {
   position: number;
   /** When it was read last, in milliseconds, or 0 when that is not known. */
   readAt: number;
+  /** When the reader turned to this page. Opening a document does not count: on another computer the reader may be further on. */
+  placeAt?: number;
   /** In a book: the place in the text the page starts with, which finds it again in another layout. */
   place?: string;
   /** How its pages were shown. A document kept by an older version has none. */
@@ -48,6 +53,7 @@ function complete(item: KnownDocument): KnownDocument {
     ...item,
     position: item.position >= 0 && item.position <= 1 ? item.position : 0,
     readAt: Number.isFinite(item.readAt) ? item.readAt : 0,
+    placeAt: Number.isFinite(item.placeAt) ? item.placeAt : undefined,
     place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
     view: view && FIT_MODES.includes(view.fitMode) && VIEW_MODES.includes(view.viewMode) &&
       PAGE_LAYOUTS.includes(view.pageLayout) ? { ...view, rightToLeft: typeof view.rightToLeft === "boolean" ? view.rightToLeft : undefined } : undefined,
@@ -62,10 +68,40 @@ export async function loadLibrary() {
   } catch {
     // An unreadable library is the same as none.
   }
+  try {
+    const saved: unknown = JSON.parse(await Storage.getItem(FORGOTTEN_KEY) ?? "{}");
+    if (typeof saved === "object" && saved !== null)
+      forgotten = Object.fromEntries(Object.entries(saved).filter(([, at]) => Number.isFinite(at)));
+  } catch {
+    // Then what was forgotten may come back.
+  }
 }
 
-function save() {
-  return Storage.setItem(STORAGE_KEY, JSON.stringify(library())).catch(() => undefined);
+const save = () => keepRecord(STORAGE_KEY, library());
+
+/** When a document was taken out of the history, or under `*` all of them: another computer does not bring it back. */
+let forgotten: Record<string, number> = {};
+function setForgotten(next: typeof forgotten) {
+  forgotten = Object.fromEntries(Object.entries(next).sort(([, a], [, b]) => b - a).slice(0, MOST_FORGOTTEN));
+  void keepRecord(FORGOTTEN_KEY, forgotten);
+}
+
+export const placeTime = (item: KnownDocument) => item.placeAt ?? item.readAt;
+
+/** The latest first, and no more than are kept: those whose file is here stay longer. */
+function kept(items: KnownDocument[]) {
+  const sorted = [...items].sort((a, b) => b.readAt - a.readAt);
+  if (sorted.length <= MAX_DOCUMENTS)
+    return sorted;
+  const stay = new Set([...sorted.filter(({ path }) => path !== ""), ...sorted.filter(({ path }) => path === "")].slice(0, MAX_DOCUMENTS));
+  return sorted.filter((item) => stay.has(item));
+}
+
+/** What is known here of a document with what was told of it elsewhere: the page the reader turned to last counts. */
+function joined(own: KnownDocument | undefined, other: KnownDocument): KnownDocument {
+  if (!own)
+    return other;
+  return { ...(placeTime(other) > placeTime(own) ? other : own), readAt: Math.max(own.readAt, other.readAt), path: own.path || other.path };
 }
 
 export function recall(id: string) {
@@ -89,21 +125,17 @@ export function renameKnown(from: string, to: string) {
 
 export function forget(id: string) {
   library.set(library().filter((item) => item.id !== id));
+  setForgotten({ ...forgotten, [id]: Date.now() });
   void save();
 }
 
-/** Joins the documents of a backup to those known: of each, what was read last counts. Returns how many it told of. */
+/** Joins the documents of a backup to those known. Returns how many it told of. */
 export function joinLibrary(saved: unknown) {
   const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map(complete);
-  const joined = new Map(library().map((item) => [item.id, item]));
-  for (const other of others) {
-    const own = joined.get(other.id);
-    if (!own)
-      joined.set(other.id, other);
-    else if (other.readAt > own.readAt)
-      joined.set(other.id, { ...other, path: own.path || other.path });
-  }
-  library.set([...joined.values()].sort((a, b) => b.readAt - a.readAt).slice(0, MAX_DOCUMENTS));
+  const all = new Map(library().map((item) => [item.id, item]));
+  for (const other of others)
+    all.set(other.id, joined(all.get(other.id), other));
+  library.set(kept([...all.values()]));
   void save();
   return others.length;
 }
@@ -111,12 +143,19 @@ export function joinLibrary(saved: unknown) {
 /** Takes in how far the reader was on another computer. A document that was not open here is remembered without
  * a place on this disk, for when it is. The one that is `open` stays as it is. Returns what the other one told. */
 export function joinFromElsewhere(saved: unknown, open: string) {
-  const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map(complete);
-  const newer = others.filter((other) => other.id !== open && other.readAt > (recall(other.id)?.readAt ?? -1));
-  if (newer.length > 0) {
-    const ids = new Set(newer.map(({ id }) => id));
-    library.set([...newer.map((other) => ({ ...other, path: recall(other.id)?.path ?? "" })), ...library().filter(({ id }) => !ids.has(id))]
-      .sort((a, b) => b.readAt - a.readAt).slice(0, MAX_DOCUMENTS));
+  const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map((item) => ({ ...complete(item), path: "" }));
+  const all = new Map(library().map((item) => [item.id, item]));
+  let changed = false;
+  for (const other of others) {
+    const own = all.get(other.id);
+    if (other.id === open || (own ? placeTime(other) <= placeTime(own) && other.readAt <= own.readAt
+      : other.readAt <= Math.max(forgotten[other.id] ?? 0, forgotten["*"] ?? 0)))
+      continue;
+    all.set(other.id, joined(own, other));
+    changed = true;
+  }
+  if (changed) {
+    library.set(kept([...all.values()]));
     void save();
   }
   return others;
@@ -125,9 +164,12 @@ export function joinFromElsewhere(saved: unknown, open: string) {
 /** Returns a function that brings everything back. */
 export function forgetAll() {
   const before = library();
+  const known = forgotten;
   library.set([]);
+  setForgotten({ "*": Date.now() });
   void save();
   return () => {
+    setForgotten(known);
     const since = library();
     library.set([...since, ...before.filter(({ id }) => !since.some((item) => item.id === id))]);
     void save();

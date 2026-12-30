@@ -677,6 +677,11 @@ impl Pdf {
         blocking(move || PathBuf::from(path).is_file()).await.map_err(|error| error.to_string())
     }
 
+    /// Whether a folder is there now: one on a disk that was taken away is not.
+    pub async fn folder_exists(path: String) -> Result<bool, String> {
+        blocking(move || PathBuf::from(path).is_dir()).await.map_err(|error| error.to_string())
+    }
+
     /// Closes the current document.
     pub async fn shutdown() -> Result<(), String> {
         blocking(|| {

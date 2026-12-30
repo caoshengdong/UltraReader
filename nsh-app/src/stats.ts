@@ -1,6 +1,7 @@
 import { computed, effect, signal, Storage, untracked } from "nsh";
 import { toast } from "nsh-omarchy";
 import { t } from "./i18n";
+import { keepRecord } from "./keep";
 import { currentPage, dailyGoal, documentVersion, pagePosition, pages, plainId } from "./store";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 
@@ -33,6 +34,8 @@ export interface Stats {
   days: Record<string, ReadingTime>;
   /** By `DocumentInfo.id`. */
   documents: Record<string, DocumentStats>;
+  /** The day the reader cleared them last: what other computers told of before is left out. */
+  since?: string;
 }
 
 export const stats = signal<Stats>({ days: {}, documents: {} });
@@ -40,8 +43,12 @@ export const stats = signal<Stats>({ days: {}, documents: {} });
 /** The file of a document was written anew: the time spent on it goes on. */
 export function renameStats(from: string, to: string) {
   const { [from]: own, ...documents } = stats().documents;
+  const other = documents[to];
   if (own && from !== to)
-    stats.set({ ...stats(), documents: { ...documents, [to]: own } });
+    stats.set({ ...stats(), documents: { ...documents, [to]: !other ? own : {
+      seconds: own.seconds + other.seconds, pages: own.pages + other.pages, share: own.share + other.share, days: Math.max(own.days, other.days),
+      lastDay: own.lastDay > other.lastDay ? own.lastDay : other.lastDay,
+    } } });
 }
 export const statsOpen = signal(false);
 
@@ -59,7 +66,8 @@ function read(value: unknown): Stats {
     seconds: count(item?.seconds), pages: count(item?.pages), share: count(item?.share), days: count(item?.days),
     lastDay: typeof item?.lastDay === "string" ? item.lastDay : "",
   }] as const);
-  return { days: Object.fromEntries(days), documents: Object.fromEntries(documents) };
+  const since = typeof saved?.since === "string" ? { since: saved.since } : {};
+  return { days: Object.fromEntries(days), documents: Object.fromEntries(documents), ...since };
 }
 
 export async function loadStats() {
@@ -78,6 +86,8 @@ export const everyDay = computed(() => {
   const days = { ...stats().days };
   for (const other of elsewhere()) {
     for (const [day, { seconds, pages }] of Object.entries(other.days)) {
+      if (day <= (stats().since ?? ""))
+        continue;
       // The very same time was taken over by a backup, not read twice.
       if (days[day]?.seconds !== seconds)
         days[day] = { seconds: (days[day]?.seconds ?? 0) + seconds, pages: (days[day]?.pages ?? 0) + pages };
@@ -94,7 +104,7 @@ export function joinStats(saved: unknown) {
   const join = <T extends ReadingTime>(own: Record<string, T>, more: Record<string, T>) => ({
     ...own, ...Object.fromEntries(Object.entries(more).filter(([key, item]) => item.seconds > (own[key]?.seconds ?? -1))),
   });
-  stats.set({ days: join(stats().days, other.days), documents: join(stats().documents, other.documents) });
+  stats.set({ ...stats(), days: join(stats().days, other.days), documents: join(stats().documents, other.documents) });
   void saveStats();
 }
 
@@ -103,7 +113,7 @@ let saving: ReturnType<typeof setTimeout> | undefined;
 export function saveStats() {
   clearTimeout(saving);
   saving = undefined;
-  return Storage.setItem(STORAGE_KEY, JSON.stringify(stats())).catch(() => undefined);
+  return keepRecord(STORAGE_KEY, stats());
 }
 
 /** Adds what was read of a document to its count and to the day's. */
@@ -116,6 +126,7 @@ export function addReading(id: string, seconds: number, read: number, pageCount:
   const known = documents[id] ?? { seconds: 0, pages: 0, share: 0, days: 0, lastDay: "" };
   const kept = Object.keys(days).sort().slice(-MOST_DAYS);
   stats.set({
+    ...stats(),
     days: {
       ...Object.fromEntries(kept.map((key) => [key, days[key]])),
       [day]: { seconds: today.seconds + seconds, pages: today.pages + read },
@@ -136,7 +147,7 @@ export function addReading(id: string, seconds: number, read: number, pageCount:
 
 export function forgetStats() {
   const before = stats();
-  stats.set({ days: {}, documents: {} });
+  stats.set({ days: {}, documents: {}, since: dayKey(new Date()) });
   void saveStats();
   return () => {
     stats.set(before);

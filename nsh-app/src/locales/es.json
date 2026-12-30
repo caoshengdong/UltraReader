@@ -760,5 +760,7 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Quedan menos de 5 GB de espacio en disco. No se grabó nada",
   "无法开始录制": "No se puede iniciar la grabación",
   "录制中断：视频无法写入": "Grabación interrumpida: no se puede escribir el video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Quedan menos de 5 GB de espacio en disco. La grabación se detuvo"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Quedan menos de 5 GB de espacio en disco. La grabación se detuvo",
+  "无法保存阅读记录": "No se pueden guardar los registros de lectura",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "El almacenamiento está lleno o no se puede escribir en él. Los cambios recientes se perderán al salir. Haz primero una copia de seguridad y luego elimina las notas o los registros que no necesites."
 }

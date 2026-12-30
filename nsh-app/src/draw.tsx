@@ -54,6 +54,31 @@ export function drawTo(page: number, x: number, y: number) {
     inkNow.set({ page, line: [...now.line, rounded(x), rounded(y)] });
 }
 
+/** A line with fewer points that nowhere lies further than `most` from it. */
+export function thinned(line: number[], most = 0.0004): number[] {
+  const count = line.length / 2;
+  const keep = new Set([0, count - 1]);
+  const parts: [number, number][] = [[0, count - 1]];
+  for (let part = parts.pop(); part; part = parts.pop()) {
+    const [from, to] = part;
+    const [ax, ay, bx, by] = [line[from * 2], line[from * 2 + 1], line[to * 2], line[to * 2 + 1]];
+    const length = Math.hypot(bx - ax, by - ay);
+    let [far, at] = [most, -1];
+    for (let index = from + 1; index < to; ++index) {
+      const [x, y] = [line[index * 2] - ax, line[index * 2 + 1] - ay];
+      const along = length === 0 ? 0 : Math.max(0, Math.min(1, (x * (bx - ax) + y * (by - ay)) / (length * length)));
+      const away = Math.hypot(x - along * (bx - ax), y - along * (by - ay));
+      if (away > far)
+        [far, at] = [away, index];
+    }
+    if (at >= 0) {
+      keep.add(at);
+      parts.push([from, at], [at, to]);
+    }
+  }
+  return [...keep].sort((a, b) => a - b).flatMap((index) => [line[index * 2], line[index * 2 + 1]]);
+}
+
 const boundsOf = (lines: number[][]): PageRect => {
   const across = lines.flatMap((line) => line.filter((_, at) => at % 2 === 0));
   const down = lines.flatMap((line) => line.filter((_, at) => at % 2 === 1));
@@ -62,10 +87,11 @@ const boundsOf = (lines: number[][]): PageRect => {
 };
 
 export function finishLine() {
-  const now = inkNow();
+  const drawn = inkNow();
   inkNow.set(null);
-  if (!now || now.line.length < 2)
+  if (!drawn || drawn.line.length < 2)
     return;
+  const now = { page: drawn.page, line: thinned(drawn.line) };
   const before = notes().highlights.find(({ id }) => id === latest.id);
   if (before?.lines && before.page === now.page && before.color === inkColor() && before.width === inkWidth() && Date.now() - latest.at < PAUSE) {
     const lines = [...before.lines, now.line];

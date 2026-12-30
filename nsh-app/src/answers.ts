@@ -1,4 +1,5 @@
 import { Storage } from "nsh";
+import { keepRecord } from "./keep";
 
 const STORAGE_KEY = "forms";
 const MOST_DOCUMENTS = 50;
@@ -28,7 +29,7 @@ export async function loadAnswers() {
   }
 }
 
-const save = () => Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+const save = () => keepRecord(STORAGE_KEY, all);
 
 export const answersOf = (id: string) => Object.entries(all[id] ?? {}).map(([key, answer]) => {
   const [page, field] = key.split(":").map(Number);
@@ -38,6 +39,15 @@ export const answersOf = (id: string) => Object.entries(all[id] ?? {}).map(([key
 /** Takes in the forms of a backup that nothing is filled into here. */
 export function joinAnswers(saved: unknown) {
   all = Object.fromEntries([...Object.entries(read(saved)).filter(([id]) => !(id in all)), ...Object.entries(all)].slice(-MOST_DOCUMENTS));
+  void save();
+}
+
+/** The file of a document was written anew: what was filled in stays with it. */
+export function renameAnswers(from: string, to: string) {
+  const { [from]: own, ...others } = all;
+  if (!own || from === to)
+    return;
+  all = { ...others, [to]: { ...others[to], ...own } };
   void save();
 }
 

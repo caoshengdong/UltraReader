@@ -17,6 +17,8 @@ export interface Looked {
 }
 export interface Article { dictionary: string; word: string; text: string }
 
+/** More than these are not kept: those looked up longest ago go. */
+export const MOST_WORDS = 3000;
 const DAY = 24 * 60 * 60 * 1000;
 /** The days until a word is asked for again, by how often in a row it was remembered. */
 const STEPS = [0, 1, 3, 7, 16, 35, 80];

@@ -760,5 +760,7 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Diskte 5 GB'tan az boş alan var. Kayıt yapılmadı",
   "无法开始录制": "Kayıt başlatılamıyor",
   "录制中断：视频无法写入": "Kayıt kesildi: video yazılamıyor",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu",
+  "无法保存阅读记录": "Okuma kayıtları kaydedilemiyor",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Depolama alanı dolu veya yazılamıyor. Son değişiklikler çıkışta kaybolacak. Önce yedek alın, ardından gereksiz notları veya kayıtları silin."
 }

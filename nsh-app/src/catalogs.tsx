@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { keepRecord } from "./keep";
 import { batch, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, Dialog, IconButton, Input, ListItem, Title, toast } from "nsh-omarchy";
@@ -26,6 +27,8 @@ const GUTENBERG: Source = {
 /** What the shelf does with a book: puts the folder it lies in on the shelf, and makes room for it when it is opened. */
 interface Shelving { onKept: (folder: string) => Promise<void>; onOpen: () => void }
 
+/** An address without the name and password that may be in it. */
+export const plainAddress = (url: string) => url.replace(/^(https?:\/\/)[^/?#]*@/i, "$1");
 const isWeb = (url: string) => /^https?:\/\/[^/]/i.test(url);
 
 function read(value: unknown): { sources: Source[]; folder: string } {
@@ -68,7 +71,7 @@ export function joinCatalogs(value: unknown) {
 
 function keep(change: Partial<ReturnType<typeof saved>>) {
   saved.set({ ...saved(), ...change });
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(saved()));
+  void keepRecord(STORAGE_KEY, saved());
 }
 
 async function load(url: string): Promise<Response> {
@@ -216,7 +219,7 @@ function AddCatalog() {
   const submit = () => {
     if (address().trim() === "" || !isWeb(url()))
       return;
-    const added = { name: url().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""), url: url() };
+    const added = { name: plainAddress(url()).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""), url: url() };
     keep({ sources: [...saved().sources.filter((it) => it.url !== added.url), added] });
     close();
     enter(added);
@@ -243,7 +246,7 @@ function Sources() {
           <ListItem class="flex-1" style={{ height: 52 }} accessibilityLabel={t("打开书库 {0}", it.name)} onPress={() => enter(it)}>
             <View class="flex-1 gap-1" style={{ minWidth: 0 }}>
               <Text class="text-sm text-foreground" style={{ numberOfLines: 1 }}>{it.name}</Text>
-              <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{it.url}</Text>
+              <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{plainAddress(it.url)}</Text>
             </View>
           </ListItem>
           <IconButton icon="ellipsis" size="small" label={t("更多：{0}", it.name)} onPress={() => void Menu.popup([

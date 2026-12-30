@@ -760,5 +760,7 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Minder dan 5 GB vrije schijfruimte. Er is niets opgenomen",
   "无法开始录制": "Kan de opname niet starten",
   "录制中断：视频无法写入": "Opname onderbroken: de video kan niet worden weggeschreven",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt",
+  "无法保存阅读记录": "Kan leesgegevens niet opslaan",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "De opslag is vol of niet beschrijfbaar. Recente wijzigingen gaan verloren bij het afsluiten. Maak eerst een back-up en verwijder daarna notities of gegevens die je niet nodig hebt."
 }

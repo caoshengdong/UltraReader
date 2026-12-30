@@ -4,9 +4,9 @@ import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, ListItem, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import {
-  EXPORT_FORMATS, findNotes, nameOf, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, notes, notesAs, notesAsMarkdown, renameBookmark, toggleBookmark,
+  EXPORT_FORMATS, findNotes, nameOf, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, notes, notesAs, notesAsMarkdown, renameBookmark, removeBookmark, bookmarkKey,
 } from "./notes";
-import type { ExportFormat, Highlight, HighlightColor } from "./notes";
+import type { Bookmark, ExportFormat, Highlight, HighlightColor } from "./notes";
 import { activeHighlight } from "./reader";
 import { currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage } from "./store";
 
@@ -15,8 +15,8 @@ const MANY = 6;
 
 const text = signal("");
 const colors = signal<HighlightColor[]>([]);
-/** The page of the bookmark that is being renamed, or -1. */
-const renaming = signal(-1);
+/** The bookmark that is being renamed, by its key, or an empty text. */
+const renaming = signal("");
 
 /** Writes the notes to a file of the reader's choice. */
 export async function exportNotes(format: ExportFormat) {
@@ -34,6 +34,7 @@ export async function exportNotes(format: ExportFormat) {
   }
 }
 
+const keyOf = (item: Bookmark | undefined) => item ? bookmarkKey(item) : "";
 const calledOf = (item: Highlight | undefined) => item ? nameOf(item) : "";
 
 /** The marks as the native side writes them into a PDF. */
@@ -100,17 +101,17 @@ function Filter() {
 }
 
 /** The name of a bookmark, while it is written anew. */
-function BookmarkName(props: { page: number; title: string }) {
-  const { page } = props;
+function BookmarkName(props: { bookmark: string; title: string }) {
+  const { bookmark } = props;
   const name = signal(props.title);
-  keymap.bind("escape", () => renaming.set(-1), { when: "always" });
+  keymap.bind("escape", () => renaming.set(""), { when: "always" });
   return (
     <Input
       autoFocus size="small" accessibilityLabel={t("书签名称")} value={name()} onChange={({ value }) => name.set(value)}
       onSubmit={() => {
         if (name().trim() !== "")
-          renameBookmark(page, name().trim());
-        renaming.set(-1);
+          renameBookmark(bookmark, name().trim());
+        renaming.set("");
       }}
     />
   );
@@ -125,7 +126,7 @@ export function NotesList() {
     lastId = documentId();
     text.set("");
     colors.set([]);
-    renaming.set(-1);
+    renaming.set("");
   });
   const many = () => notes().bookmarks.length + notes().highlights.length >= MANY;
   const rows = () => {
@@ -141,7 +142,7 @@ export function NotesList() {
       <If when={rows().length > 0} else={<View class="flex-1 p-4"><Caption>{t("没有结果")}</Caption></View>}>
         <List
           each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={44} contentClass="p-2 gap-1"
-          keyExtractor={(row) => row.bookmark ? `bookmark:${row.bookmark.page}` : `highlight:${row.highlight?.id}`}
+          keyExtractor={(row) => row.bookmark ? `bookmark:${bookmarkKey(row.bookmark)}` : `highlight:${row.highlight?.id}`}
         >
           {(row) => (
             <If when={row().bookmark} else={
@@ -163,7 +164,7 @@ export function NotesList() {
                 <Caption>{`${(row().highlight?.page ?? 0) + 1}`}</Caption>
               </ListItem>
             }>
-              <If when={renaming() === row().bookmark?.page} else={
+              <If when={renaming() !== "" && renaming() === keyOf(row().bookmark)} else={
                 <ListItem
                   accessibilityLabel={t("书签：{0}", row().bookmark?.title ?? "")}
                   selected={currentSpread().includes(row().bookmark?.page ?? -1)}
@@ -173,15 +174,15 @@ export function NotesList() {
                   <Caption>{`${(row().bookmark?.page ?? 0) + 1}`}</Caption>
                   <IconButton
                     icon="pencil" label={t("重命名第 {0} 页的书签", (row().bookmark?.page ?? 0) + 1)}
-                    onPress={() => renaming.set(row().bookmark?.page ?? -1)}
+                    onPress={() => renaming.set(keyOf(row().bookmark))}
                   />
                   <IconButton
                     icon="x" label={t("移除第 {0} 页的书签", (row().bookmark?.page ?? 0) + 1)}
-                    onPress={() => toggleBookmark(row().bookmark?.page ?? -1, "")}
+                    onPress={() => removeBookmark(keyOf(row().bookmark))}
                   />
                 </ListItem>
               }>
-                <BookmarkName page={row().bookmark?.page ?? -1} title={row().bookmark?.title ?? ""} />
+                <BookmarkName bookmark={keyOf(row().bookmark)} title={row().bookmark?.title ?? ""} />
               </If>
             </If>
           )}

@@ -1,3 +1,4 @@
+import { keepRecord } from "./keep";
 import { t, tr } from "./i18n";
 import { signal, Storage } from "nsh";
 import type { Located, PageRect, SelectedPart } from "./types";
@@ -79,13 +80,16 @@ const isLine = (line: unknown) => Array.isArray(line) && line.length >= 2 && lin
 const isRect = (rect: PageRect | null) => typeof rect === "object" && rect !== null &&
   [rect.x, rect.y, rect.width, rect.height].every((value) => Number.isFinite(value));
 
+/** A time a date can be made of, or 0. */
+const time = (value: unknown) => typeof value === "number" && value > 0 && value < 8e15 ? value : 0;
+
 function complete(value: Partial<DocumentNotes> | null): DocumentNotes {
   const bookmarks = Array.isArray(value?.bookmarks) ? value.bookmarks : [];
   const highlights = Array.isArray(value?.highlights) ? value.highlights : [];
   return {
     bookmarks: bookmarks.filter((item) => Number.isInteger(item?.page) && item.page >= 0 && typeof item.title === "string")
       .map((item) => ({
-        page: item.page, title: item.title, createdAt: Number(item.createdAt) || 0,
+        page: item.page, title: item.title, createdAt: time(item.createdAt),
         ...(typeof item.place === "string" ? { place: item.place } : {}),
       })),
     highlights: highlights.filter((item) => typeof item?.id === "string" && Number.isInteger(item.page) && item.page >= 0 &&
@@ -95,7 +99,7 @@ function complete(value: Partial<DocumentNotes> | null): DocumentNotes {
         id: item.id, page: item.page, rects: item.rects, text: item.text,
         color: item.color in HIGHLIGHT_PAINT ? item.color : "yellow",
         style: item.style in STYLE_NAMES ? item.style : "mark",
-        note: typeof item.note === "string" ? item.note : "", createdAt: Number(item.createdAt) || 0,
+        note: typeof item.note === "string" ? item.note : "", createdAt: time(item.createdAt),
         ...(typeof item.from === "string" && typeof item.to === "string" ? { from: item.from, to: item.to } : {}),
         ...(item.style === "ink" ? { lines: item.lines, width: Number(item.width) || 0.002 } : {}),
       })),
@@ -130,7 +134,7 @@ function change(next: DocumentNotes) {
     delete all[openId];
   else
     all[openId] = next;
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, all);
 }
 
 export const bookmarkOn = (page: number) => notes().bookmarks.find((item) => item.page === page);
@@ -147,8 +151,15 @@ export function toggleBookmark(page: number, title: string, place = "") {
   return !had;
 }
 
-export function renameBookmark(page: number, title: string) {
-  change({ ...notes(), bookmarks: notes().bookmarks.map((item) => item.page === page ? { ...item, title } : item) });
+/** What tells a bookmark from the others of its document. */
+export const bookmarkKey = (item: Bookmark) => item.place ?? `${item.page}`;
+
+export function renameBookmark(key: string, title: string) {
+  change({ ...notes(), bookmarks: notes().bookmarks.map((item) => bookmarkKey(item) === key ? { ...item, title } : item) });
+}
+
+export function removeBookmark(key: string) {
+  change({ ...notes(), bookmarks: notes().bookmarks.filter((item) => bookmarkKey(item) !== key) });
 }
 
 export const highlightsOn = (page: number) => notes().highlights.filter((item) => item.page === page);
@@ -218,11 +229,9 @@ export function moveNotes(id: string, located: Located) {
   const before = all[id];
   if (!before)
     return;
-  const taken = new Set<number>();
+  // Two bookmarks may come to stand on one page. Both stay: in another layout they are apart again.
   const bookmarks = before.bookmarks
     .map((item, index) => item.place === undefined ? item : { ...item, page: located.bookmarks[index] ?? item.page })
-    // Two bookmarks may come to stand on one page: the page keeps one.
-    .filter((item) => !taken.has(item.page) && taken.add(item.page))
     .sort((a, b) => a.page - b.page);
   const moved = new Set<string>();
   const highlights = before.highlights.flatMap((item, index): Highlight[] => {
@@ -243,33 +252,47 @@ export function moveNotes(id: string, located: Located) {
     notes.set(all[id]);
 }
 
+function joined(own: DocumentNotes, other: DocumentNotes): DocumentNotes {
+  const [marked, lit] = [new Set(own.bookmarks.map(bookmarkKey)), new Set(own.highlights.map(({ id }) => id))];
+  return {
+    ...own,
+    bookmarks: [...own.bookmarks, ...other.bookmarks.filter((item) => !marked.has(bookmarkKey(item)))].sort((a, b) => a.page - b.page),
+    highlights: [...own.highlights, ...other.highlights.filter(({ id }) => !lit.has(id))]
+      .sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0)),
+  };
+}
+
 /** Joins the notes of a backup to those there are. A highlight or bookmark that is here stays as it is. */
 export function joinNotes(saved: unknown) {
   if (typeof saved !== "object" || saved === null || Array.isArray(saved))
     return;
-  const joined = { ...all };
+  const next = { ...all };
   for (const [id, value] of Object.entries(saved)) {
     const other = complete(value as Partial<DocumentNotes>);
-    const own = joined[id];
-    joined[id] = !own ? other : {
-      ...own,
-      bookmarks: [...own.bookmarks, ...other.bookmarks.filter(({ page }) => !own.bookmarks.some((item) => item.page === page))].sort((a, b) => a.page - b.page),
-      highlights: [...own.highlights, ...other.highlights.filter(({ id: name }) => !own.highlights.some((item) => item.id === name))]
-        .sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0)),
-    };
+    next[id] = next[id] ? joined(next[id], other) : other;
   }
-  all = joined;
+  all = next;
   notes.set(all[openId] ?? EMPTY);
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, all);
 }
 
 /** Every bookmark and highlight under a name that is the same on every computer. The parts a page break cuts
  * a highlight into belong to its first one. */
 export function noteItems(): Record<string, unknown> {
   return Object.fromEntries(Object.entries(all).flatMap(([id, { bookmarks, highlights }]) => [
-    ...bookmarks.map((item) => [`b:${id}:${item.place ?? item.page}`, { ...item, document: id }] as const),
+    ...bookmarks.map((item) => [`b:${id}:${bookmarkKey(item)}`, { ...item, document: id }] as const),
     ...highlights.filter((item) => !/\+\d+$/.test(item.id)).map((item) => [`h:${id}:${item.id}`, { ...item, document: id }] as const),
   ]));
+}
+
+/** Whether an item that came from outside is one that can be kept. */
+export function isNoteItem(key: string, item: unknown) {
+  const id = (item as { document?: unknown } | null)?.document;
+  if (typeof id !== "string" || id === "")
+    return false;
+  const { bookmarks, highlights } = complete(key.startsWith("b:") ? { bookmarks: [item as Bookmark] } : { highlights: [item as Highlight] });
+  // Under another name it could not be found again.
+  return bookmarks.some((own) => key === `b:${id}:${bookmarkKey(own)}`) || highlights.some((own) => key === `h:${id}:${own.id}`);
 }
 
 /** Puts and deletes such items. */
@@ -282,7 +305,7 @@ export function changeNotes(put: Record<string, unknown>, drop: string[]) {
     if (!notes)
       return;
     next[item.document] = key.startsWith("b:")
-      ? { ...notes, bookmarks: notes.bookmarks.filter((other) => `b:${item.document}:${other.place ?? other.page}` !== key) }
+      ? { ...notes, bookmarks: notes.bookmarks.filter((other) => `b:${item.document}:${bookmarkKey(other)}` !== key) }
       : { ...notes, highlights: notes.highlights.filter(({ id }) => id !== item.id && !id.startsWith(`${item.id}+`)) };
   };
   [...drop, ...Object.keys(put)].forEach(without);
@@ -300,7 +323,7 @@ export function changeNotes(put: Record<string, unknown>, drop: string[]) {
   }
   all = Object.fromEntries(Object.entries(next).filter(([, { bookmarks, highlights, crop }]) => bookmarks.length + highlights.length > 0 || crop));
   notes.set(all[openId] ?? EMPTY);
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+  void keepRecord(STORAGE_KEY, all);
 }
 
 /** The file of a document was written anew: its notes stay with it. */
@@ -308,8 +331,8 @@ export function renameNotes(from: string, to: string) {
   if (from === to || !all[from])
     return;
   const { [from]: own, ...others } = all;
-  all = { ...others, [to]: own };
-  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+  all = { ...others, [to]: others[to] ? joined(own, others[to]) : own };
+  void keepRecord(STORAGE_KEY, all);
 }
 
 export function setCrop(crop: boolean) {

@@ -3,11 +3,12 @@ import { Storage } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { joinAnswers } from "./answers";
-import { joinCatalogs } from "./catalogs";
+import { joinCatalogs, plainAddress } from "./catalogs";
 import { joinDictionaries } from "./dictionary";
-import { joinLibrary } from "./library";
+import { joinLibrary, library } from "./library";
 import { joinMarks } from "./marks";
 import { joinNotes } from "./notes";
+import { loadPreferences } from "./preferences";
 import { joinShelf } from "./shelf";
 import { joinStats } from "./stats";
 import { errorText } from "./store";
@@ -26,6 +27,13 @@ export async function backupText(now = new Date()) {
     const value = await Storage.getItem(key);
     if (value !== null)
       kept[key] = value;
+  }
+  // A file that is passed on tells nobody a password.
+  const catalogs = parsed(kept.catalogs ?? "null") as { sources?: { url: string; search?: string }[] } | null;
+  if (Array.isArray(catalogs?.sources)) {
+    kept.catalogs = JSON.stringify({ ...catalogs, sources: catalogs.sources.map((it) => ({
+      ...it, url: plainAddress(it.url), ...(it.search ? { search: plainAddress(it.search) } : {}),
+    })) });
   }
   return JSON.stringify({ format: FORMAT, version: 1, made: now.toISOString(), kept });
 }
@@ -47,6 +55,8 @@ export async function restore(text: string) {
     throw new Error(t("这份备份来自更新的版本，请先更新 UltraReader"));
   const kept = backup.kept as Record<string, unknown>;
   const part = (key: string) => typeof kept[key] === "string" ? parsed(kept[key]) : null;
+  // On a new computer the reader has made no choices yet.
+  const fresh = library().length === 0;
   const documents = joinLibrary(part("library"));
   joinNotes(part("notes"));
   joinMarks(part("marks"));
@@ -56,12 +66,14 @@ export async function restore(text: string) {
   joinAnswers(part("forms"));
   if (part("catalogs") !== null)
     joinCatalogs(part("catalogs"));
-  // Settings are only taken where the reader has made none, as on a new computer. They count from the next start.
+  // Settings are only taken where the reader has made none, as on a new computer. Most count from the next start.
   for (const key of SETTINGS) {
     const value = kept[key];
-    if (typeof value === "string" && await Storage.getItem(key) === null)
+    if (typeof value === "string" && (await Storage.getItem(key) === null || (fresh && key === "reading")))
       await Storage.setItem(key, value);
   }
+  if (fresh)
+    await loadPreferences();
   return documents;
 }
 

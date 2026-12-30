@@ -1,4 +1,3 @@
-import { answersOf } from "./answers";
 import { t, tn } from "./i18n";
 import { batch, computed, createAnimatedValue, reduceMotion, signal } from "nsh";
 import { windowState } from "nsh/desktop";
@@ -8,6 +7,7 @@ import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { sendCameraTurn } from "./camera-turn";
 import { recall, renameKnown } from "./library";
+import { answersOf, renameAnswers } from "./answers";
 import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
 import { PAPER } from "./types";
@@ -216,7 +216,7 @@ interface DocumentSource {
 }
 
 /** What the id of a PDF ends with while its text is set anew. */
-const AS_TEXT = "~text";
+export const AS_TEXT = "~text";
 /** For a PDF whose text is set anew: the page of it, from 0, that each page begins on. */
 export const textOrigins = signal<number[]>([]);
 export const showsText = () => textOrigins().length > 0;
@@ -441,8 +441,12 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
     const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
     if (before !== "" && !("locked" in metadata)) {
-      renameKnown(plainId(before), plainId(metadata.id));
-      renameNotes(before, metadata.id);
+      const [from, to] = [plainId(before), plainId(metadata.id)];
+      renameKnown(from, to);
+      // The pages and their text have notes of their own.
+      renameNotes(from, to);
+      renameNotes(from + AS_TEXT, to + AS_TEXT);
+      renameAnswers(from, to);
     }
     const answers = "locked" in metadata || !metadata.form ? [] : answersOf(metadata.id);
     if (answers.length > 0)

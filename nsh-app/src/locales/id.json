@@ -760,5 +760,7 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Ruang disk tersisa kurang dari 5 GB. Tidak ada yang direkam",
   "无法开始录制": "Tidak dapat memulai perekaman",
   "录制中断：视频无法写入": "Perekaman terputus: video tidak dapat ditulis",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan",
+  "无法保存阅读记录": "Tidak dapat menyimpan catatan membaca",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Penyimpanan penuh atau tidak dapat ditulisi. Perubahan terbaru akan hilang saat keluar. Buat cadangan dahulu, lalu hapus catatan atau rekaman yang tidak diperlukan."
 }

@@ -1,7 +1,8 @@
 import { batch, effect, Storage } from "nsh";
-import { FIT_MODES, PAGE_LAYOUTS, recall, remember, VIEW_MODES } from "./library";
+import { keepRecord } from "./keep";
+import { FIT_MODES, PAGE_LAYOUTS, placeTime, recall, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
+  currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, documentVersion, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
   presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
@@ -93,24 +94,43 @@ export function keepPreferences() {
     // A presentation has a view of its own, which is not the reader's choice.
     if (presenting())
       return;
-    const value = JSON.stringify({
+    const value = {
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
       ownColors: ownColors(), likedColors: likedColors(),
       showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
       rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(), sourceEditor: sourceEditor(),
-    });
-    preferences.schedule(() => Storage.setItem(STORAGE_KEY, value).catch(() => undefined));
+    };
+    preferences.schedule(() => keepRecord(STORAGE_KEY, value));
   });
   let lastId = "";
+  /** The page the document was opened or laid out anew at, or turned to last, and since when. */
+  let stands = { id: "", version: -1, page: 0, at: 0 };
+  const placeAt = (id: string, page: number) => {
+    const version = documentVersion();
+    if (stands.id !== id || stands.version !== version) {
+      const known = recall(id);
+      stands = { id, version, page, at: known ? placeTime(known) : 0 };
+    } else if (stands.page !== page) {
+      stands = { id, version, page, at: Date.now() };
+    }
+    return stands.at;
+  };
   effect(() => {
-    if (presenting())
+    if (presenting() && !showsText()) {
+      // The place counts, the way the page is shown does not.
+      const id = documentId();
+      const now = { page: currentPage(), position: 0, place: pagePlaces()[currentPage() - 1], placeAt: placeAt(id, currentPage()) };
+      const known = recall(id);
+      if (known && known.page !== now.page)
+        place.schedule(() => remember({ ...known, ...now, readAt: Date.now() }));
       return;
+    }
     const item = {
       id: documentId(), title: documentTitle(), path: documentPath(), page: currentPage(),
       pageCount: pages().length, zoom: zoom(), rotation: rotation(), position: pagePosition(),
       view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), rightToLeft: rightToLeft() },
-      place: pagePlaces()[currentPage() - 1],
+      place: pagePlaces()[currentPage() - 1], placeAt: placeAt(documentId(), currentPage()),
     };
     if (item.id === "")
       return;
@@ -119,7 +139,7 @@ export function keepPreferences() {
       const known = recall(plainId());
       const page = (textOrigins()[currentPage() - 1] ?? 0) + 1;
       if (known && known.page !== page)
-        place.schedule(() => remember({ ...known, page, position: 0, readAt: Date.now() }));
+        place.schedule(() => remember({ ...known, page, position: 0, readAt: Date.now(), placeAt: Date.now() }));
       return;
     }
     // The last change of the previous document would be lost with its timer.

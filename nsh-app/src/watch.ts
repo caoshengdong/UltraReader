@@ -1,6 +1,7 @@
 import { Pdf } from "ultra-reader-native";
+import { renameMarks } from "./marks";
 import { renameStats } from "./stats";
-import { documentId, documentPath, plainId, reloadDocument } from "./store";
+import { AS_TEXT, documentId, documentPath, plainId, reloadDocument } from "./store";
 
 const INTERVAL = 2000;
 
@@ -8,8 +9,11 @@ const INTERVAL = 2000;
 export async function reload() {
   const before = plainId();
   await reloadDocument();
-  if (documentId() !== "")
+  if (documentId() !== "") {
     renameStats(before, plainId());
+    renameMarks(before, plainId());
+    renameMarks(before + AS_TEXT, plainId() + AS_TEXT);
+  }
 }
 
 /**

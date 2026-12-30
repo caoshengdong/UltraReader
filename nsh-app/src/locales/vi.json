@@ -760,5 +760,7 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Dung lượng đĩa còn lại dưới 5 GB. Không ghi hình",
   "无法开始录制": "Không thể bắt đầu ghi hình",
   "录制中断：视频无法写入": "Ghi hình bị gián đoạn: không thể ghi video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình",
+  "无法保存阅读记录": "Không thể lưu dữ liệu đọc",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Bộ nhớ đã đầy hoặc không ghi được. Các thay đổi gần đây sẽ mất khi thoát. Hãy sao lưu trước, rồi xóa những ghi chú hoặc dữ liệu không cần."
 }
