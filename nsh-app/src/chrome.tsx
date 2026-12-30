@@ -6,7 +6,7 @@ import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
-import { currentWindow, windowState } from "nsh/desktop";
+import { currentWindow } from "nsh/desktop";
 import {
   Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Select, Shortcut, Switch,
   Tab, Tabs, Title, toast, Tooltip as TooltipLabel,
@@ -17,8 +17,8 @@ import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
-  documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageColors, pageLayout, pages,
-  passwordRequest, setTypeset, typeset, typesetting,
+  documentKind, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageLayout, pages,
+  passwordRequest, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
   setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom, showsText, toggleText,
   hasSource, sourceEditor,

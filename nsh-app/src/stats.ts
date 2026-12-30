@@ -1,7 +1,7 @@
 import { computed, effect, signal, Storage, untracked } from "nsh";
 import { toast } from "nsh-omarchy";
 import { t } from "./i18n";
-import { currentPage, dailyGoal, documentId, documentVersion, pagePosition, pages, plainId } from "./store";
+import { currentPage, dailyGoal, documentVersion, pagePosition, pages, plainId } from "./store";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 
 const STORAGE_KEY = "stats";

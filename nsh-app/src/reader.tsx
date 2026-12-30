@@ -14,8 +14,8 @@ import { PageImage, Pdf } from "ultra-reader-native";
 import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
-  besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
-  goBack, goToPage, pageVersion, jumpToPage, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
+  besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentVersion, errorText, fitMode,
+  goBack, goToPage, pageVersion, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
   hasSource,

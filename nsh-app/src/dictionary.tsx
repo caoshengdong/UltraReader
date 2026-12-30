@@ -26,11 +26,30 @@ const articles = signal<Article[]>([]);
 const looking = signal(false);
 let turn = 0;
 
+function read(value: unknown): { folders: string[]; words: Looked[] } {
+  const saved = value as { folders?: unknown; words?: unknown } | null;
+  return {
+    folders: Array.isArray(saved?.folders) ? saved.folders.filter((folder): folder is string => typeof folder === "string") : [],
+    words: Array.isArray(saved?.words)
+      ? (saved.words as (Looked | null)[]).filter((item): item is Looked => typeof item?.word === "string" && typeof item.book === "string" && Number.isFinite(item.at)) : [],
+  };
+}
+
+/** Takes in the words of a backup that are not here, and its folders where there are none. */
+export function joinDictionaries(value: unknown) {
+  const saved = read(value);
+  const here = new Set(lookedUp().map((item) => item.word.toLowerCase()));
+  lookedUp.update((before) => [...before, ...saved.words.filter((item) => !here.has(item.word.toLowerCase()))].sort((a, b) => b.at - a.at).slice(0, MOST_WORDS));
+  if (folders().length === 0)
+    folders.set(saved.folders);
+  save();
+}
+
 export async function loadDictionaries() {
   try {
-    const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}") as { folders?: unknown; words?: unknown } | null;
-    folders.set(Array.isArray(saved?.folders) ? saved.folders.filter((folder): folder is string => typeof folder === "string") : []);
-    lookedUp.set(Array.isArray(saved?.words) ? (saved.words as Looked[]).filter((item) => typeof item?.word === "string" && typeof item.book === "string") : []);
+    const saved = read(JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}"));
+    folders.set(saved.folders);
+    lookedUp.set(saved.words);
   } catch {
     // Unreadable settings are none.
   }

@@ -513,7 +513,9 @@ impl Setter<'_> {
         let square = wide > 0 && (east || wide >= narrow);
 
         let unread = matches!(block.kind, BlockKind::Picture(_));
-        let plain = heading.is_none() && !code && !listed && !unread;
+        // The cells of a table, as the readers of the formats put them on a line.
+        let cells = text.contains(" │ ");
+        let plain = heading.is_none() && !code && !listed && !unread && !cells;
         let flow = match block.align {
             // The words in the place of a picture that cannot be read.
             Align::Auto if unread => Flow::Center,

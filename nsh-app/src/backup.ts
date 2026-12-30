@@ -2,6 +2,9 @@ import { t } from "./i18n";
 import { Storage } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { joinAnswers } from "./answers";
+import { joinCatalogs } from "./catalogs";
+import { joinDictionaries } from "./dictionary";
 import { joinLibrary } from "./library";
 import { joinMarks } from "./marks";
 import { joinNotes } from "./notes";
@@ -11,8 +14,8 @@ import { errorText } from "./store";
 
 const FORMAT = "ultrareader-backup";
 /** What is kept, by its key in the storage: the records first, then how the reader likes things. */
-const RECORDS = ["library", "notes", "marks", "stats", "shelf"] as const;
-const SETTINGS = ["reading", "theme", "language", "dictionaries", "speech", "autoread", "gestures", "keys"] as const;
+const RECORDS = ["library", "notes", "marks", "stats", "shelf", "dictionaries", "forms", "catalogs"] as const;
+const SETTINGS = ["reading", "theme", "language", "speech", "autoread", "gestures", "keys"] as const;
 
 type Backup = Partial<Record<typeof RECORDS[number] | typeof SETTINGS[number], string>>;
 
@@ -49,6 +52,10 @@ export async function restore(text: string) {
   joinMarks(part("marks"));
   joinStats(part("stats"));
   joinShelf(part("shelf"));
+  joinDictionaries(part("dictionaries"));
+  joinAnswers(part("forms"));
+  if (part("catalogs") !== null)
+    joinCatalogs(part("catalogs"));
   // Settings are only taken where the reader has made none, as on a new computer. They count from the next start.
   for (const key of SETTINGS) {
     const value = kept[key];

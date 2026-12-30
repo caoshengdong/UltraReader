@@ -91,7 +91,7 @@ export function TypesetSection() {
         items={fontItems()} value={typeset().font === "" ? [] : [typeset().font]} placeholder={t("选择已安装的字体…")}
         accessibilityLabel={t("已安装的字体")} onChange={({ value }) => void setTypeset({ font: value[0] ?? "" })}
       />
-      <Steps title={t("字重")} name="weight" steps={WEIGHTS} labels={[t("标准"), t("稍粗"), t("粗"), t("特粗")]} />
+      <Steps title={t("字重")} name="weight" steps={WEIGHTS} labels={[t("标准"), t("稍粗"), t("粗体"), t("特粗")]} />
       <Steps title={t("行距")} name="lineHeight" steps={LINE_HEIGHTS} labels={[t("紧凑"), t("适中"), t("宽松")]} />
       <Steps title={t("页边距")} name="margin" steps={MARGINS} labels={[t("窄"), t("中"), t("宽")]} />
       <If when={more()} else={<Button label={t("更多排版选项")} variant="ghost" size="small" onPress={() => more.set(true)} />}>

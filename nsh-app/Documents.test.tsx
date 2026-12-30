@@ -173,6 +173,10 @@ headless("the records are written into a file and joined to those of another com
   await app.waitUntil(() => written !== "");
   const other = JSON.parse(written) as { format: string; kept: Record<string, string> };
   expect(other.format).toBe("ultrareader-backup");
+  other.kept.dictionaries = JSON.stringify({ folders: ["/words"], words: [{ word: "Tide", book: "Sea", at: 5 }, { word: "moon", book: "Sea", at: 9 }, { word: 3 }] });
+  other.kept.forms = JSON.stringify({ form: { "0:2": { text: "Ada" }, bad: 1 }, broken: null });
+  other.kept.catalogs = JSON.stringify({ folder: "/there", sources: [{ name: "Mine", url: "http://127.0.0.1:8080/opds" }, { name: "Bad", url: "file:///etc" }] });
+  written = JSON.stringify(other);
 
   // On the other computer the same book has a bookmark of its own, and is further on.
   const [book] = JSON.parse(other.kept.library ?? app.storage().library) as { id: string; page: number; readAt: number }[];
@@ -181,6 +185,7 @@ headless("the records are written into a file and joined to those of another com
       library: JSON.stringify([{ ...book, page: 5, readAt: book.readAt + 1000 }]),
       notes: JSON.stringify({ [book.id]: { bookmarks: [{ page: 3, title: "Mine", createdAt: 1 }], highlights: [], crop: false } }),
       theme: "dark",
+      dictionaries: JSON.stringify({ folders: ["/own"], words: [{ word: "tide", book: "Moon", at: 7 }] }),
     },
     modules: picking("book.pdf", { "ultra-reader-native": { "Pdf.pickText": () => written } }),
   });
@@ -192,6 +197,11 @@ headless("the records are written into a file and joined to those of another com
   expect(joined.bookmarks.map(({ page }) => page).join()).toBe("1,3");
   expect(storage(again, "library")[0].page).toBe(5);
   expect(again.storage().theme).toBe("dark");
+  const words = JSON.parse(again.storage().dictionaries) as { folders: string[]; words: { word: string }[] };
+  expect([words.folders.join(), words.words.map(({ word }) => word).join()]).toEqual(["/own", "moon,tide"]);
+  expect(JSON.parse(again.storage().forms).form).toEqual({ "0:2": { text: "Ada" } });
+  const catalogs = JSON.parse(again.storage().catalogs) as { folder: string; sources: { name: string }[] };
+  expect([catalogs.folder, catalogs.sources.map(({ name }) => name).join()]).toEqual(["", "Project Gutenberg,Mine"]);
 });
 
 headless("a file that is no backup changes nothing", async () => {

@@ -15,14 +15,14 @@ const isAnswer = (value: unknown): value is Answer => {
     Array.isArray(answer?.chosen) && answer.chosen.every((index) => Number.isInteger(index) && index >= 0);
 };
 
+const read = (saved: unknown): typeof all => typeof saved !== "object" || saved === null || Array.isArray(saved) ? {}
+  : Object.fromEntries(Object.entries(saved).map(([id, answers]) => [
+    id, Object.fromEntries(Object.entries((answers ?? {}) as object).filter(([key, answer]) => /^\d+:\d+$/.test(key) && isAnswer(answer))) as Record<string, Answer>,
+  ]));
+
 export async function loadAnswers() {
   try {
-    const saved: unknown = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}");
-    if (typeof saved === "object" && saved !== null && !Array.isArray(saved)) {
-      all = Object.fromEntries(Object.entries(saved).map(([id, answers]) => [
-        id, Object.fromEntries(Object.entries(answers as object).filter(([key, answer]) => /^\d+:\d+$/.test(key) && isAnswer(answer))) as Record<string, Answer>,
-      ]));
-    }
+    all = read(JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}"));
   } catch {
     // Unreadable answers are the same as none.
   }
@@ -34,6 +34,12 @@ export const answersOf = (id: string) => Object.entries(all[id] ?? {}).map(([key
   const [page, field] = key.split(":").map(Number);
   return { page, field, answer };
 });
+
+/** Takes in the forms of a backup that nothing is filled into here. */
+export function joinAnswers(saved: unknown) {
+  all = Object.fromEntries([...Object.entries(read(saved)).filter(([id]) => !(id in all)), ...Object.entries(all)].slice(-MOST_DOCUMENTS));
+  void save();
+}
 
 /** Keeps an answer as the latest one. */
 export function keepAnswer(id: string, page: number, field: number, answer: Answer) {

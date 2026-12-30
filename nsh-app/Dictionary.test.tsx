@@ -1,3 +1,4 @@
+import { t } from "./src/i18n";
 import { expect, open } from "nsh/test";
 import { webAddress, webMenu } from "./src/dictionary";
 import { answered, dueWords, wordsAsTable } from "./src/words";
@@ -45,7 +46,7 @@ headless("a word is looked up in the web in its own language", async () => {
   // A passage is for translating; a letter is never cut in two.
   const labels = (text: string) => webMenu(text).map(({ label }) => label);
   expect(labels("lantern").length).toBe(6);
-  expect(labels("word ".repeat(100))).toEqual(["Google 翻译", "DeepL 翻译"]);
+  expect(labels("word ".repeat(100))).toEqual([t("Google 翻译"), t("DeepL 翻译")]);
   expect(webAddress(0, "𝔸".repeat(250)).endsWith(encodeURIComponent("𝔸"))).toBe(true);
 });
 

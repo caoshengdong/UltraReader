@@ -26,6 +26,7 @@ import { Overview, overviewOpen, toggleOverview } from "./src/overview";
 import { DrawBar, drawing, toggleDrawing } from "./src/draw";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
+import { finishField } from "./src/forms";
 import { DictionaryCard, dictionaryOpen, explain, loadDictionaries, lookUp, saveWords, toggleDictionary } from "./src/dictionary";
 import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
@@ -89,8 +90,8 @@ function App() {
   bindKey("mod+d", toggleCurrentBookmark);
   // Without a document the key closes the window, as it does everywhere.
   bindKey("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
-  bindKey("ctrl+tab", () => cycleDocument(1));
-  bindKey("ctrl+shift+tab", () => cycleDocument(-1));
+  bindKey("ctrl+tab", () => void finishField().then(() => cycleDocument(1)));
+  bindKey("ctrl+shift+tab", () => void finishField().then(() => cycleDocument(-1)));
   bindKey("mod+c", copySelection, { when: "notEditing" });
   bindKey("mod+a", selectShownPages, { when: "notEditing" });
   bindKey("h", () => highlightSelection());

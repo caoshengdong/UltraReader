@@ -60,6 +60,12 @@ export async function loadCatalogs() {
   }
 }
 
+/** Takes in the catalogs of a backup that are not here. */
+export function joinCatalogs(value: unknown) {
+  const here = new Set(saved().sources.map(({ url }) => url));
+  keep({ sources: [...saved().sources, ...read(value).sources.filter(({ url }) => !here.has(url))] });
+}
+
 function keep(change: Partial<ReturnType<typeof saved>>) {
   saved.set({ ...saved(), ...change });
   void Storage.setItem(STORAGE_KEY, JSON.stringify(saved()));

@@ -4,30 +4,41 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-A native reader for e-books and PDFs, designed for sideways laptops, one-page and two-page reading, search, and touch-free navigation. It opens **PDF, EPUB, MOBI / AZW3, FB2, TXT and CBZ comics**. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module reads the documents and calls the local gesture engine through C++ FFI.
+A native reader for e-books and PDFs, designed for sideways laptops, one-page and two-page reading, search, and touch-free navigation. It opens **PDF, EPUB, MOBI / AZW3, FB2, Word (DOCX), ODT, HTML, Markdown, TXT and CBZ / CBT comics**. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module reads the documents and calls the local gesture engine through C++ FFI.
 
 ## Features
 
 - **PDFium rendering** for PDFs, using the same PDF engine family as Chrome.
 - **A second PDF engine to try**: [pdfium-rs](https://github.com/caoshengdong/pdfium-rs), PDFium rewritten in Rust. Switch it on under *PDF engine* in the settings, also while a document is open. It is experimental and off by default. PDFium stays in the background: it reads the page sizes and the outline, and shows pages with form fields and any page the other engine fails on.
-- **E-books set into pages**: EPUB 2 and 3, MOBI and AZW3 (KF8), FB2 (also zipped), plain text in the common encodings, and CBZ comics. A book is laid out in pages by the reader itself, so thumbnails, two-page spreads, search, selection, highlights, bookmarks, tabs and gestures work as they do in a PDF.
-- **Typesetting of books**: type size, line spacing, margins, serif or sans-serif type, and justified text. After a change the reading position, bookmarks and highlights stay with their words.
+- **E-books set into pages**: EPUB 2 and 3, MOBI and AZW3 (KF8), FB2 (also zipped), DOCX, ODT, HTML, Markdown, plain text in the common encodings, and CBZ or CBT comics. A book is laid out in pages by the reader itself, so thumbnails, two-page spreads, search, selection, highlights, bookmarks, tabs and gestures work as they do in a PDF.
+- **Typesetting of books**: type size and weight, any installed font (one for Latin and one for Chinese, Japanese and Korean text), line, paragraph and letter spacing, first-line indent, margins, justified text, and long words parted at the end of a line. After a change the reading position, bookmarks and highlights stay with their words.
 - **One page, two pages, or two pages with a separate cover**, turned page by page or scrolled continuously.
-- **Full-text search** that highlights and lists every match, plus the **outline and links**, with a way back after a jump.
+- **Full-text search** that highlights and lists every match, with match case and whole words, in one document or in all books of the shelf.
+- **Outline and links**: an outline that folds and can be filtered, made from the headings when a PDF has none. Pointing at a link, a citation or a mention such as "Figure 3" shows what it leads to. There is a way back after every jump.
+- **Command palette** (Ctrl+K): commands, chapters, documents, and page numbers or percentages in one field.
+- **Two places side by side**, all pages at a glance, and a presentation mode with nothing but the page.
+- **The text of a PDF set anew** like an e-book, for small windows.
 - **Text selection and copying**: drag to select, across pages too; double-click for a word. A right click offers what fits the selection.
-- **Bookmarks, highlights and notes**: four highlight colors, a note on each highlight, all listed in the sidebar and copied as Markdown. They are kept beside your reading positions, not written into the file.
+- **Bookmarks, highlights and notes**: highlight, underline or strike text through, write on the page by hand, and put sticky notes on it. Everything is listed in the sidebar, for one document or for all, and can be exported as Markdown, HTML, CSV or plain text. The file itself is never changed; a copy of a PDF can be saved with the notes in it.
+- **A shelf** of the books in the folders you choose, with covers, search, sorting, favorites and lists, and **catalogs** (OPDS) to download free books from, or books from your own calibre.
+- **Reading aloud** with the system's voices, the sentence marked and the page turned, with a sleep timer. Pages can also scroll by themselves, and a ruler can mark the line being read.
+- **Looking words up** in offline dictionaries (StarDict) or, when you ask for it, on the web. Looked-up words come back as cards to learn.
+- **Reading statistics**: time per day and document, the time left in a chapter and a book, and a daily goal.
+- **Backup and sync**: all records in one file, or merged between computers through a folder that you sync yourself, for example with Syncthing.
 - **Several documents in tabs**, each with its own page, zoom and layout.
 - **Cropped margins**: cuts the white margins all pages share, so the text is larger.
-- **Form fields are drawn** with the page (filling them in is not supported).
+- **Forms**: text fields, check boxes and choices are filled in on the page and saved as a new PDF.
+- **Printing** of a PDF: pages, copies, both sides, with or without the notes.
+- **From a PDF to its LaTeX source**: with a SyncTeX file beside it, a right click opens the line in your editor.
 - **Fourteen themes**: neutral light and dark by default, following the system; a warm pair; Tokyo Night, One Dark, Nord, Dracula, Catppuccin, Gruvbox, Rosé Pine and Solarized; or the Omarchy desktop's theme.
 - **Nineteen interface languages**, following the system or chosen in the settings.
 - **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
-- **Original, sepia, and night page colors.**
+- **Page colors**: original, sepia, night, several others or two of your own, and darker text for pale scans.
 - **Automatic, full-page, page-width, and page-height fitting**, plus zoom and centered full-page layout.
 - **Independent page and window rotation**, including a fully rotated toolbar, thumbnail panel, and camera preview.
 - **Responsive reading layouts**: thumbnails move below the document in rotated or narrow windows and can be hidden for a larger reading area.
 - **On-device hand gestures**: double-pinch to turn a page, or pull it to the side. Scrolling, zooming and pointing can be switched on.
-- **Keyboard shortcuts** for navigation, zoom, fitting, rotation, full-screen mode, and settings.
+- **Keyboard shortcuts** for nearly everything, which can be changed (F1).
 - **Local camera processing**: camera frames stay in memory on your device and are not saved or uploaded by the application.
 
 The application does not use Qt, Electron, or a WebView.
@@ -44,6 +55,8 @@ Building requires:
 - CMake 3.25 or newer for the native core tests
 - GTK4 and SDL3
 - A camera, only if you want gesture navigation
+
+A few features use programs of the system when they are there: reading aloud needs Speech Dispatcher (`spd-say`) with a voice, printing needs CUPS (`lp`), and parting words needs the hyphenation patterns of the book's language (packages such as `hyphen-en`).
 
 ## Build and test
 
@@ -101,12 +114,27 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 | Down Arrow, Up Arrow | Scroll a little, turning the page at its end or start |
 | Right Arrow, PageDown; Left Arrow, PageUp | Next page; previous page |
 | Ctrl+[, Alt+Left Arrow; Ctrl+], Alt+Right Arrow | Back to the page before a jump; forward again |
+| Ctrl+PageDown, Ctrl+PageUp | Next or previous chapter |
+| Ctrl+K | Command palette |
+| Ctrl+B | Shelf |
+| Ctrl+P | Print |
 | Ctrl+D | Add or remove a bookmark on this page |
 | Ctrl+F | Search the document |
 | Ctrl+G, Ctrl+Shift+G | Next or previous match |
 | Ctrl+C | Copy the selected text |
 | Ctrl+A | Select all text on the page |
 | H | Highlight the selected text |
+| W, E | Write on the page by hand; put a sticky note on it |
+| D | Look up the selected word |
+| L | Open a link with the keyboard |
+| M, ' | Mark this place with a letter; go back to it |
+| O, B | All pages at a glance; a second view beside the page |
+| T | The text of a PDF set anew, or the original pages |
+| X | Copy a part of the page as a picture |
+| S | Read aloud, pause and go on |
+| A, U | Pages scroll by themselves; reading ruler |
+| I | Information about the document |
+| F5 | Presentation |
 | Ctrl+W | Close the tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+1, Ctrl+2, Ctrl+3 | One page, two pages, two pages with a separate cover |
@@ -124,8 +152,8 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 | C | Crop or restore the white margins |
 | +, −, Ctrl+wheel | Zoom in or out |
 | G | Turn gestures on or off (the first time, open the guide) |
-| Esc | Close the gesture guide, search, selection, or reading settings, in that order |
-| F1 | Show keyboard help |
+| Esc | Leave a mode or close what is open, the topmost first |
+| F1 | Show the keys, and change them |
 | Ctrl+Q | Quit |
 
 Recent files can be removed one by one or all at once, which can be undone. A document is known by its content: after you move or rename a file, choose it again and it opens where you stopped. The settings can make the reader open the last document when it starts.
@@ -186,6 +214,9 @@ nsh-app/
   Tabs.test.tsx                   Tests of several open documents
   Interface.test.tsx              Tests of languages and themes
   Books.test.tsx                  Tests of e-books and their typesetting
+  Navigate, Documents, Shelf,     Tests of links and the palette, documents, the shelf, catalogs,
+  Catalogs, Dictionary, Speech,     dictionaries, reading aloud, reading modes, forms and sync
+  Modes, Forms, Sync .test.tsx
   Gestures.test.tsx               Gesture tests with a simulated camera
   src/                            Reader, toolbar, settings, and gesture setup components
     themes.ts                     The palettes of the themes
@@ -196,7 +227,7 @@ nsh-app/
     build.rs                      C++ FFI build configuration
 crates/
   ultra-book-model/               What a book is: sections, blocks, spans, pictures, outline
-  ultra-book/                     Readers of EPUB, MOBI / AZW3, FB2, TXT and CBZ
+  ultra-book/                     Readers of e-books, documents and comics; dictionaries and catalogs
   ultra-typeset/                  Sets a book into pages: shaping, line breaking, drawing, search, selection
   ultra-pdf/                      PDFs through PDFium's C interface, or through pdfium-rs
 src/
@@ -217,7 +248,7 @@ share/                            Desktop launcher, application icon, and its co
 
 A book is read into sections of paragraphs, headings and pictures, and set into pages of 420 × 595 points with the fonts of the computer; the reader then treats it as it treats a PDF. A place in a book is kept as section, paragraph and character, so it survives a change of type size.
 
-Not supported: books with DRM (as sold by Kindle, Apple Books and others), DjVu, CBR and other RAR or 7z archives, KFX. Fixed-layout EPUBs are read as flowing text. There is no hyphenation, and no vertical text, ruby or MathML; a table is shown row by row; CSS is followed for emphasis, alignment and indentation only. The MOBI and AZW3 readers were tested with files this project's own writer produces, not with books from a store.
+Not supported: books with DRM (as sold by Kindle, Apple Books and others), DjVu, CBR and other RAR or 7z archives, KFX. Fixed-layout EPUBs are read as flowing text. There is no vertical text, ruby or MathML; a table is shown row by row; CSS is followed for emphasis, alignment and indentation only. The MOBI and AZW3 readers were tested with files this project's own writer produces, not with books from a store.
 
 The sample books in `tests/data/books/` are written by `cargo run --example fixtures -- ../../tests/data/books` in `crates/ultra-book`.
 
@@ -235,4 +266,4 @@ One shape: a page of 1 : √2, 1/φ as high as the icon, whose corner turns alon
 
 UltraReader is available under the [MIT License](LICENSE). Third-party components and models retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Books, PDF files and camera frames are processed locally. The application does not upload documents or camera images, and keeps camera images only while you record them. Reading positions and the paths of recent files also stay on your device; clear them in the settings.
+Books, PDF files and camera frames are processed locally. The application does not upload documents or camera images, and keeps camera images only while you record them. Reading positions, notes, statistics and the paths of recent files also stay on your device; clear them in the settings. The reader goes online only when you ask it to: to open a catalog you added, or to look something up on the web, which your browser does. A sync folder holds your notes and records as plain files, so whoever can read that folder can read them.

@@ -27,10 +27,11 @@ interface Field {
   most: number;
 }
 
-/** The fields of the pages that are shown, as they are filled in now. */
-const known = signal<Record<number, Field[]>>({});
+/** The fields of the pages that are shown, as they are filled in now, and whose they are. */
+const known = signal<{ id: string; pages: Record<number, Field[]> }>({ id: "", pages: {} });
+const fieldsOf = (page: number) => hasForm() && known().id === documentId() ? known().pages[page] ?? [] : [];
 /** The text field that is being written in. */
-const editing = signal<{ page: number; field: Field } | null>(null);
+const editing = signal<{ id: string; page: number; field: Field } | null>(null);
 const typed = signal("");
 /** Whether the reader was told in this session where the answers are kept. */
 let told = false;
@@ -44,7 +45,7 @@ const inside = (rect: PageRect, point: { x: number; y: number }) =>
   point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
 
 export const fieldUnder = (page: number, point: { x: number; y: number }) =>
-  hasForm() ? known()[page]?.findLast((field) => inside(field.rect, point)) : undefined;
+  fieldsOf(page).findLast((field) => inside(field.rect, point));
 
 async function fill(page: number, field: Field, answer: Answer) {
   const id = documentId();
@@ -71,17 +72,17 @@ async function fill(page: number, field: Field, answer: Answer) {
 
 function write(page: number, field: Field) {
   typed.set(field.value);
-  editing.set({ page, field });
+  editing.set({ id: documentId(), page, field });
 }
 
 /** Takes over what was typed, and closes the field. */
-export function finishField() {
+export async function finishField() {
   const now = editing();
   if (!now)
     return;
   editing.set(null);
-  if (typed() !== now.field.value)
-    void fill(now.page, now.field, { text: typed() });
+  if (typed() !== now.field.value && now.id === documentId())
+    await fill(now.page, now.field, { text: typed() });
 }
 
 /** Goes on to the text field after this one on its page, or before it. */
@@ -89,9 +90,9 @@ function nextField(step: 1 | -1) {
   const now = editing();
   if (!now)
     return;
-  const texts = (known()[now.page] ?? []).filter(({ kind }) => kind === "text");
+  const texts = fieldsOf(now.page).filter(({ kind }) => kind === "text");
   const next = texts[texts.findIndex(({ index }) => index === now.field.index) + step];
-  finishField();
+  void finishField();
   if (next)
     setTimeout(() => write(now.page, next), 0);
 }
@@ -120,7 +121,7 @@ export function pressField(page: number, field: Field) {
 /** Begins with the first text field of the pages that are shown. */
 export function startForm() {
   for (const page of currentSpread()) {
-    const field = known()[page]?.find(({ kind }) => kind === "text");
+    const field = fieldsOf(page).find(({ kind }) => kind === "text");
     if (field) {
       write(page, field);
       return;
@@ -197,14 +198,15 @@ export function FormFields(props: { index: () => number; place: (rect: PageRect)
   effect(() => {
     const page = props.index();
     const version = pageVersion();
+    const id = documentId();
     if (!hasForm())
       return;
     void Pdf.fields(page).then((answer) => {
       if (version === pageVersion())
-        known.update((before) => ({ ...before, [page]: JSON.parse(answer) as Field[] }));
+        known.update((before) => ({ id, pages: { ...(before.id === id ? before.pages : {}), [page]: JSON.parse(answer) as Field[] } }));
     }).catch(() => undefined);
   });
-  const own = () => hasForm() ? known()[props.index()] ?? [] : [];
+  const own = () => fieldsOf(props.index());
   return (
     <>
       <If when={own().length > 0}>
@@ -220,15 +222,9 @@ export function FormFields(props: { index: () => number; place: (rect: PageRect)
           ))}
         </View>
       </If>
-      {[editing()].filter((now) => now?.page === props.index()).map((now) => (
+      {[editing()].filter((now) => now?.page === props.index() && now.id === documentId()).map((now) => (
         <Editor field={now?.field} place={props.place} size={props.size} />
       ))}
     </>
   );
-}
-
-/** A document that is opened has other fields. */
-export function forgetFields() {
-  known.set({});
-  editing.set(null);
 }
