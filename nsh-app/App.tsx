@@ -16,11 +16,12 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
+import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
-import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
+import { DictionaryCard, dictionaryOpen, explain, loadDictionaries, lookUp, saveWords, toggleDictionary } from "./src/dictionary";
 import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
 import { InfoDialog, infoOpen, openInfo } from "./src/info";
@@ -108,8 +109,8 @@ function App() {
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
-    else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen())
-      [infoOpen, statsOpen, shortcutsOpen, printOpen].forEach((dialog) => dialog.set(false));
+    else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen() || wordsOpen())
+      [infoOpen, statsOpen, shortcutsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
     else if (capturing())
       toggleCapture();
     else if (marking() !== "off")
@@ -231,6 +232,11 @@ function App() {
       <LinkDialog />
       <StatsDialog />
         <PrintDialog />
+        <WordsDialog explain={explain} save={saveWords} onLookUp={(word) => {
+          wordsOpen.set(false);
+          dictionaryOpen.set(true);
+          lookUp(word);
+        }} />
         <InfoDialog />
       <Palette />
       <If when={hints().length > 0}><HintKeys /></If>

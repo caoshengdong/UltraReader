@@ -4,23 +4,23 @@ import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, toast } from "nsh-omarchy";
 import { Pdf, Words } from "ultra-reader-native";
 import { interfaceWidth } from "./parts";
+import type { PageRect } from "./types";
 import { languageOf } from "./speech";
 import { documentTitle, errorText, selection } from "./store";
+import { lookedUp, wordsOpen } from "./words";
+import type { Article, Looked } from "./words";
 
 const STORAGE_KEY = "dictionaries";
 const MOST_WORDS = 300;
 /** A longer selection is a passage, not a word. */
 const LONGEST = 80;
+const LONGEST_SENTENCE = 400;
 
 interface Dictionary { path: string; name: string; words: number }
-interface Article { dictionary: string; word: string; text: string }
-/** A word that was looked up, and the book it stood in. */
-interface Looked { word: string; book: string; at: number }
 
 export const dictionaryOpen = signal(false);
 const dictionaries = signal<Dictionary[]>([]);
 const folders = signal<string[]>([]);
-export const lookedUp = signal<Looked[]>([]);
 const word = signal("");
 const articles = signal<Article[]>([]);
 const looking = signal(false);
@@ -36,6 +36,7 @@ export async function loadDictionaries() {
   }
 }
 
+export const saveWords = () => save();
 const save = () => void Storage.setItem(STORAGE_KEY, JSON.stringify({ folders: folders(), words: lookedUp() })).catch(() => undefined);
 
 /** Finds the dictionaries in the reader's folders. Large ones take a moment, so it is done when they are first needed. */
@@ -73,6 +74,15 @@ function removeFolder(folder: string) {
   void findDictionaries().then(() => search(word()));
 }
 
+/** What the dictionaries say of a word. */
+export async function explain(wanted: string) {
+  if (folders().length === 0)
+    return [];
+  if (dictionaries().length === 0)
+    await findDictionaries();
+  return JSON.parse(await Words.lookUp(JSON.stringify(dictionaries().map(({ path }) => path)), wanted)) as Article[];
+}
+
 async function search(text: string) {
   const mine = ++turn;
   const wanted = text.trim().replace(/\s+/g, " ");
@@ -83,9 +93,7 @@ async function search(text: string) {
   }
   looking.set(true);
   try {
-    if (dictionaries().length === 0)
-      await findDictionaries();
-    const found = JSON.parse(await Words.lookUp(JSON.stringify(dictionaries().map(({ path }) => path)), wanted)) as Article[];
+    const found = await explain(wanted);
     if (mine === turn)
       articles.set(found);
   } catch {
@@ -97,13 +105,28 @@ async function search(text: string) {
   }
 }
 
-function remember(text: string) {
-  const entry = { word: text, book: documentTitle(), at: Date.now() };
+/** The sentence the selected word stands in, or an empty text. */
+async function sentenceAround(text: string) {
+  const part = selection()?.parts[0];
+  const at = part?.rects[0];
+  if (!part || !at)
+    return "";
+  const sentences = JSON.parse(await Pdf.sentences(part.page).catch(() => "[]")) as { text: string; rects: PageRect[] }[];
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  const found = sentences.find((sentence) => sentence.text.includes(text)
+    && sentence.rects.some((rect) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height));
+  return (found?.text ?? "").replace(/\s+/g, " ").trim().slice(0, LONGEST_SENTENCE);
+}
+
+function remember(text: string, sentence = "") {
+  // A word looked up again was forgotten: it starts anew, with the sentence it had if there is none now.
+  const before = lookedUp().find((item) => item.word.toLowerCase() === text.toLowerCase());
+  const entry: Looked = { word: text, book: documentTitle() || before?.book || "", at: Date.now(), sentence: sentence || before?.sentence || "" };
   lookedUp.update((before) => [entry, ...before.filter((item) => item.word.toLowerCase() !== text.toLowerCase())].slice(0, MOST_WORDS));
   save();
 }
 
-function lookUp(text: string) {
+export function lookUp(text: string) {
   const wanted = text.trim().replace(/\s+/g, " ").slice(0, LONGEST);
   if (wanted !== "")
     remember(wanted);
@@ -113,7 +136,10 @@ function lookUp(text: string) {
 /** Opens the dictionary at the selected word, or empty. */
 export function openDictionary() {
   dictionaryOpen.set(true);
-  lookUp(selection()?.text ?? "");
+  const text = (selection()?.text ?? "").trim().replace(/\s+/g, " ");
+  if (text !== "" && text.length <= LONGEST)
+    void sentenceAround(text).then((sentence) => sentence !== "" && remember(text, sentence));
+  lookUp(text);
 }
 
 export const toggleDictionary = () => dictionaryOpen() && !selection() ? dictionaryOpen.set(false) : openDictionary();
@@ -174,7 +200,10 @@ export function DictionaryCard() {
         </If>
         <If when={word() === "" && lookedUp().length > 0}>
           <View class="gap-1">
-            <Caption>{t("查过的词")}</Caption>
+            <View class="flex-row items-center justify-between">
+              <Caption>{t("查过的词")}</Caption>
+              <Button label={t("生词本")} size="small" variant="ghost" onPress={() => wordsOpen.set(true)} />
+            </View>
             {lookedUp().slice(0, 50).map((item) => (
               <View
                 role="button" accessibilityLabel={t("再查 {0}", item.word)} class="flex-row items-center gap-3 px-2 py-1 hover:bg-accent"

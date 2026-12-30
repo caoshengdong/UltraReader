@@ -15,6 +15,7 @@ import { startMark } from "./marks";
 import { openInfo, openOutside } from "./info";
 import { openDictionary } from "./dictionary";
 import { allNotesOpen } from "./allnotes";
+import { wordsOpen } from "./words";
 import { openPrint, printable } from "./print";
 import { toggleOverview } from "./overview";
 import { toggleCapture } from "./capture";
@@ -138,6 +139,7 @@ export const COMMANDS: Command[] = [
   { title: tr("在文件夹中显示"), run: () => openOutside(true), when: reading },
   { title: tr("用其他程序打开"), run: () => openOutside(false), when: reading },
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
+  { title: tr("生词本"), run: () => wordsOpen.set(true) },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },
   { title: tr("阅读设置"), shortcut: "mod-period", run: () => settingsOpen.set(true) },
   { title: tr("键盘快捷键"), shortcut: "f1", run: () => shortcutsOpen.set(true) },
