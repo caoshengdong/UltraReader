@@ -6,10 +6,9 @@ import { Caption, Icon, IconButton, ListItem } from "nsh-omarchy";
 import { PageImage } from "ultra-reader-native";
 import { bookmarkOn, highlightsOn } from "./notes";
 import {
-  currentPage, currentSpread, documentTitle, documentVersion, drawnColors, jumpToPage, pageColors, pages, rotation, tidyLabel,
+  currentPage, currentSpread, documentTitle, documentVersion, drawnColors, jumpToPage, paperColor, pages, rotation, tidyLabel,
 } from "./store";
 import { interfaceWidth } from "./parts";
-import { PAPER } from "./types";
 
 const PAGE_WIDTH = 150;
 const PAGE_HEIGHT = 200;
@@ -48,7 +47,7 @@ function PageTile(props: { index: () => number }) {
           <PageImage
             page={props.index()} width={PAGE_WIDTH} height={PAGE_HEIGHT} rotation={rotation()} pixelRatio={windowState()?.scaleFactor ?? 1}
             colors={drawnColors()} version={documentVersion()}
-            class="border border-border" style={{ width: size().width, height: size().height, backgroundColor: PAPER[pageColors()] }}
+            class="border border-border" style={{ width: size().width, height: size().height, backgroundColor: paperColor() }}
           />
         </View>
         <View class="flex-row items-center gap-2">

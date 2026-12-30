@@ -1,14 +1,14 @@
 import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, recall, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
+  currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
   presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
 const STORAGE_KEY = "reading";
 const SAVE_DELAY = 400;
-const PAGE_COLORS: PageColors[] = ["original", "sepia", "dark"];
+const PAGE_COLORS: PageColors[] = ["original", "sepia", "green", "gray", "dark", "black", "own"];
 const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline", "notes"];
 
 /** What was kept of the book layout, as far as it is one the reader can choose. */
@@ -37,10 +37,14 @@ function restore<T>(value: unknown, choices: T[], apply: (choice: T) => void) {
 export async function loadPreferences() {
   try {
     const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}");
+    // The drawing is told of them also where they are the ones to begin with.
+    await setOwnColors({ ...ownColors(), ...saved.ownColors });
     batch(() => {
       restore(saved.fitMode, FIT_MODES, (value) => fitMode.set(value));
       restore(saved.viewMode, VIEW_MODES, (value) => viewMode.set(value));
       restore(saved.pageLayout, PAGE_LAYOUTS, (value) => pageLayout.set(value));
+      restore(saved.likedColors?.paper, PAGE_COLORS, (paper) => likedColors.update((liked) => ({ ...liked, paper })));
+      restore(saved.likedColors?.night, PAGE_COLORS, (night) => likedColors.update((liked) => ({ ...liked, night })));
       restore(saved.pageColors, PAGE_COLORS, (value) => pageColors.set(value));
       restore(saved.showSidebar, [true, false], (value) => showSidebar.set(value));
       restore(saved.showStatus, [true, false], (value) => showStatus.set(value));
@@ -88,6 +92,7 @@ export function keepPreferences() {
       return;
     const value = JSON.stringify({
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
+      ownColors: ownColors(), likedColors: likedColors(),
       showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
       rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(),

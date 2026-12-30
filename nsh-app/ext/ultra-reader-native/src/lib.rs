@@ -758,6 +758,13 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())
     }
 
+    /// The colors of paper and text the reader chose, as `0xRRGGBB`. Pages in page colors 7 are
+    /// drawn in them from now on.
+    pub fn own_colors(paper: u32, ink: u32) {
+        let bytes = |color: u32| [(color >> 16) as u8, (color >> 8) as u8, color as u8];
+        ultra_pdf::set_own_tone(ultra_pdf::Tone { paper: bytes(paper), ink: bytes(ink) });
+    }
+
     /// Draws a page ahead of time, as a `PageImage` with the same props would, so that it shows
     /// at once when the reader turns to it.
     pub async fn prepare(page: u32, width: f64, height: f64, rotation: u32,
@@ -1135,7 +1142,7 @@ mod tests {
         assert_eq!(told["kind"], "book");
         check_parts_of_pages();
         // The paper of a book has the color a PDF has.
-        for colors in [0, 1, 2] {
+        for colors in [0, 1, 2, 3, 4, 5, 7] {
             let book = text.render(0, 200, 280, 0, 1.0, colors).unwrap().0;
             let page = pdf::render(0, 200, 280, 0, 1.0, colors as i32).unwrap_or_else(|_| panic!("no page"));
             assert_eq!(book[..3], page.pixels.as_slice()[..3], "{colors}");

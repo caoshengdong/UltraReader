@@ -229,11 +229,11 @@ impl OpenBook {
         let (wide, high) = if turned { (place(height), place(width)) } else { (place(width), place(height)) };
         let drawn_width = ultra_pdf::whole_place(pixels(page_width), wide, pixel_ratio);
         let drawn_height = ultra_pdf::whole_place(pixels(page_height), high, pixel_ratio);
-        // The page colors of a PDF: white, a warm paper, and the dark page.
-        let colors = match colors & 0xff {
-            1 => Colors { paper: [246, 236, 217], ink: [67, 54, 42], link: [28, 92, 170], dim_pictures: false },
-            2 => Colors { paper: [24, 25, 30], ink: [214, 216, 220], link: [122, 176, 255], dim_pictures: true },
-            _ => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },
+        // The page colors of a PDF.
+        let colors = match ultra_pdf::PageColors::from_index((colors & 0xff) as i32).tone() {
+            None => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },
+            Some(tone) if tone.is_dark() => Colors { paper: tone.paper, ink: tone.ink, link: [122, 176, 255], dim_pictures: true },
+            Some(tone) => Colors { paper: tone.paper, ink: tone.ink, link: [28, 92, 170], dim_pictures: false },
         };
         let drawn = self.typeset.render(page, drawn_width, drawn_height, &colors);
         Ok(turn(drawn, drawn_width, drawn_height, rotation))

@@ -134,9 +134,13 @@ export type FitMode = "auto" | "page" | "width" | "height";
 export type ViewMode = "continuous" | "single";
 /** `cover`: two pages side by side, the first one alone as in a printed book. */
 export type PageLayout = "single" | "double" | "cover";
-export type PageColors = "original" | "sepia" | "dark";
+export type PageColors = "original" | "sepia" | "green" | "gray" | "dark" | "black" | "own";
+/** Colors of the reader's own, as `#rrggbb`. */
+export interface OwnColors { paper: string; ink: string }
 export type SidebarTab = "pages" | "outline" | "notes" | "search";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";
 
 /** The paper of a page before it is drawn. */
-export const PAPER: Record<PageColors, string> = { original: "#ffffff", sepia: "#f6ecd9", dark: "#18191e" };
+export const PAPER: Record<Exclude<PageColors, "own">, string> = {
+  original: "#ffffff", sepia: "#f6ecd9", green: "#ddebd6", gray: "#e2e3e6", dark: "#18191e", black: "#000000",
+};

@@ -773,13 +773,14 @@ impl Document {
 
     /// The page as the interface shows it: red first, at the size that fits, in the page colors
     /// of that number (see [`PageColors::from_index`]), to which 256 is added for each step its text is
-    /// made darker (see [`crate::darken`]).
+    /// made darker (see [`crate::darken`]), up to 3. What is above that is not looked at: it tells
+    /// apart pictures drawn in different colors of the reader's own.
     pub fn render_page(&self, page: i32, viewport_width: i32, viewport_height: i32, rotation: i32,
                        pixel_ratio: f32, colors: i32) -> Result<Image, String> {
         let mut image =
             self.render(page, viewport_width, viewport_height, rotation, 1.0, pixel_ratio, PixelOrder::Rgba)?;
         // Not under the lock: the colors are no work of PDFium's.
-        darken(&mut image.pixels, (colors.max(0) >> 8) as u32);
+        darken(&mut image.pixels, (colors.max(0) >> 8 & 3) as u32);
         apply_page_colors(&mut image, PageColors::from_index(colors.max(0) & 0xff));
         Ok(image)
     }

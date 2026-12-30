@@ -32,7 +32,8 @@ import { formatDay, interfaceWidth, Sideways } from "./parts";
 import { GlyphButton } from "./icons";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
-import type { FitMode, PageColors, PageLayout, ViewMode } from "./types";
+import type { FitMode, PageLayout, ViewMode } from "./types";
+import { PagePapers } from "./papers";
 
 export const settingsOpen = signal(false);
 
@@ -327,16 +328,7 @@ export function SettingsPanel() {
           <Switch label={t("从右往左翻页")} checked={rightToLeft()} onChange={({ checked }) => rightToLeft.set(checked)} />
         </Section>
         <Section title={t("页面颜色")}>
-          <Sideways>
-            <Tabs
-              variant="segmented" accessibilityLabel={t("页面颜色")} value={pageColors()}
-              onChange={({ value }) => pageColors.set(value as PageColors)}
-            >
-              <Tab value="original" label={t("原色")} />
-              <Tab value="sepia" label={t("纸色")} />
-              <Tab value="dark" label={t("夜间")} />
-            </Tabs>
-          </Sideways>
+          <PagePapers />
           <If when={documentKind() === "pdf"}>
             <Caption>{t("加深文字，让发灰的扫描件更清楚")}</Caption>
             <Sideways>

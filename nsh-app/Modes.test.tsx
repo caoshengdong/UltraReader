@@ -1,3 +1,4 @@
+import { contrast, readColor } from "./src/papers";
 import { expect } from "nsh/test";
 import { headless, openFixture } from "./src/test-support";
 
@@ -67,4 +68,29 @@ headless("a presentation shows nothing but the page, and gives back the reader's
   await app.waitFor("搜索");
   await app.waitFor("第 2 页，共 6 页");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").viewMode === "continuous");
+});
+
+headless("pages are shown on the paper the reader likes", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+,");
+  await app.press("页面颜色：淡绿");
+  const saved = () => JSON.parse(app.storage().reading ?? "{}") as { pageColors?: string; ownColors?: { paper: string; ink: string } };
+  await app.waitUntil(() => saved().pageColors === "green");
+  // The key goes through the night, the page as printed, and the paper liked last.
+  for (const colors of ["dark", "original", "green"]) {
+    await app.keyboard.press("n");
+    await app.waitUntil(() => saved().pageColors === colors);
+  }
+  await app.press("页面颜色：自选");
+  await app.clear("自选颜色：纸的颜色");
+  await app.type("自选颜色：纸的颜色", "123");
+  await app.waitUntil(() => saved().ownColors?.paper === "#112233");
+  await app.waitFor("text:两种颜色太接近，字会看不清。");
+  await app.waitFor("id:page-image-1");
+});
+
+headless("a color is read as it is usually written", async () => {
+  expect([readColor("F6ECD9"), readColor(" #fff "), readColor("red"), readColor("#12345")]).toEqual(["#f6ecd9", "#ffffff", "", ""]);
+  expect(Math.round(contrast({ paper: "#ffffff", ink: "#000000" }))).toBe(21);
 });

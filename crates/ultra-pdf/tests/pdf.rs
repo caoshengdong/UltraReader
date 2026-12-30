@@ -292,6 +292,16 @@ fn pages_are_recolored() {
                 PageColors::from_index(2), PageColors::from_index(9)],
                [PageColors::Original, PageColors::Original, PageColors::Sepia, PageColors::Dark, PageColors::Dark]);
 
+    // The other papers, and colors of the reader's own, dark ones too.
+    let own = |paper, ink| PageColors::Own(ultra_pdf::Tone { paper, ink });
+    assert_eq!(recolored([255, 255, 255], PageColors::from_index(3)), [214, 235, 221]);
+    assert_eq!(recolored([255, 255, 255], PageColors::from_index(5)), [0, 0, 0]);
+    assert_eq!(recolored([255, 255, 255], own([1, 2, 3], [250, 251, 252])), [3, 2, 1]);
+    assert_eq!(recolored([0, 0, 0], own([1, 2, 3], [250, 251, 252])), [252, 251, 250]);
+    assert_eq!(recolored([0, 0, 0], own([250, 251, 252], [1, 2, 3])), [3, 2, 1]);
+    ultra_pdf::set_own_tone(ultra_pdf::Tone { paper: [9, 8, 7], ink: [200, 201, 202] });
+    assert_eq!(PageColors::from_index(7), own([9, 8, 7], [200, 201, 202]));
+
     // A large page is recolored in parts and by runs of like pixels: every pixel still gets
     // what the plain rule gives it, whichever byte comes first, and keeps its fourth byte.
     let plain = |pixel: &[u8; 4], dark: bool, rgba: bool| -> [u8; 4] {

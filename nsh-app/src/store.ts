@@ -9,8 +9,9 @@ import { sendCameraTurn } from "./camera-turn";
 import { recall, renameKnown } from "./library";
 import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
+import { PAPER } from "./types";
 import type {
-  DocumentInfo, DocumentKind, FitMode, Located, OutlineItem, PageColors, PageInfo, PageLayout, PageRect, SidebarTab,
+  DocumentInfo, DocumentKind, FitMode, Located, OutlineItem, OwnColors, PageColors, PageInfo, PageLayout, PageRect, SidebarTab,
   TextSelection, TypesetSettings, ViewMode,
 } from "./types";
 
@@ -72,8 +73,38 @@ export const pageColors = signal<PageColors>("original");
 /** How much darker the text of a PDF is made, for pale scans: 0 leaves it as it is. */
 export const INKS = [0, 1, 2, 3];
 export const ink = signal(0);
+export const ownColors = signal<OwnColors>({ paper: "#fbf1c7", ink: "#3c3836" });
+const colorNumber = (color: string) => parseInt(color.slice(1), 16);
+const COLOR_NUMBER: Record<PageColors, number> = { original: 0, sepia: 1, dark: 2, green: 3, gray: 4, black: 5, own: 7 };
+/** The paper and the night the reader likes best: what the key goes through. */
+export const likedColors = signal<{ paper: PageColors; night: PageColors }>({ paper: "sepia", night: "dark" });
+
+/** Takes `#rrggbb` colors for the page of the reader's own. */
+export async function setOwnColors(colors: OwnColors) {
+  if (![colors.paper, colors.ink].every((color) => /^#[0-9a-f]{6}$/i.test(color)))
+    return;
+  // The drawing has to know them before a page is asked for in them.
+  await Pdf.ownColors(colorNumber(colors.paper), colorNumber(colors.ink));
+  ownColors.set(colors);
+}
+
+export function setPageColors(colors: PageColors) {
+  if (colors === "dark" || colors === "black")
+    likedColors.update((liked) => ({ ...liked, night: colors }));
+  else if (colors !== "original")
+    likedColors.update((liked) => ({ ...liked, paper: colors }));
+  pageColors.set(colors);
+}
+
 /** The colors of a page as the drawing takes them. */
-export const drawnColors = () => ({ original: 0, sepia: 1, dark: 2 })[pageColors()] + (documentKind() === "pdf" ? ink() * 256 : 0);
+export const drawnColors = () => COLOR_NUMBER[pageColors()] + (documentKind() === "pdf" ? ink() * 256 : 0)
+  // Pages in other colors of the reader's own are other pictures.
+  + (pageColors() === "own" ? (colorNumber(ownColors().paper) * 31 + colorNumber(ownColors().ink)) % 1_000_003 * 1024 : 0);
+/** The paper of a page before it is drawn. */
+export const paperColor = () => {
+  const colors = pageColors();
+  return colors === "own" ? ownColors().paper : PAPER[colors];
+};
 export const showSidebar = signal(true);
 export const sidebarTab = signal<SidebarTab>("pages");
 export const sidebarSize = signal(180);
@@ -762,7 +793,8 @@ export const setPageLayout = (layout: PageLayout) => rearrange(() => pageLayout.
 export const setViewMode = (mode: ViewMode) => rearrange(() => viewMode.set(mode));
 
 export function cyclePageColors() {
-  pageColors.update((colors) => colors === "original" ? "sepia" : colors === "sepia" ? "dark" : "original");
+  const { paper, night } = likedColors();
+  pageColors.update((colors) => colors === "original" ? paper : colors === "dark" || colors === "black" ? "original" : night);
 }
 
 /** The places of a spread: a page alone beside an empty place, as in a book, is `null` there. */

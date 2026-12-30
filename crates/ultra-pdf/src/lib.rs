@@ -26,7 +26,7 @@ pub mod unicode;
 pub use annotate::{Mark, MarkKind};
 pub use reflow::{FlowKind, FlowPart};
 pub use flow::{PageLines, TextLine, headings};
-pub use colors::{PageColors, apply_page_colors, darken, recolor};
+pub use colors::{PageColors, Tone, apply_page_colors, darken, recolor, set_own_tone};
 pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};
 

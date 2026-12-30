@@ -8,10 +8,9 @@ import { linksOf, linkUnder } from "./links";
 import type { PageLink } from "./links";
 import { HIGHLIGHT_PAINT, highlightsOn, markedPart } from "./notes";
 import {
-  besideSpace, currentPage, documentId, documentVersion, drawnColors, jumpToPage, linkRequest, pageColors, pages, rotation,
+  besideSpace, currentPage, documentId, documentVersion, drawnColors, jumpToPage, linkRequest, paperColor, pages, rotation,
 } from "./store";
 import { interfaceWidth } from "./parts";
-import { PAPER } from "./types";
 import type { PageInfo } from "./types";
 
 const PADDING = 12;
@@ -80,7 +79,7 @@ function BesidePage(props: { index: () => number; width: () => number }) {
   return (
     <View
       testID={`beside-page-${props.index() + 1}`} accessibilityLabel={t("旁边的第 {0} 页", props.index() + 1)} class="shadow-md"
-      style={{ ...size(), backgroundColor: PAPER[pageColors()], cursor: pointed() ? "pointer" : "default" }}
+      style={{ ...size(), backgroundColor: paperColor(), cursor: pointed() ? "pointer" : "default" }}
       onMouseEnter={() => void linksOf(props.index())}
       onMouseMove={({ position }) => {
         const link = linkAt(position);

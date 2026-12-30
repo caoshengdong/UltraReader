@@ -13,7 +13,7 @@ import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
   besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
-  goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, pageColors, pageDimensions, pages, pageShift,
+  goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
@@ -30,7 +30,6 @@ import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
-import { PAPER } from "./types";
 import type { PageInfo, PagePlace, PageRect, SelectedPart, SidebarTab } from "./types";
 
 /** The space above and below the page: `py-4`. */
@@ -354,7 +353,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
       <LinkPreview
         pointed={pointed} index={props.index} size={props.size} pixelRatio={pixelRatio}
-        colors={() => drawnColors()} paper={() => PAPER[pageColors()]}
+        colors={() => drawnColors()} paper={() => paperColor()}
       />
     </View>
   );
@@ -496,7 +495,7 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
   return (
     <View
       accessibilityLabel={t("第 {0} 页", props.index() + 1)}
-      style={{ width: size().width, height: size().height, backgroundColor: PAPER[pageColors()], overflow: "hidden" }}
+      style={{ width: size().width, height: size().height, backgroundColor: paperColor(), overflow: "hidden" }}
       class="shadow-md"
     >
       <PageImage
@@ -579,7 +578,7 @@ function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
           <PageImage
             page={props.index()} width={108} height={140} rotation={rotation()} pixelRatio={pixelRatio()}
             colors={drawnColors()} version={documentVersion()}
-            style={{ width: size().width, height: size().height, backgroundColor: PAPER[pageColors()] }}
+            style={{ width: size().width, height: size().height, backgroundColor: paperColor() }}
           />
         </View>
         <Caption>{props.index() + 1}</Caption>
