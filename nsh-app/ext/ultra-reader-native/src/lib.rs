@@ -1111,6 +1111,12 @@ mod tests {
         assert!(origins[0] == 0 && origins.windows(2).all(|pair| pair[0].as_i64() <= pair[1].as_i64()), "{origins:?}");
         assert_eq!(told["kind"], "book");
         check_parts_of_pages();
+        // The paper of a book has the color a PDF has.
+        for colors in [0, 1, 2] {
+            let book = text.render(0, 200, 280, 0, 1.0, colors).unwrap().0;
+            let page = pdf::render(0, 200, 280, 0, 1.0, colors as i32).unwrap_or_else(|_| panic!("no page"));
+            assert_eq!(book[..3], page.pixels.as_slice()[..3], "{colors}");
+        }
         books::close();
         assert!(pdf::open(fixture("two-pages.pdf"), "").is_ok());
         // The same page again is the one that was drawn, and another size is another image.

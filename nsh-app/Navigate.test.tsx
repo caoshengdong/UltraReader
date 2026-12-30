@@ -211,3 +211,17 @@ headless("a link shows what it leads to while the pointer rests on it", async ()
   // On a small page the card is smaller.
   expect(previewPlace({ x: 10, y: 100 }, { width: 200, height: 220 }, card)).toEqual({ left: 8, top: 118, width: 184, height: 94 });
 });
+
+headless("all pages are seen at a glance", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("o");
+  await app.waitFor("id:overview");
+  await app.press("id:overview >> 跳到第 5 页");
+  await app.waitFor("第 5 页，共 6 页");
+  expect(app.count("id:overview")).toBe(0);
+  await app.keyboard.press("o");
+  await app.waitFor("id:overview");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:overview") === 0);
+});

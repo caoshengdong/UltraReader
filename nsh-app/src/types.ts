@@ -137,3 +137,6 @@ export type PageLayout = "single" | "double" | "cover";
 export type PageColors = "original" | "sepia" | "dark";
 export type SidebarTab = "pages" | "outline" | "notes" | "search";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";
+
+/** The paper of a page before it is drawn. */
+export const PAPER: Record<PageColors, string> = { original: "#ffffff", sepia: "#f6ecd9", dark: "#18191e" };

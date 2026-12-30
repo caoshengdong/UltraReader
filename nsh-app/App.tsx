@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
+import { Overview, overviewOpen, toggleOverview } from "./src/overview";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
 import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
@@ -96,6 +97,7 @@ function App() {
   keymap.bind("'", () => startMark("go"));
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("x", toggleCapture);
+  keymap.bind("o", toggleOverview);
   keymap.bind("t", () => void toggleText());
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
@@ -114,6 +116,8 @@ function App() {
       closePicture();
     else if (catalogsOpen())
       catalogsOpen.set(false);
+    else if (overviewOpen())
+      overviewOpen.set(false);
     else if (shelfOpen())
       shelfOpen.set(false);
     else if (dictionaryOpen())
@@ -206,6 +210,9 @@ function App() {
           </If>
           <If when={shelfOpen() && pages().length > 0}>
             <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Shelf /></View>
+          </If>
+          <If when={overviewOpen() && pages().length > 0}>
+            <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Overview /></View>
           </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={settingsOpen()}><SettingsPanel /></If>

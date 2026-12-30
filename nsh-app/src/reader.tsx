@@ -29,12 +29,12 @@ import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
-import type { PageColors, PageInfo, PagePlace, PageRect, SelectedPart, SidebarTab } from "./types";
+import { PAPER } from "./types";
+import type { PageInfo, PagePlace, PageRect, SelectedPart, SidebarTab } from "./types";
 
 /** The space above and below the page: `py-4`. */
 const PAGE_PADDING = 16;
 /** The paper, while a page is being drawn. */
-const PAPER: Record<PageColors, string> = { original: "#ffffff", sepia: "#f6ecd9", dark: "#18191e" };
 
 /** The pages a page has to fit beside. An empty place is as wide as its neighbor. */
 const FULL_PAGE: PageRect = { x: 0, y: 0, width: 1, height: 1 };

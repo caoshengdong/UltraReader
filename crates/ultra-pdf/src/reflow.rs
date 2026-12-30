@@ -177,7 +177,9 @@ fn furniture(pages: &[PageLines]) -> HashSet<(usize, usize)> {
         for (at, line) in page.lines.iter().enumerate() {
             let letters = key(&line.text);
             let number = letters.is_empty() || letters.len() <= 5 && letters.chars().all(|c| "ivxlc".contains(c));
-            if at_edge(page, line) && (number || times.get(&letters).is_some_and(|times| *times >= often)) {
+            // What is printed up the side of a page may be told letter by letter.
+            let aside = line.right < page.width * 0.08 || line.left > page.width * 0.92;
+            if aside || at_edge(page, line) && (number || times.get(&letters).is_some_and(|times| *times >= often)) {
                 found.insert((index, at));
             }
         }
