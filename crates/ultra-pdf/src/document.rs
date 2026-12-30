@@ -534,6 +534,8 @@ pub struct Document {
     engine: AtomicU8,
     // Opened when it is first used. None inside for a file it does not open.
     second: OnceLock<Option<RustDocument>>,
+    // Where what the text names is. Read when it is first asked for.
+    pub(crate) places: OnceLock<crate::refs::Places>,
 }
 
 // SAFETY: the handles are only ever passed to PDFium while the process-wide lock is held, by
@@ -594,6 +596,7 @@ impl Document {
             password: password.to_owned(),
             engine: AtomicU8::new(Engine::default() as u8),
             second: OnceLock::new(),
+            places: OnceLock::new(),
         };
         if document.count(&pdfium) <= 0 {
             drop(pdfium);

@@ -164,7 +164,7 @@ impl Document {
 }
 
 /// How deep a heading that begins with a number lies: `2` is 0, `2.1` is 1; `第三章` is 0, `第二节` 1.
-fn numbered(text: &str) -> Option<i32> {
+pub(crate) fn numbered(text: &str) -> Option<i32> {
     let first = text.split_whitespace().next()?;
     let mut signs = text.chars();
     if signs.next() == Some('第') {

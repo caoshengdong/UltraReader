@@ -225,3 +225,18 @@ headless("all pages are seen at a glance", async () => {
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count("id:overview") === 0);
 });
+
+headless("what a text names without a link is shown and followed", async () => {
+  const app = await openFixture("references.pdf", { width: 1100, height: 900 });
+  await app.waitFor("第 1 页，共 2 页");
+  await app.hover("id:page-text-1");
+  await app.keyboard.press("l");
+  await app.waitFor("id:hint-a");
+  // "Figure 1" and "[2]", in the order they are written.
+  await app.hover("id:hint-a");
+  await app.waitFor("id:link-preview-page");
+  expect(app.count("id:hint-s")).toBe(1);
+  expect(app.count("id:hint-d")).toBe(0);
+  await app.keyboard.press("s");
+  await app.waitFor("第 2 页，共 2 页");
+});

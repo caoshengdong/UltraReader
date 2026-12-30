@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::{Document, Engine, Image, OpenError, PageSize, SearchResults, TextSelection, json};
+use crate::{Document, Engine, Image, OpenError, PagePoint, PageSize, SearchResults, TextSelection, json};
 
 struct Open {
     document: Arc<Document>,
@@ -147,14 +147,30 @@ pub fn parts(page: i32, cut: crate::Cut) -> Vec<crate::TextSelection> {
     document().map_or_else(Vec::new, |document| document.parts(page, cut))
 }
 
+/// The links of a page. Where it has none to other pages, what its text names leads there too:
+/// a figure, a table, an equation, an entry of the bibliography.
+fn all_links(document: &Document, page: i32) -> Vec<crate::PlacedLink> {
+    let mut links = document.links(page);
+    if !links.iter().any(|link| link.link.page >= 0) {
+        links.extend(document.references(page));
+    }
+    links
+}
+
 /// `[{"rects","page","address"}]`: the links of a page, for showing where they are.
 pub fn links_json(page: i32) -> String {
-    document().map_or_else(|| json::links(&[]), |document| document.links_json(page))
+    let Some(document) = document() else { return json::links(&[]) };
+    json::links(&all_links(&document, page))
 }
 
 /// `{"page","address","y"}`, or `null` where there is no link.
 pub fn link_json(page: i32, x: f32, y: f32) -> String {
-    document().map_or_else(|| json::link(None), |document| document.link_json(page, x, y))
+    let Some(document) = document() else { return json::link(None) };
+    let link = document.link_at(page, PagePoint::new(x, y)).or_else(|| {
+        let named = all_links(&document, page).into_iter().rev().find(|link| link.link.page >= 0 && link.rects.iter().any(|rect| x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height));
+        named.map(|link| link.link)
+    });
+    json::link(link.as_ref())
 }
 
 /// `{"x","y","width","height"}` of what is printed on a page, 0..1, or `null` for an empty page.

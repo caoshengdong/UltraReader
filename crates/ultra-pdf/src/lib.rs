@@ -15,6 +15,7 @@ mod colors;
 mod document;
 mod flow;
 mod reflow;
+mod refs;
 mod rust_engine;
 mod words;
 pub mod json;
