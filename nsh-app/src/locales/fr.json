@@ -293,6 +293,8 @@
   "用其他程序打开": "Ouvrir avec une autre application",
   "在文件夹中显示": "Afficher dans le dossier",
   "知道了": "Compris",
+  "无法保存阅读记录": "Impossible d’enregistrer les données de lecture",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Le stockage est plein ou inaccessible en écriture. Les dernières modifications seront perdues à la fermeture. Faites d’abord une sauvegarde, puis supprimez les notes ou données inutiles.",
   "这个键已经有固定的用处": "Cette touche a déjà une fonction fixe",
   "请换一个键。": "Choisissez une autre touche.",
   "两个快捷键已对换": "Les deux raccourcis ont été échangés",
@@ -592,7 +594,6 @@
   "继续朗读": "Reprendre la lecture",
   "下一句": "Phrase suivante",
   "朗读的声音": "Voix",
-  "速度": "Vitesse",
   "朗读速度": "Vitesse de lecture",
   "定时停止": "Arrêt programmé",
   "今天的目标达成了：{0} 分钟": "Objectif du jour atteint : {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Le moteur de rendu natif a renvoyé une image vide",
   "没有这一页": "Cette page n’existe pas",
   "区域太小": "La zone est trop petite",
+  "文件名不正确": "Nom de fichier incorrect",
   "找不到文件": "Fichier introuvable",
   "系统没有能打开它的程序": "Aucune application du système ne peut l’ouvrir",
   "页面渲染失败": "Le rendu de la page a échoué",
@@ -740,7 +742,6 @@
   "找不到源文件": "Fichier source introuvable",
   "这不是源文件": "Ce n’est pas un fichier source",
   "找不到这个编辑器": "Éditeur introuvable",
-  "文件名不正确": "Nom de fichier incorrect",
   "正在启动摄像头和手部模型…": "Démarrage de la caméra et du modèle de main…",
   "手势翻页已关闭": "Le changement de page par gestes est désactivé",
   "手部模型加载失败：": "Impossible de charger le modèle de main : ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Moins de 5 GB d’espace disque disponible. Rien n’a été enregistré",
   "无法开始录制": "Impossible de démarrer l’enregistrement",
   "录制中断：视频无法写入": "Enregistrement interrompu : impossible d’écrire la vidéo",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Moins de 5 GB d’espace disque disponible. L’enregistrement a été arrêté",
-  "无法保存阅读记录": "Impossible d’enregistrer les données de lecture",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Le stockage est plein ou inaccessible en écriture. Les dernières modifications seront perdues à la fermeture. Faites d’abord une sauvegarde, puis supprimez les notes ou données inutiles."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Moins de 5 GB d’espace disque disponible. L’enregistrement a été arrêté"
 }

@@ -1,6 +1,7 @@
 import { t } from "./i18n";
 import { computed, effect, keymap, signal, Storage, Text, View } from "nsh";
-import { Caption, Select, toast } from "nsh-omarchy";
+import { Menu } from "nsh/desktop";
+import { Button, Select, toast } from "nsh-omarchy";
 import { Pdf, Speech } from "ultra-reader-native";
 import { chapterAt } from "./chapters";
 import { GlyphButton } from "./icons";
@@ -316,22 +317,20 @@ export function SpeechBar() {
           />
         </View>
       </If>
-      <Caption>{t("速度")}</Caption>
-      <View style={{ width: 84 }}>
-        <Select
-          size="small" accessibilityLabel={t("朗读速度")} value={`${rate()}`} items={RATES.map((value) => ({ value: `${value}`, label: `${value}×` }))}
-          onChange={({ value }) => {
-            rate.set(Number(value));
+      <Button
+        size="small" variant="ghost" label={`${rate()}×`} accessibilityLabel={`${t("朗读速度")}：${rate()}×`}
+        onPress={() => void Menu.popup(RATES.map((value) => ({
+          label: `${value}×`, checked: value === rate(),
+          onSelect: () => {
+            rate.set(value);
             restart();
-          }}
-        />
-      </View>
-      <View style={{ width: 120 }}>
-        <Select
-          size="small" accessibilityLabel={t("定时停止")} value={sleep()} items={SLEEP.map((value) => ({ value, label: sleepName(value) }))}
-          onChange={({ value }) => setSleep(value as Sleep)}
-        />
-      </View>
+          },
+        })))}
+      />
+      <Button
+        size="small" variant="ghost" label={sleepName(sleep())} accessibilityLabel={`${t("定时停止")}：${sleepName(sleep())}`}
+        onPress={() => void Menu.popup(SLEEP.map((value) => ({ label: sleepName(value), checked: value === sleep(), onSelect: () => setSleep(value) })))}
+      />
       <GlyphButton name="close" label={t("停止朗读")} onPress={stopSpeech} />
     </View>
   );

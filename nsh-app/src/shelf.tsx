@@ -2,13 +2,13 @@ import { t, tr } from "./i18n";
 import { keepRecord } from "./keep";
 import { computed, effect, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
-import { Button, Caption, Dialog, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
+import { Button, Caption, Dialog, IconButton, Input, Select, Title, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { AllNotes, allNotesOpen } from "./allnotes";
 import { Catalogs, catalogsOpen } from "./catalogs";
 import { findInAll, FoundInAll, wantedWords } from "./findall";
 import { forget, forgetAll, library } from "./library";
-import { formatDay, interfaceWidth } from "./parts";
+import { Choices, formatDay, interfaceWidth } from "./parts";
 import { errorText, openKnown, pages, pickPdf } from "./store";
 
 const STORAGE_KEY = "shelf";
@@ -442,9 +442,7 @@ function Books() {
       </View>
       <If when={wantedWords() === "" && !allNotesOpen()}>
         <View class="flex-row items-center px-6 pb-2">
-          <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
-            {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
-          </Tabs>
+          <Choices small label={t("筛选书架")} value={filter()} onChange={(value) => filter.set(value)} items={FILTERS.map((value) => ({ value, label: t(FILTER_NAMES[value]) }))} />
           <If when={shelf().lists.length > 0}>
             <View class="flex-row items-center gap-1 pl-3">
               <View style={{ width: 168 }}>

@@ -7,10 +7,7 @@ import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
 import { currentWindow } from "nsh/desktop";
-import {
-  Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Select, Shortcut, Switch,
-  Tab, Tabs, Title, toast, Tooltip as TooltipLabel,
-} from "nsh-omarchy";
+import { Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Select, Shortcut, Title, toast, Tooltip as TooltipLabel } from "nsh-omarchy";
 import { Tooltip } from "nsh/base";
 import type { IconName } from "nsh-omarchy";
 import { chooseTheme, themeChoice, THEMES } from "./themes";
@@ -30,7 +27,7 @@ import { TypesetSection } from "./typesetting";
 import { ProgressLine } from "./status";
 import { statsOpen } from "./stats";
 import { Logo } from "./logo";
-import { formatDay, interfaceWidth, Sideways } from "./parts";
+import { Choices, formatDay, interfaceWidth, Toggle } from "./parts";
 import { GlyphButton } from "./icons";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
@@ -255,7 +252,7 @@ export function SettingsPanel() {
         <Title>{t("阅读设置")}</Title>
         <IconButton icon="x" label={t("关闭设置")} onPress={() => settingsOpen.set(false)} />
       </View>
-      <Scroll style={{ flex: 1, minHeight: 0 }}>
+      <Scroll testID="settings-scroll" style={{ flex: 1, minHeight: 0 }}>
         <Section title={t("外观")}>
           <Select
             accessibilityLabel={t("主题")} value={themeChoice()} onChange={({ value }) => chooseTheme(value)}
@@ -276,24 +273,22 @@ export function SettingsPanel() {
         </Section>
         <If when={showsText() || documentKind() === "pdf" && pages().length > 0}>
           <Section title={t("文字版")}>
-            <Switch label={t("重排文字，像电子书一样阅读")} checked={showsText()} onChange={() => void toggleText()} />
+            <Toggle label={t("重排文字，像电子书一样阅读")} checked={showsText()} onChange={() => void toggleText()} />
             <Caption>{t("可以调整字号和字体，适合小窗口。批注和书签与原版页面分开保存。")}</Caption>
           </Section>
         </If>
         <If when={documentKind() === "book"}><TypesetSection /></If>
         <Section title={t("页面适配")}>
-          <Sideways>
-            <Tabs
-              variant="segmented" accessibilityLabel={t("页面适配")} value={fitMode()}
-              onChange={({ value }) => fitMode.set(value as FitMode)}
-            >
-              <Tab value="auto" label={t("自动")} />
-              <Tab value="page" label={t("整页")} />
-              <Tab value="width" label={t("页宽")} />
-              <Tab value="height" label={t("页高")} />
-            </Tabs>
-          </Sideways>
-          <Switch
+          <Choices
+            label={t("页面适配")} value={fitMode()} onChange={(value) => fitMode.set(value)}
+            items={[
+              { value: "auto", label: t("自动") },
+              { value: "page", label: t("整页") },
+              { value: "width", label: t("页宽") },
+              { value: "height", label: t("页高") },
+            ]}
+          />
+          <Toggle
             label={t("裁掉白边")} checked={notes().crop} disabled={pages().length === 0}
             onChange={({ checked }) => {
               if (checked !== notes().crop)
@@ -309,54 +304,51 @@ export function SettingsPanel() {
           </View>
         </Section>
         <Section title={t("页面排列")}>
-          <Sideways>
-            <Tabs
-              variant="segmented" accessibilityLabel={t("页面排列")} value={pageLayout()}
-              onChange={({ value }) => setPageLayout(value as PageLayout)}
-            >
-              <Tab value="single" label={t("单页")} />
-              <Tab value="double" label={t("双页")} />
-              <Tab value="cover" label={t("双页 + 封面")} />
-            </Tabs>
-          </Sideways>
-          <Sideways>
-            <Tabs
-              variant="segmented" accessibilityLabel={t("翻页方式")} value={viewMode()}
-              onChange={({ value }) => setViewMode(value as ViewMode)}
-            >
-              <Tab value="single" label={t("逐页翻阅")} />
-              <Tab value="continuous" label={t("连续滚动")} />
-            </Tabs>
-          </Sideways>
-          <Switch label={t("从右往左翻页")} checked={rightToLeft()} onChange={({ checked }) => rightToLeft.set(checked)} />
+          <Choices
+            label={t("页面排列")} value={pageLayout()} onChange={(value) => setPageLayout(value)}
+            items={[
+              { value: "single", label: t("单页") },
+              { value: "double", label: t("双页") },
+              { value: "cover", label: t("双页 + 封面") },
+            ]}
+          />
+          <Choices
+            label={t("翻页方式")} value={viewMode()} onChange={(value) => setViewMode(value)}
+            items={[
+              { value: "single", label: t("逐页翻阅") },
+              { value: "continuous", label: t("连续滚动") },
+            ]}
+          />
+          <Toggle label={t("从右往左翻页")} checked={rightToLeft()} onChange={({ checked }) => rightToLeft.set(checked)} />
         </Section>
         <Section title={t("页面颜色")}>
           <PagePapers />
           <If when={documentKind() === "pdf"}>
             <Caption>{t("加深文字，让发灰的扫描件更清楚")}</Caption>
-            <Sideways>
-              <Tabs variant="segmented" accessibilityLabel={t("加深文字")} value={`${ink()}`} onChange={({ value }) => ink.set(Number(value))}>
-                <Tab value="0" label={t("不加深")} />
-                <Tab value="1" label={t("轻")} />
-                <Tab value="2" label={t("中")} />
-                <Tab value="3" label={t("强")} />
-              </Tabs>
-            </Sideways>
+            <Choices
+              label={t("加深文字")} value={`${ink()}`} onChange={(value) => ink.set(Number(value))}
+              items={[
+                { value: "0", label: t("不加深") },
+                { value: "1", label: t("轻") },
+                { value: "2", label: t("中") },
+                { value: "3", label: t("强") },
+              ]}
+            />
           </If>
         </Section>
         <Section title={t("窗口")}>
-          <Switch label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
-          <Switch label={t("状态栏：章节和剩余时间")} checked={showStatus()} onChange={({ checked }) => showStatus.set(checked)} />
-          <Switch label={t("全屏")} checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
+          <Toggle label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
+          <Toggle label={t("状态栏：章节和剩余时间")} checked={showStatus()} onChange={({ checked }) => showStatus.set(checked)} />
+          <Toggle label={t("全屏")} checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
         </Section>
         <Section title={t("页面旋转 · {0}°", rotation())}>
-          <View class="flex-row gap-2">
+          <View class="flex-row flex-wrap gap-2">
             <Button label={t("逆时针")} accessibilityLabel={t("页面逆时针旋转")} size="small" onPress={rotateCounterclockwise} />
             <Button label={t("顺时针")} accessibilityLabel={t("页面顺时针旋转")} size="small" onPress={rotateClockwise} />
           </View>
         </Section>
         <Section title={t("窗口与界面旋转 · {0}°", screenRotation())}>
-          <View class="flex-row gap-2">
+          <View class="flex-row flex-wrap gap-2">
             <Button label={t("逆时针")} accessibilityLabel={t("窗口逆时针旋转")} size="small" onPress={() => rotateScreen(-90)} />
             <Button label={t("顺时针")} accessibilityLabel={t("窗口顺时针旋转")} size="small" onPress={() => rotateScreen(90)} />
             <Button label={t("复位")} accessibilityLabel={t("窗口方向复位")} size="small" disabled={screenRotation() === 0} onPress={resetScreenRotation} />
@@ -364,7 +356,7 @@ export function SettingsPanel() {
           <Caption>{t("侧放笔记本时使用，工具栏和手势方向会一起旋转。")}</Caption>
         </Section>
         <Section title={t("启动")}>
-          <Switch label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
+          <Toggle label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
         </Section>
         <If when={hasSource()}>
           <Section title={t("LaTeX 源文件")}>
@@ -376,11 +368,11 @@ export function SettingsPanel() {
           </Section>
         </If>
         <Section title={t("PDF 引擎")}>
-          <Switch label={t("使用 pdfium-rs（实验性）")} checked={rustEngine()} onChange={({ checked }) => setRustEngine(checked)} />
+          <Toggle label={t("使用 pdfium-rs（实验性）")} checked={rustEngine()} onChange={({ checked }) => setRustEngine(checked)} />
           <Caption>{t("用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。")}</Caption>
         </Section>
         <Section title={t("阅读记录")}>
-          <View class="flex-row gap-2">
+          <View class="flex-row flex-wrap gap-2">
             <Button label={t("备份…")} accessibilityLabel={t("备份阅读记录")} size="small" onPress={() => void saveBackup()} />
             <Button label={t("恢复…")} accessibilityLabel={t("恢复阅读记录")} size="small" onPress={() => void openBackup()} />
           </View>
@@ -389,7 +381,7 @@ export function SettingsPanel() {
         <Section title={t("多台电脑同步")}>
           <If when={syncFolder() !== ""} else={<Button class="self-start" label={t("选择同步文件夹…")} icon="folder" size="small" onPress={() => void chooseSyncFolder()} />}>
             <Text class="text-sm text-foreground" style={{ numberOfLines: 2 }}>{syncFolder()}</Text>
-            <View class="flex-row gap-2">
+            <View class="flex-row flex-wrap gap-2">
               <Button label={t("立即同步")} size="small" onPress={() => void sync(true)} />
               <Button label={t("停止同步")} size="small" variant="ghost" onPress={endSync} />
             </View>

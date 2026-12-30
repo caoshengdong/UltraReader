@@ -293,6 +293,8 @@
   "用其他程序打开": "Open with another app",
   "在文件夹中显示": "Show in folder",
   "知道了": "Got it",
+  "无法保存阅读记录": "Cannot save your reading records",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "The storage is full or cannot be written to. Recent changes will be lost when you quit. Make a backup first, then delete notes or records you do not need.",
   "这个键已经有固定的用处": "This key already has a fixed use",
   "请换一个键。": "Please choose another key.",
   "两个快捷键已对换": "The two shortcuts were swapped",
@@ -592,7 +594,6 @@
   "继续朗读": "Resume reading aloud",
   "下一句": "Next sentence",
   "朗读的声音": "Voice",
-  "速度": "Speed",
   "朗读速度": "Reading speed",
   "定时停止": "Sleep timer",
   "今天的目标达成了：{0} 分钟": "Today's goal reached: {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "The native renderer returned an empty image",
   "没有这一页": "There is no such page",
   "区域太小": "The area is too small",
+  "文件名不正确": "Invalid file name",
   "找不到文件": "File not found",
   "系统没有能打开它的程序": "The system has no app that can open it",
   "页面渲染失败": "Could not render the page",
@@ -740,7 +742,6 @@
   "找不到源文件": "Source file not found",
   "这不是源文件": "This is not a source file",
   "找不到这个编辑器": "This editor was not found",
-  "文件名不正确": "Invalid file name",
   "正在启动摄像头和手部模型…": "Starting the camera and the hand model…",
   "手势翻页已关闭": "Gesture page turning is off",
   "手部模型加载失败：": "Could not load the hand model: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Less than 5 GB of disk space left. Nothing was recorded",
   "无法开始录制": "Cannot start recording",
   "录制中断：视频无法写入": "Recording interrupted: the video cannot be written",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Less than 5 GB of disk space left. Recording stopped",
-  "无法保存阅读记录": "Cannot save your reading records",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "The storage is full or cannot be written to. Recent changes will be lost when you quit. Make a backup first, then delete notes or records you do not need."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Less than 5 GB of disk space left. Recording stopped"
 }

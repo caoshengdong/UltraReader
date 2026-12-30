@@ -1,6 +1,7 @@
 import { t, tn, tr } from "./i18n";
 import { batch, signal, Text, View } from "nsh";
-import { Button, Caption, Dialog, Progress, Switch } from "nsh-omarchy";
+import { Button, Caption, Dialog, Progress } from "nsh-omarchy";
+import { Toggle } from "./parts";
 import { Gestures } from "ultra-reader-native";
 
 interface Exercise {
@@ -204,7 +205,7 @@ export function RecordingPanel(props: { ready: () => boolean; onStart: () => voi
               startTest(props.onEnd);
             }}
           />
-          <Switch
+          <Toggle
             label={t("阅读时也录制（关闭阅读器后停止）")} checked={recordingWanted()}
             onChange={({ checked }) => record(checked)}
           />

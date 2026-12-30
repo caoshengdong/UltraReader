@@ -293,6 +293,8 @@
   "用其他程序打开": "Abrir com outro aplicativo",
   "在文件夹中显示": "Mostrar na pasta",
   "知道了": "Entendi",
+  "无法保存阅读记录": "Não foi possível salvar os registros de leitura",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "O armazenamento está cheio ou não permite gravação. As alterações recentes serão perdidas ao sair. Faça primeiro um backup e depois exclua notas ou registros de que não precisa.",
   "这个键已经有固定的用处": "Esta tecla já tem uma função fixa",
   "请换一个键。": "Escolha outra tecla.",
   "两个快捷键已对换": "Os dois atalhos foram trocados",
@@ -592,7 +594,6 @@
   "继续朗读": "Retomar a leitura em voz alta",
   "下一句": "Próxima frase",
   "朗读的声音": "Voz",
-  "速度": "Velocidade",
   "朗读速度": "Velocidade da voz",
   "定时停止": "Parar após",
   "今天的目标达成了：{0} 分钟": "Meta de hoje alcançada: {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "O renderizador nativo retornou uma imagem vazia",
   "没有这一页": "Essa página não existe",
   "区域太小": "A área é pequena demais",
+  "文件名不正确": "Nome de arquivo inválido",
   "找不到文件": "Arquivo não encontrado",
   "系统没有能打开它的程序": "O sistema não tem um aplicativo que o abra",
   "页面渲染失败": "Não foi possível renderizar a página",
@@ -740,7 +742,6 @@
   "找不到源文件": "Arquivo-fonte não encontrado",
   "这不是源文件": "Este não é um arquivo-fonte",
   "找不到这个编辑器": "Editor não encontrado",
-  "文件名不正确": "Nome de arquivo inválido",
   "正在启动摄像头和手部模型…": "Iniciando a câmera e o modelo da mão…",
   "手势翻页已关闭": "A virada de página por gestos está desativada",
   "手部模型加载失败：": "Não foi possível carregar o modelo da mão: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Restam menos de 5 GB de espaço em disco. Nada foi gravado",
   "无法开始录制": "Não foi possível iniciar a gravação",
   "录制中断：视频无法写入": "Gravação interrompida: não é possível salvar o vídeo",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Restam menos de 5 GB de espaço em disco. A gravação foi interrompida",
-  "无法保存阅读记录": "Não foi possível salvar os registros de leitura",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "O armazenamento está cheio ou não permite gravação. As alterações recentes serão perdidas ao sair. Faça primeiro um backup e depois exclua notas ou registros de que não precisa."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Restam menos de 5 GB de espaço em disco. A gravação foi interrompida"
 }

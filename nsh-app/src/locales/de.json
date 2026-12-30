@@ -293,6 +293,8 @@
   "用其他程序打开": "Mit anderem Programm öffnen",
   "在文件夹中显示": "Im Ordner anzeigen",
   "知道了": "Verstanden",
+  "无法保存阅读记录": "Leseaufzeichnungen können nicht gespeichert werden",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Der Speicher ist voll oder nicht beschreibbar. Die letzten Änderungen gehen beim Beenden verloren. Bitte zuerst sichern, dann nicht benötigte Notizen oder Aufzeichnungen löschen.",
   "这个键已经有固定的用处": "Diese Taste ist bereits fest belegt",
   "请换一个键。": "Bitte wählen Sie eine andere Taste.",
   "两个快捷键已对换": "Die beiden Tastenkürzel wurden getauscht",
@@ -592,7 +594,6 @@
   "继续朗读": "Vorlesen fortsetzen",
   "下一句": "Nächster Satz",
   "朗读的声音": "Vorlesestimme",
-  "速度": "Tempo",
   "朗读速度": "Vorlesetempo",
   "定时停止": "Automatisch stoppen",
   "今天的目标达成了：{0} 分钟": "Tagesziel erreicht: {0} Minuten",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Der native Renderer hat ein leeres Bild geliefert",
   "没有这一页": "Diese Seite gibt es nicht",
   "区域太小": "Der Bereich ist zu klein",
+  "文件名不正确": "Ungültiger Dateiname",
   "找不到文件": "Datei nicht gefunden",
   "系统没有能打开它的程序": "Das System hat kein Programm, das die Datei öffnen kann",
   "页面渲染失败": "Die Seite konnte nicht dargestellt werden",
@@ -740,7 +742,6 @@
   "找不到源文件": "Quelldatei nicht gefunden",
   "这不是源文件": "Das ist keine Quelldatei",
   "找不到这个编辑器": "Dieser Editor wurde nicht gefunden",
-  "文件名不正确": "Ungültiger Dateiname",
   "正在启动摄像头和手部模型…": "Kamera und Handmodell werden gestartet…",
   "手势翻页已关闭": "Blättern per Geste ist ausgeschaltet",
   "手部模型加载失败：": "Das Handmodell konnte nicht geladen werden: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Weniger als 5 GB freier Speicherplatz. Es wurde nichts aufgenommen",
   "无法开始录制": "Die Aufnahme kann nicht gestartet werden",
   "录制中断：视频无法写入": "Aufnahme unterbrochen: Das Video kann nicht geschrieben werden",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Weniger als 5 GB freier Speicherplatz. Die Aufnahme wurde beendet",
-  "无法保存阅读记录": "Leseaufzeichnungen können nicht gespeichert werden",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Der Speicher ist voll oder nicht beschreibbar. Die letzten Änderungen gehen beim Beenden verloren. Bitte zuerst sichern, dann nicht benötigte Notizen oder Aufzeichnungen löschen."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Weniger als 5 GB freier Speicherplatz. Die Aufnahme wurde beendet"
 }

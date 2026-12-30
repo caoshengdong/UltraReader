@@ -1,12 +1,56 @@
 import { t } from "./i18n";
-import { Scroll } from "nsh";
+import { Text, View } from "nsh";
 import { windowState } from "nsh/desktop";
 import type { ViewProps } from "nsh";
 import { screenRotation } from "./store";
 
-/** A row of choices that may be wider than its panel, in a language of long words: it scrolls sideways. */
-export function Sideways(props: { children?: ViewProps["children"] }) {
-  return <Scroll horizontal scrollbar={false} style={{ flexGrow: 0 }}>{props.children}</Scroll>;
+/** One of a few things: they stand in a row, and in more than one where a language has long words. */
+export function Choices<T extends string>(props: {
+  label: string; value: T; items: { value: T; label: string }[]; onChange: (value: T) => void; small?: boolean;
+  /** They choose what is shown below. */
+  tabs?: boolean;
+}) {
+  return (
+    <View role={props.tabs ? "tablist" : "radiogroup"} accessibilityLabel={props.label} class="flex-row flex-wrap self-start border border-border bg-muted p-0.5" style={{ maxWidth: "100%" }}>
+      {props.items.map((item) => {
+        const chosen = () => props.value === item.value;
+        return (
+          <View
+            role={props.tabs ? "tab" : "radio"} accessibilityLabel={item.label} accessibilityState={props.tabs ? { selected: chosen() } : { checked: chosen() }}
+            class={`justify-center ${props.small ? "px-2" : "px-3"} ${chosen() ? "bg-accent" : "hover:bg-accent/50"}`} style={{ height: props.small ? 22 : 28 }}
+            onPress={() => {
+              if (!chosen())
+                props.onChange(item.value);
+            }}
+          >
+            <Text class={`text-xs ${chosen() ? "text-foreground" : "text-muted-foreground"}`} style={{ numberOfLines: 1 }}>{item.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Something that is on or off. Its name may take more than one line. */
+export function Toggle(props: { label: string; accessibilityLabel?: string; checked: boolean; disabled?: boolean; onChange: (event: { checked: boolean }) => void }) {
+  return (
+    <View
+      role="switch" accessibilityLabel={props.accessibilityLabel ?? props.label} accessibilityState={{ checked: props.checked, disabled: props.disabled ?? false }}
+      class="flex-row items-center gap-3 py-1" style={{ opacity: props.disabled ? 0.5 : 1 }}
+      onPress={() => {
+        if (!props.disabled)
+          props.onChange({ checked: !props.checked });
+      }}
+    >
+      <View
+        class={`flex-row border p-0.5 ${props.checked ? "border-primary bg-primary" : "border-border bg-muted"}`}
+        style={{ width: 36, height: 20, flexShrink: 0, justifyContent: props.checked ? "flex-end" : "flex-start" }}
+      >
+        <View class={props.checked ? "bg-primary-foreground" : "bg-muted-foreground"} style={{ width: 14, height: 14 }} />
+      </View>
+      <Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0 }}>{props.label}</Text>
+    </View>
+  );
 }
 
 /** The width the interface has, which is the window's height while it is turned sideways. */

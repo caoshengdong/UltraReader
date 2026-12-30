@@ -293,6 +293,8 @@
   "用其他程序打开": "Abrir con otra aplicación",
   "在文件夹中显示": "Mostrar en la carpeta",
   "知道了": "Entendido",
+  "无法保存阅读记录": "No se pueden guardar los registros de lectura",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "El almacenamiento está lleno o no se puede escribir en él. Los cambios recientes se perderán al salir. Haz primero una copia de seguridad y luego elimina las notas o los registros que no necesites.",
   "这个键已经有固定的用处": "Esta tecla ya tiene una función fija",
   "请换一个键。": "Elige otra tecla.",
   "两个快捷键已对换": "Los dos atajos se han intercambiado",
@@ -592,7 +594,6 @@
   "继续朗读": "Reanudar la lectura",
   "下一句": "Frase siguiente",
   "朗读的声音": "Voz",
-  "速度": "Velocidad",
   "朗读速度": "Velocidad de lectura",
   "定时停止": "Detener tras",
   "今天的目标达成了：{0} 分钟": "Objetivo de hoy cumplido: {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "El renderizador nativo devolvió una imagen vacía",
   "没有这一页": "No existe esa página",
   "区域太小": "La zona es demasiado pequeña",
+  "文件名不正确": "Nombre de archivo incorrecto",
   "找不到文件": "No se encuentra el archivo",
   "系统没有能打开它的程序": "No hay ninguna aplicación en el sistema que pueda abrirlo",
   "页面渲染失败": "No se pudo renderizar la página",
@@ -740,7 +742,6 @@
   "找不到源文件": "No se encuentra el archivo fuente",
   "这不是源文件": "No es un archivo fuente",
   "找不到这个编辑器": "No se encuentra el editor",
-  "文件名不正确": "Nombre de archivo incorrecto",
   "正在启动摄像头和手部模型…": "Iniciando la cámara y el modelo de la mano…",
   "手势翻页已关闭": "El paso de página por gestos está desactivado",
   "手部模型加载失败：": "No se pudo cargar el modelo de la mano: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Quedan menos de 5 GB de espacio en disco. No se grabó nada",
   "无法开始录制": "No se puede iniciar la grabación",
   "录制中断：视频无法写入": "Grabación interrumpida: no se puede escribir el video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Quedan menos de 5 GB de espacio en disco. La grabación se detuvo",
-  "无法保存阅读记录": "No se pueden guardar los registros de lectura",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "El almacenamiento está lleno o no se puede escribir en él. Los cambios recientes se perderán al salir. Haz primero una copia de seguridad y luego elimina las notas o los registros que no necesites."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Quedan menos de 5 GB de espacio en disco. La grabación se detuvo"
 }

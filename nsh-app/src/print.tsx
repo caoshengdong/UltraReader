@@ -1,6 +1,7 @@
 import { t, tn } from "./i18n";
 import { batch, signal, Text, View } from "nsh";
-import { Button, Caption, Dialog, Input, Select, Switch, Tab, Tabs, toast } from "nsh-omarchy";
+import { Button, Caption, Dialog, Input, Select, toast } from "nsh-omarchy";
+import { Choices, Toggle } from "./parts";
 import { Pdf } from "ultra-reader-native";
 import { filledIn } from "./forms";
 import { marksForPdf } from "./notebook";
@@ -101,12 +102,15 @@ export function PrintDialog() {
         </If>
         <View class="gap-2">
           <Caption>{t("页码")}</Caption>
-          <View class="flex-row items-center gap-2">
-            <Tabs variant="segmented" accessibilityLabel={t("页码")} value={which()} onChange={({ value }) => which.set(value as Pages)}>
-              <Tab value="all" label={t("全部")} />
-              <Tab value="shown" label={t("当前页")} />
-              <Tab value="some" label={t("指定")} />
-            </Tabs>
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Choices
+              label={t("页码")} value={which()} onChange={(value) => which.set(value)}
+              items={[
+                { value: "all", label: t("全部") },
+                { value: "shown", label: t("当前页") },
+                { value: "some", label: t("指定") },
+              ]}
+            />
             <If when={which() === "some"}>
               <View style={{ width: 130 }}>
                 <Input size="small" placeholder="1-3,8" accessibilityLabel={t("要打印的页码")} value={range()} onChange={({ value }) => range.set(value)} onSubmit={() => void start()} />
@@ -116,24 +120,25 @@ export function PrintDialog() {
         </View>
         <View class="gap-2">
           <Caption>{t("单双面")}</Caption>
-          <View class="flex-row">
-            <Tabs variant="segmented" accessibilityLabel={t("单双面")} value={sides()} onChange={({ value }) => sides.set(value as Sides)}>
-              <Tab value="one" label={t("单面")} />
-              <Tab value="long" label={t("双面，长边翻页")} />
-              <Tab value="short" label={t("双面，短边翻页")} />
-            </Tabs>
-          </View>
+          <Choices
+            label={t("单双面")} value={sides()} onChange={(value) => sides.set(value)}
+            items={[
+              { value: "one", label: t("单面") },
+              { value: "long", label: t("双面，长边翻页") },
+              { value: "short", label: t("双面，短边翻页") },
+            ]}
+          />
         </View>
         <View class="flex-row items-center justify-between">
           <Text class="text-sm text-foreground">{t("份数 {0}", copies())}</Text>
-          <View class="flex-row gap-2">
+          <View class="flex-row flex-wrap gap-2">
             <Button label="−" size="small" accessibilityLabel={t("少一份")} disabled={copies() <= 1} onPress={() => copies.update((count) => count - 1)} />
             <Button label="+" size="small" accessibilityLabel={t("多一份")} disabled={copies() >= 99} onPress={() => copies.update((count) => count + 1)} />
           </View>
         </View>
-        <Switch label={t("黑白打印")} checked={gray()} onChange={({ checked }) => gray.set(checked)} />
+        <Toggle label={t("黑白打印")} checked={gray()} onChange={({ checked }) => gray.set(checked)} />
         <If when={hasMarks()}>
-          <Switch label={t("连同高亮和批注")} checked={withNotes()} onChange={({ checked }) => withNotes.set(checked)} />
+          <Toggle label={t("连同高亮和批注")} checked={withNotes()} onChange={({ checked }) => withNotes.set(checked)} />
         </If>
         <If when={problem() !== ""}><Text testID="print-problem" class="text-xs text-destructive">{problem()}</Text></If>
       </View>

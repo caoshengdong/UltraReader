@@ -293,6 +293,8 @@
   "用其他程序打开": "Buka dengan aplikasi lain",
   "在文件夹中显示": "Tampilkan di folder",
   "知道了": "Mengerti",
+  "无法保存阅读记录": "Tidak dapat menyimpan catatan membaca",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Penyimpanan penuh atau tidak dapat ditulisi. Perubahan terbaru akan hilang saat keluar. Buat cadangan dahulu, lalu hapus catatan atau rekaman yang tidak diperlukan.",
   "这个键已经有固定的用处": "Tombol ini sudah punya fungsi tetap",
   "请换一个键。": "Silakan pakai tombol lain.",
   "两个快捷键已对换": "Kedua pintasan ditukar",
@@ -592,7 +594,6 @@
   "继续朗读": "Lanjutkan pembacaan",
   "下一句": "Kalimat berikutnya",
   "朗读的声音": "Suara pembaca",
-  "速度": "Kecepatan",
   "朗读速度": "Kecepatan baca",
   "定时停止": "Timer berhenti",
   "今天的目标达成了：{0} 分钟": "Target hari ini tercapai: {0} menit",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Perender native mengembalikan gambar kosong",
   "没有这一页": "Halaman itu tidak ada",
   "区域太小": "Area terlalu kecil",
+  "文件名不正确": "Nama berkas tidak valid",
   "找不到文件": "Berkas tidak ditemukan",
   "系统没有能打开它的程序": "Sistem tidak punya aplikasi untuk membukanya",
   "页面渲染失败": "Halaman gagal dirender",
@@ -740,7 +742,6 @@
   "找不到源文件": "Berkas sumber tidak ditemukan",
   "这不是源文件": "Ini bukan berkas sumber",
   "找不到这个编辑器": "Editor ini tidak ditemukan",
-  "文件名不正确": "Nama berkas tidak valid",
   "正在启动摄像头和手部模型…": "Memulai kamera dan model tangan…",
   "手势翻页已关闭": "Balik halaman dengan gestur dimatikan",
   "手部模型加载失败：": "Gagal memuat model tangan: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Ruang disk tersisa kurang dari 5 GB. Tidak ada yang direkam",
   "无法开始录制": "Tidak dapat memulai perekaman",
   "录制中断：视频无法写入": "Perekaman terputus: video tidak dapat ditulis",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan",
-  "无法保存阅读记录": "Tidak dapat menyimpan catatan membaca",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Penyimpanan penuh atau tidak dapat ditulisi. Perubahan terbaru akan hilang saat keluar. Buat cadangan dahulu, lalu hapus catatan atau rekaman yang tidak diperlukan."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan"
 }

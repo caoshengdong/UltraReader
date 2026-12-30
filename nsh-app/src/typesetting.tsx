@@ -1,9 +1,9 @@
 import { t } from "./i18n";
 import { signal, Text, View } from "nsh";
-import { Button, Caption, Combobox, Switch, Tab, Tabs } from "nsh-omarchy";
+import { Button, Caption, Combobox } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { Section } from "./chrome";
-import { Sideways } from "./parts";
+import { Choices, Toggle } from "./parts";
 import {
   FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS, canHyphenate,
 } from "./store";
@@ -45,14 +45,10 @@ function Steps(props: { title: string; name: Choice; steps: (number | null)[]; l
   return (
     <View class="gap-1">
       <Caption>{props.title}</Caption>
-      <Sideways>
-        <Tabs
-          variant="segmented" accessibilityLabel={props.title} value={`${props.steps.indexOf(typeset()[props.name])}`}
-          onChange={({ value }) => void setTypeset({ [props.name]: props.steps[Number(value)] } as Partial<TypesetSettings>)}
-        >
-          {props.labels.map((label, index) => <Tab value={`${index}`} label={label} />)}
-        </Tabs>
-      </Sideways>
+      <Choices
+        label={props.title} value={`${props.steps.indexOf(typeset()[props.name])}`} items={props.labels.map((label, index) => ({ value: `${index}`, label }))}
+        onChange={(value) => void setTypeset({ [props.name]: props.steps[Number(value)] } as Partial<TypesetSettings>)}
+      />
     </View>
   );
 }
@@ -78,15 +74,13 @@ export function TypesetSection() {
           <Button label="A+" accessibilityLabel={t("增大字号")} size="small" disabled={size() === FONT_SIZES.at(-1)} onPress={() => step(1)} />
         </View>
       </View>
-      <Sideways>
-        <Tabs
-          variant="segmented" accessibilityLabel={t("字体")} value={typeset().family}
-          onChange={({ value }) => void setTypeset({ family: value === "sans" ? "sans" : "serif" })}
-        >
-          <Tab value="serif" label={t("衬线字体")} />
-          <Tab value="sans" label={t("无衬线字体")} />
-        </Tabs>
-      </Sideways>
+        <Choices
+          label={t("字体")} value={typeset().family} onChange={(value) => void setTypeset({ family: value === "sans" ? "sans" : "serif" })}
+          items={[
+            { value: "serif", label: t("衬线字体") },
+            { value: "sans", label: t("无衬线字体") },
+          ]}
+        />
       <Combobox
         items={fontItems()} value={typeset().font === "" ? [] : [typeset().font]} placeholder={t("选择已安装的字体…")}
         accessibilityLabel={t("已安装的字体")} onChange={({ value }) => void setTypeset({ font: value[0] ?? "" })}
@@ -99,8 +93,8 @@ export function TypesetSection() {
         <Steps title={t("首行缩进")} name="indent" steps={INDENTS} labels={[t("自动"), t("无"), t("一字"), t("两字")]} />
         <Steps title={t("字间距")} name="letterSpacing" steps={LETTER_SPACINGS} labels={[t("标准"), t("稍宽"), t("宽"), t("特宽")]} />
       </If>
-      <Switch label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
-      <Switch label={t("长单词在行尾断开")} checked={typeset().hyphenate} onChange={({ checked }) => void setTypeset({ hyphenate: checked })} />
+      <Toggle label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
+      <Toggle label={t("长单词在行尾断开")} checked={typeset().hyphenate} onChange={({ checked }) => void setTypeset({ hyphenate: checked })} />
       <If when={typeset().hyphenate && !canHyphenate()}>
         <Caption>{t("系统里没有这本书语言的断词规则。Linux 上可以安装对应的软件包，例如 hyphen-en。")}</Caption>
       </If>

@@ -1,9 +1,8 @@
 import { t, tn, tr } from "./i18n";
 import { batch, Image, platform, Scroll, signal, Storage, Text, View } from "nsh";
 import { windowState } from "nsh/desktop";
-import {
-  Badge, Button, Caption, Heading, Icon, IconButton, Progress, Select, Slider, Switch,
-} from "nsh-omarchy";
+import { Badge, Button, Caption, Heading, Icon, IconButton, Progress, Select, Slider } from "nsh-omarchy";
+import { Toggle } from "./parts";
 import { Gestures } from "ultra-reader-native";
 import { activeCamera, followCameraTurn, sendCameraTurn } from "./camera-turn";
 import { HandIcon, LiveHand } from "./hand";
@@ -439,7 +438,7 @@ function GestureRow(props: { gesture: (typeof GESTURES)[number] }) {
         </View>
         <Caption>{t(description)}</Caption>
       </View>
-      <Switch
+      <Toggle
         label="" accessibilityLabel={t("启用{0}", t(title))} checked={allows(kind)}
         onChange={({ checked }) => {
           switchedOn.set(checked ? [...switchedOn(), kind] : switchedOn().filter((other) => other !== kind));

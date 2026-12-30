@@ -293,6 +293,8 @@
   "用其他程序打开": "Otwórz w innym programie",
   "在文件夹中显示": "Pokaż w folderze",
   "知道了": "Rozumiem",
+  "无法保存阅读记录": "Nie można zapisać danych czytania",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Pamięć jest pełna lub nie można w niej zapisywać. Ostatnie zmiany zostaną utracone po zamknięciu. Najpierw utwórz kopię zapasową, a potem usuń zbędne notatki lub dane.",
   "这个键已经有固定的用处": "Ten klawisz ma już stałą funkcję",
   "请换一个键。": "Wybierz inny klawisz.",
   "两个快捷键已对换": "Zamieniono te dwa skróty",
@@ -592,7 +594,6 @@
   "继续朗读": "Wznów czytanie",
   "下一句": "Następne zdanie",
   "朗读的声音": "Głos lektora",
-  "速度": "Tempo",
   "朗读速度": "Tempo czytania",
   "定时停止": "Wyłącznik czasowy",
   "今天的目标达成了：{0} 分钟": "Dzisiejszy cel osiągnięty: {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Natywny moduł renderujący zwrócił pusty obraz",
   "没有这一页": "Nie ma tej strony",
   "区域太小": "Obszar jest zbyt mały",
+  "文件名不正确": "Nieprawidłowa nazwa pliku",
   "找不到文件": "Nie znaleziono pliku",
   "系统没有能打开它的程序": "System nie ma programu, który to otworzy",
   "页面渲染失败": "Nie udało się wyrenderować strony",
@@ -740,7 +742,6 @@
   "找不到源文件": "Nie znaleziono pliku źródłowego",
   "这不是源文件": "To nie jest plik źródłowy",
   "找不到这个编辑器": "Nie znaleziono tego edytora",
-  "文件名不正确": "Nieprawidłowa nazwa pliku",
   "正在启动摄像头和手部模型…": "Uruchamianie kamery i modelu dłoni…",
   "手势翻页已关闭": "Przewracanie stron gestami jest wyłączone",
   "手部模型加载失败：": "Nie udało się wczytać modelu dłoni: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Na dysku zostało mniej niż 5 GB. Niczego nie nagrano",
   "无法开始录制": "Nie można rozpocząć nagrywania",
   "录制中断：视频无法写入": "Nagrywanie przerwane: nie można zapisać wideo",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Na dysku zostało mniej niż 5 GB. Nagrywanie zatrzymano",
-  "无法保存阅读记录": "Nie można zapisać danych czytania",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Pamięć jest pełna lub nie można w niej zapisywać. Ostatnie zmiany zostaną utracone po zamknięciu. Najpierw utwórz kopię zapasową, a potem usuń zbędne notatki lub dane."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Na dysku zostało mniej niż 5 GB. Nagrywanie zatrzymano"
 }

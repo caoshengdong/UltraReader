@@ -19,7 +19,7 @@ function Paper(props: { colors: PageColors; name: string; paper: string; ink: st
   return (
     <View
       role="button" accessibilityLabel={t("页面颜色：{0}", props.name)} accessibilityState={{ selected: chosen() }} class="items-center gap-1"
-      style={{ width: 52 }} onPress={() => setPageColors(props.colors)}
+      style={{ width: 66 }} onPress={() => setPageColors(props.colors)}
     >
       <View
         class={`items-center justify-center border ${chosen() ? "border-primary" : "border-border hover:border-muted-foreground"}`}
@@ -27,7 +27,7 @@ function Paper(props: { colors: PageColors; name: string; paper: string; ink: st
       >
         <Text class="text-base font-semibold" style={{ color: props.ink }}>{t("文")}</Text>
       </View>
-      <Text class={`text-xs ${chosen() ? "text-foreground" : "text-muted-foreground"}`} style={{ numberOfLines: 1 }}>{props.name}</Text>
+      <Text class={`text-xs ${chosen() ? "text-foreground" : "text-muted-foreground"}`} style={{ numberOfLines: 2, textAlign: "center" }}>{props.name}</Text>
     </View>
   );
 }
@@ -74,7 +74,7 @@ function ColorField(props: { part: keyof OwnColors; name: string }) {
 export function PagePapers() {
   return (
     <View class="gap-3">
-      <View class="flex-row flex-wrap" style={{ gap: 10 }}>
+      <View class="flex-row flex-wrap" style={{ columnGap: 8, rowGap: 10 }}>
         {PAPERS.map((item) => <Paper colors={item.colors} name={t(item.name)} paper={PAPER[item.colors]} ink={item.ink} />)}
         <Paper colors="own" name={t("自选")} paper={ownColors().paper} ink={ownColors().ink} />
       </View>

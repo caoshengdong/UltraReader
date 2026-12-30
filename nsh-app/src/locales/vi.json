@@ -293,6 +293,8 @@
   "用其他程序打开": "Mở bằng chương trình khác",
   "在文件夹中显示": "Hiện trong thư mục",
   "知道了": "Đã hiểu",
+  "无法保存阅读记录": "Không thể lưu dữ liệu đọc",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Bộ nhớ đã đầy hoặc không ghi được. Các thay đổi gần đây sẽ mất khi thoát. Hãy sao lưu trước, rồi xóa những ghi chú hoặc dữ liệu không cần.",
   "这个键已经有固定的用处": "Phím này đã có công dụng cố định",
   "请换一个键。": "Hãy chọn phím khác.",
   "两个快捷键已对换": "Đã hoán đổi hai phím tắt",
@@ -592,7 +594,6 @@
   "继续朗读": "Tiếp tục đọc to",
   "下一句": "Câu sau",
   "朗读的声音": "Giọng đọc",
-  "速度": "Tốc độ",
   "朗读速度": "Tốc độ đọc",
   "定时停止": "Hẹn giờ dừng",
   "今天的目标达成了：{0} 分钟": "Đã đạt mục tiêu hôm nay: {0} phút",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Trình kết xuất gốc trả về hình ảnh trống",
   "没有这一页": "Không có trang này",
   "区域太小": "Vùng chọn quá nhỏ",
+  "文件名不正确": "Tên tệp không hợp lệ",
   "找不到文件": "Không tìm thấy tệp",
   "系统没有能打开它的程序": "Hệ thống không có chương trình nào mở được tệp này",
   "页面渲染失败": "Không thể kết xuất trang",
@@ -740,7 +742,6 @@
   "找不到源文件": "Không tìm thấy tệp nguồn",
   "这不是源文件": "Đây không phải tệp nguồn",
   "找不到这个编辑器": "Không tìm thấy trình soạn thảo này",
-  "文件名不正确": "Tên tệp không hợp lệ",
   "正在启动摄像头和手部模型…": "Đang khởi động camera và mô hình bàn tay…",
   "手势翻页已关闭": "Lật trang bằng cử chỉ đã tắt",
   "手部模型加载失败：": "Không thể tải mô hình bàn tay: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Dung lượng đĩa còn lại dưới 5 GB. Không ghi hình",
   "无法开始录制": "Không thể bắt đầu ghi hình",
   "录制中断：视频无法写入": "Ghi hình bị gián đoạn: không thể ghi video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình",
-  "无法保存阅读记录": "Không thể lưu dữ liệu đọc",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Bộ nhớ đã đầy hoặc không ghi được. Các thay đổi gần đây sẽ mất khi thoát. Hãy sao lưu trước, rồi xóa những ghi chú hoặc dữ liệu không cần."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình"
 }

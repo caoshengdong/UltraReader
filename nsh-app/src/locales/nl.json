@@ -293,6 +293,8 @@
   "用其他程序打开": "Openen met ander programma",
   "在文件夹中显示": "Tonen in map",
   "知道了": "Begrepen",
+  "无法保存阅读记录": "Kan leesgegevens niet opslaan",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "De opslag is vol of niet beschrijfbaar. Recente wijzigingen gaan verloren bij het afsluiten. Maak eerst een back-up en verwijder daarna notities of gegevens die je niet nodig hebt.",
   "这个键已经有固定的用处": "Deze toets heeft al een vaste functie",
   "请换一个键。": "Kies een andere toets.",
   "两个快捷键已对换": "De twee sneltoetsen zijn omgewisseld",
@@ -592,7 +594,6 @@
   "继续朗读": "Voorlezen hervatten",
   "下一句": "Volgende zin",
   "朗读的声音": "Voorleesstem",
-  "速度": "Snelheid",
   "朗读速度": "Voorleessnelheid",
   "定时停止": "Timer voor stoppen",
   "今天的目标达成了：{0} 分钟": "Dagdoel gehaald: {0} minuten",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "De native renderer gaf een lege afbeelding terug",
   "没有这一页": "Deze pagina is er niet",
   "区域太小": "Het gebied is te klein",
+  "文件名不正确": "Ongeldige bestandsnaam",
   "找不到文件": "Bestand niet gevonden",
   "系统没有能打开它的程序": "Het systeem heeft geen programma om dit te openen",
   "页面渲染失败": "De pagina kon niet worden weergegeven",
@@ -740,7 +742,6 @@
   "找不到源文件": "Bronbestand niet gevonden",
   "这不是源文件": "Dit is geen bronbestand",
   "找不到这个编辑器": "Deze editor is niet gevonden",
-  "文件名不正确": "Ongeldige bestandsnaam",
   "正在启动摄像头和手部模型…": "Camera en handmodel worden gestart…",
   "手势翻页已关闭": "Bladeren met gebaren is uitgeschakeld",
   "手部模型加载失败：": "Kan het handmodel niet laden: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Minder dan 5 GB vrije schijfruimte. Er is niets opgenomen",
   "无法开始录制": "Kan de opname niet starten",
   "录制中断：视频无法写入": "Opname onderbroken: de video kan niet worden weggeschreven",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt",
-  "无法保存阅读记录": "Kan leesgegevens niet opslaan",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "De opslag is vol of niet beschrijfbaar. Recente wijzigingen gaan verloren bij het afsluiten. Maak eerst een back-up en verwijder daarna notities of gegevens die je niet nodig hebt."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt"
 }

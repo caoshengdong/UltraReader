@@ -293,6 +293,8 @@
   "用其他程序打开": "Apri con un'altra applicazione",
   "在文件夹中显示": "Mostra nella cartella",
   "知道了": "Ho capito",
+  "无法保存阅读记录": "Impossibile salvare i dati di lettura",
+  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Lo spazio di archiviazione è pieno o non scrivibile. Le modifiche recenti andranno perse alla chiusura. Esegui prima un backup, poi elimina le note o i dati che non servono.",
   "这个键已经有固定的用处": "Questo tasto ha già una funzione fissa",
   "请换一个键。": "Scegli un altro tasto.",
   "两个快捷键已对换": "Le due scorciatoie sono state scambiate",
@@ -592,7 +594,6 @@
   "继续朗读": "Riprendi la lettura",
   "下一句": "Frase successiva",
   "朗读的声音": "Voce",
-  "速度": "Velocità",
   "朗读速度": "Velocità di lettura",
   "定时停止": "Timer di arresto",
   "今天的目标达成了：{0} 分钟": "Obiettivo di oggi raggiunto: {0} min",
@@ -721,6 +722,7 @@
   "原生渲染器返回了空图像": "Il renderer nativo ha restituito un'immagine vuota",
   "没有这一页": "Questa pagina non esiste",
   "区域太小": "L'area è troppo piccola",
+  "文件名不正确": "Nome di file non valido",
   "找不到文件": "File non trovato",
   "系统没有能打开它的程序": "Nessuna applicazione di sistema può aprirlo",
   "页面渲染失败": "Impossibile eseguire il rendering della pagina",
@@ -740,7 +742,6 @@
   "找不到源文件": "File sorgente non trovato",
   "这不是源文件": "Non è un file sorgente",
   "找不到这个编辑器": "Editor non trovato",
-  "文件名不正确": "Nome di file non valido",
   "正在启动摄像头和手部模型…": "Avvio della fotocamera e del modello della mano…",
   "手势翻页已关闭": "Il cambio pagina con i gesti è disattivato",
   "手部模型加载失败：": "Impossibile caricare il modello della mano: ",
@@ -760,7 +761,5 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Restano meno di 5 GB di spazio su disco. Non è stato registrato nulla",
   "无法开始录制": "Impossibile avviare la registrazione",
   "录制中断：视频无法写入": "Registrazione interrotta: impossibile scrivere il video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Restano meno di 5 GB di spazio su disco. Registrazione interrotta",
-  "无法保存阅读记录": "Impossibile salvare i dati di lettura",
-  "存储空间已满或无法写入，最近的改动在退出后会丢失。请先备份，再删除不需要的笔记或记录。": "Lo spazio di archiviazione è pieno o non scrivibile. Le modifiche recenti andranno perse alla chiusura. Esegui prima un backup, poi elimina le note o i dati che non servono."
+  "磁盘剩余空间不足 5 GB，录制已停止": "Restano meno di 5 GB di spazio su disco. Registrazione interrotta"
 }

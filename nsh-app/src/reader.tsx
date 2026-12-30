@@ -3,13 +3,11 @@ import { openSource } from "./info";
 import { keyNow } from "./keys";
 import { findPaper, openDictionary, webMenu } from "./dictionary";
 import { t, tn } from "./i18n";
-import { Sideways } from "./parts";
+import { Choices } from "./parts";
 import { Clipboard, effect, List, Scroll, signal, Text, View } from "nsh";
 import type { ViewRef } from "nsh";
 import { Menu, windowState } from "nsh/desktop";
-import {
-  Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, Tab, Tabs, toast,
-} from "nsh-omarchy";
+import { Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, toast } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
 import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
@@ -698,17 +696,15 @@ function Sidebar() {
     <View class="flex-1" style={{ minHeight: 0 }}>
       <If when={hasTabs()}>
         <View class="border-b border-border p-2">
-          <Sideways>
-          <Tabs
-            variant="segmented" size="small" accessibilityLabel={t("侧栏内容")} value={shown()}
-            onChange={({ value }) => sidebarTab.set(value as SidebarTab)}
-          >
-            <Tab value="pages" label={t("页面")} />
-            {outline().length > 0 ? <Tab value="outline" label={t("目录")} /> : null}
-            {hasNotes() ? <Tab value="notes" label={t("笔记")} /> : null}
-            {matches().length > 0 ? <Tab value="search" label={t("结果")} /> : null}
-          </Tabs>
-          </Sideways>
+          <Choices
+            tabs small label={t("侧栏内容")} value={shown()} onChange={(value) => sidebarTab.set(value)}
+            items={[
+              { value: "pages" as SidebarTab, label: t("页面") },
+              ...(outline().length > 0 ? [{ value: "outline" as const, label: t("目录") }] : []),
+              ...(hasNotes() ? [{ value: "notes" as const, label: t("笔记") }] : []),
+              ...(matches().length > 0 ? [{ value: "search" as const, label: t("结果") }] : []),
+            ]}
+          />
         </View>
       </If>
       <If when={shown() === "outline"}><Outline /></If>
