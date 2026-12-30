@@ -14,6 +14,7 @@ mod books;
 mod print;
 mod shelf;
 mod speech;
+mod sync;
 mod words;
 
 /// Mirrors `UltraImage` in `src/ffi.cpp`: keep both in the same order.
@@ -824,6 +825,25 @@ impl Words {
     }
 }
 
+/// The folder that keeps the records of several computers together.
+#[module]
+pub struct Records;
+
+#[module]
+impl Records {
+    /// Returns the texts of the files of the other computers in a folder, as a JSON array. `own`
+    /// is the name of the file of this one.
+    pub async fn others(folder: String, own: String) -> Result<String, String> {
+        blocking(move || sync::others(&folder, &own).map(|texts| serde_json::json!(texts).to_string()))
+            .await.map_err(|error| error.to_string())?
+    }
+
+    /// Writes the file of this computer.
+    pub async fn write(folder: String, name: String, text: String) -> Result<(), String> {
+        blocking(move || sync::write(&folder, &name, &text)).await.map_err(|error| error.to_string())?
+    }
+}
+
 /// Reads text aloud with the voices of the system.
 #[module]
 pub struct Speech;
@@ -1086,7 +1106,7 @@ fn native(registry: &mut Registry) {
     // PDFium sets itself up on the first page it draws, the system's fonts above all: that
     // happens here, while the window opens, instead of when the first document does.
     std::thread::spawn(pdf::warm);
-    registry.module::<Pdf>().module::<Speech>().module::<Words>().module::<Gestures>().register::<PageImage>();
+    registry.module::<Pdf>().module::<Speech>().module::<Words>().module::<Records>().module::<Gestures>().register::<PageImage>();
 }
 
 #[cfg(test)]

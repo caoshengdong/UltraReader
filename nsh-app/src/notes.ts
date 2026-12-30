@@ -239,6 +239,46 @@ export function joinNotes(saved: unknown) {
   void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
 }
 
+/** Every bookmark and highlight under a name that is the same on every computer. The parts a page break cuts
+ * a highlight into belong to its first one. */
+export function noteItems(): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(all).flatMap(([id, { bookmarks, highlights }]) => [
+    ...bookmarks.map((item) => [`b:${id}:${item.place ?? item.page}`, { ...item, document: id }] as const),
+    ...highlights.filter((item) => !/\+\d+$/.test(item.id)).map((item) => [`h:${id}:${item.id}`, { ...item, document: id }] as const),
+  ]));
+}
+
+/** Puts and deletes such items. */
+export function changeNotes(put: Record<string, unknown>, drop: string[]) {
+  const own = noteItems();
+  const next = { ...all };
+  const without = (key: string) => {
+    const item = own[key] as (Partial<Highlight & Bookmark> & { document: string }) | undefined;
+    const notes = item && next[item.document];
+    if (!notes)
+      return;
+    next[item.document] = key.startsWith("b:")
+      ? { ...notes, bookmarks: notes.bookmarks.filter((other) => `b:${item.document}:${other.place ?? other.page}` !== key) }
+      : { ...notes, highlights: notes.highlights.filter(({ id }) => id !== item.id && !id.startsWith(`${item.id}+`)) };
+  };
+  [...drop, ...Object.keys(put)].forEach(without);
+  for (const [key, value] of Object.entries(put)) {
+    const { document: id, ...item } = value as { document?: unknown };
+    if (typeof id !== "string" || id === "" || !(key.startsWith("b:") || key.startsWith("h:")))
+      continue;
+    const known = complete(key.startsWith("b:") ? { bookmarks: [item as Bookmark] } : { highlights: [item as Highlight] });
+    const notes = next[id] ?? EMPTY;
+    next[id] = {
+      ...notes,
+      bookmarks: [...notes.bookmarks, ...known.bookmarks].sort((a, b) => a.page - b.page),
+      highlights: [...notes.highlights, ...known.highlights].sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0)),
+    };
+  }
+  all = Object.fromEntries(Object.entries(next).filter(([, { bookmarks, highlights, crop }]) => bookmarks.length + highlights.length > 0 || crop));
+  notes.set(all[openId] ?? EMPTY);
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+}
+
 /** The file of a document was written anew: its notes stay with it. */
 export function renameNotes(from: string, to: string) {
   if (from === to || !all[from])

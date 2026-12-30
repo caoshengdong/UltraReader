@@ -3,7 +3,7 @@ import { signal, Text, View } from "nsh";
 import { BarChart, Button, Caption, Dialog, ListItem, Select, toast } from "nsh-omarchy";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 import { library } from "./library";
-import { chapterTitle, forgetStats, lastDays, stats, statsOpen, streak, dayKey, timeLeft } from "./stats";
+import { chapterTitle, everyDay, forgetStats, lastDays, stats, statsOpen, streak, dayKey, timeLeft } from "./stats";
 import { currentPage, dailyGoal, GOALS, jumpToPage, openKnown, pages, showStatus, STATUS_HEIGHT } from "./store";
 
 /** A time in the words of the interface: minutes, and hours once there are some. */
@@ -109,9 +109,9 @@ function Figure(props: { value: string; label: string }) {
 
 /** What was read, when, and for how long. It stays on this computer, as everything the reader keeps. */
 export function StatsDialog() {
-  const all = () => Object.values(stats().days);
+  const all = () => Object.values(everyDay());
   const total = () => all().reduce((sum, day) => sum + day.seconds, 0);
-  const today = () => stats().days[dayKey(new Date())]?.seconds ?? 0;
+  const today = () => everyDay()[dayKey(new Date())]?.seconds ?? 0;
   const read = () => library()
     .flatMap((item) => stats().documents[item.id] ? [{ item, time: stats().documents[item.id] }] : [])
     .sort((a, b) => b.time.seconds - a.time.seconds).slice(0, 8);
@@ -130,8 +130,8 @@ export function StatsDialog() {
       <View class="gap-4" testID="stats">
         <View class="flex-row gap-2">
           <Figure value={formatTime(today())} label={t("今天")} />
-          <Figure value={t("{0} 天", streak(stats().days))} label={t("连续阅读")} />
-          <Figure value={formatTime(total())} label={t("总共")} />
+          <Figure value={t("{0} 天", streak(everyDay()))} label={t("连续阅读")} />
+          <Figure value={total() < 10 * 3600 ? formatTime(total()) : t("{0} 小时", Math.round(total() / 3600))} label={t("总共")} />
         </View>
         <View class="flex-row items-center gap-3">
           <Select
@@ -148,7 +148,8 @@ export function StatsDialog() {
         </View>
         <BarChart
           name={t("分钟")} height={120} legend={false} decimals={0}
-          data={lastDays(stats().days, DAYS_SHOWN).map(({ date, seconds }) => ({ label: `${date.getMonth() + 1}/${date.getDate()}`, value: Math.round(seconds / 60) }))}
+          // Only the day of the month: there is no room for more.
+          data={lastDays(everyDay(), DAYS_SHOWN).map(({ date, seconds }) => ({ label: `${date.getDate()}`, value: Math.round(seconds / 60) }))}
         />
         <If when={read().length > 0}>
           <View>

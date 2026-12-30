@@ -108,6 +108,20 @@ export function joinLibrary(saved: unknown) {
   return others.length;
 }
 
+/** Takes in how far the reader was on another computer. A document that was not open here is remembered without
+ * a place on this disk, for when it is. The one that is `open` stays as it is. Returns what the other one told. */
+export function joinFromElsewhere(saved: unknown, open: string) {
+  const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map(complete);
+  const newer = others.filter((other) => other.id !== open && other.readAt > (recall(other.id)?.readAt ?? -1));
+  if (newer.length > 0) {
+    const ids = new Set(newer.map(({ id }) => id));
+    library.set([...newer.map((other) => ({ ...other, path: recall(other.id)?.path ?? "" })), ...library().filter(({ id }) => !ids.has(id))]
+      .sort((a, b) => b.readAt - a.readAt).slice(0, MAX_DOCUMENTS));
+    void save();
+  }
+  return others;
+}
+
 /** Returns a function that brings everything back. */
 export function forgetAll() {
   const before = library();

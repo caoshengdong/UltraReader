@@ -1,5 +1,6 @@
 import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
 import { openBackup, saveBackup } from "./backup";
+import { chooseSyncFolder, endSync, sync, syncFolder } from "./sync";
 import { catalogsOpen } from "./catalogs";
 import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
@@ -373,6 +374,16 @@ export function SettingsPanel() {
             <Button label={t("恢复…")} accessibilityLabel={t("恢复阅读记录")} size="small" onPress={() => void openBackup()} />
           </View>
           <Caption>{t("进度、笔记、统计和书架存成一个文件，可以带到另一台电脑。恢复时只会并入，不会删掉现有的记录。")}</Caption>
+        </Section>
+        <Section title={t("多台电脑同步")}>
+          <If when={syncFolder() !== ""} else={<Button class="self-start" label={t("选择同步文件夹…")} icon="folder" size="small" onPress={() => void chooseSyncFolder()} />}>
+            <Text class="text-sm text-foreground" style={{ numberOfLines: 2 }}>{syncFolder()}</Text>
+            <View class="flex-row gap-2">
+              <Button label={t("立即同步")} size="small" onPress={() => void sync(true)} />
+              <Button label={t("停止同步")} size="small" variant="ghost" onPress={endSync} />
+            </View>
+          </If>
+          <Caption>{t("进度、笔记、生词和阅读时间会写进这个文件夹。在每台电脑上选同一个由网盘或 Syncthing 同步的文件夹，记录就会合到一起。书本身不会放进去。")}</Caption>
         </Section>
         <If when={recentDocuments().length > 0}>
           <Section title={t("最近打开")}>

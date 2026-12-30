@@ -386,6 +386,22 @@ async function locate(id: string, position: string) {
   return answer === "" ? null : JSON.parse(answer) as Located;
 }
 
+/** Brings notes that came from elsewhere to where their text is in the open book. */
+export function settleNotes() {
+  return inTurn(async () => {
+    const id = documentId();
+    const located = id === "" || documentKind() !== "book" ? null : await locate(id, "");
+    if (located && id === documentId())
+      moveNotes(id, located);
+  });
+}
+
+/** Goes to a page, or in a book to a place in its text, whatever page that is on in this layout. */
+export async function goToPlace(page: number, place = "") {
+  const located = place === "" || documentKind() !== "book" ? null : await locate(documentId(), place);
+  jumpToPage(located ? located.page + 1 : page);
+}
+
 export function openDocument(source: DocumentSource, password = "") {
   const generation = ++openGeneration;
   loading.set(true);

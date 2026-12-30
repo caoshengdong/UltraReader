@@ -1,4 +1,4 @@
-import { effect, signal, Storage, untracked } from "nsh";
+import { computed, effect, signal, Storage, untracked } from "nsh";
 import { toast } from "nsh-omarchy";
 import { t } from "./i18n";
 import { currentPage, dailyGoal, documentId, documentVersion, pagePosition, pages, plainId } from "./store";
@@ -69,6 +69,22 @@ export async function loadStats() {
     // Unreadable statistics are the same as none.
   }
 }
+
+export const readStats = read;
+/** What was read on the reader's other computers. */
+export const elsewhere = signal<Stats[]>([]);
+/** By day, what was read on all computers together. */
+export const everyDay = computed(() => {
+  const days = { ...stats().days };
+  for (const other of elsewhere()) {
+    for (const [day, { seconds, pages }] of Object.entries(other.days)) {
+      // The very same time was taken over by a backup, not read twice.
+      if (days[day]?.seconds !== seconds)
+        days[day] = { seconds: (days[day]?.seconds ?? 0) + seconds, pages: (days[day]?.pages ?? 0) + pages };
+    }
+  }
+  return days;
+});
 
 /** Joins the statistics of a backup: of a day or a document that both know, the longer time counts, as one mostly holds the other. */
 export function joinStats(saved: unknown) {
