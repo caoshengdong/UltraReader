@@ -1,15 +1,15 @@
 import { Pdf } from "ultra-reader-native";
 import { renameStats } from "./stats";
-import { documentId, documentPath, reloadDocument } from "./store";
+import { documentId, documentPath, plainId, reloadDocument } from "./store";
 
 const INTERVAL = 2000;
 
 /** Shows the open document as its file is now. */
 export async function reload() {
-  const before = documentId();
+  const before = plainId();
   await reloadDocument();
   if (documentId() !== "")
-    renameStats(before, documentId());
+    renameStats(before, plainId());
 }
 
 /**

@@ -254,3 +254,21 @@ headless("a part of a page is framed and taken as a picture", async () => {
   // The text under the frame was not selected.
   expect(app.count("id:selection")).toBe(0);
 });
+
+headless("the text of a PDF is set anew, and its pages come back at the same place", async () => {
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf") });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  for (let page = 2; page <= 4; ++page)
+    await app.keyboard.press("right");
+  await app.waitFor("第 4 页，共 6 页");
+  await app.keyboard.press("t");
+  await app.waitUntil(() => app.count("第 4 页，共 6 页") === 0);
+  // The one tab stays, and the text can be made larger.
+  expect(app.count("关闭 几何之美")).toBeLessThan(2);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("text:排版");
+  await app.press("关闭设置");
+  await app.keyboard.press("t");
+  await app.waitFor("第 4 页，共 6 页");
+});

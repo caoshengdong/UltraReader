@@ -1,8 +1,8 @@
 import { batch, effect, Storage } from "nsh";
-import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
+import { FIT_MODES, PAGE_LAYOUTS, recall, remember, VIEW_MODES } from "./library";
 import {
   currentPage, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
-  presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom,
+  presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
@@ -106,6 +106,14 @@ export function keepPreferences() {
     };
     if (item.id === "")
       return;
+    if (showsText()) {
+      // Its pages are none of the PDF's: only how far the reader is counts for it.
+      const known = recall(plainId());
+      const page = (textOrigins()[currentPage() - 1] ?? 0) + 1;
+      if (known && known.page !== page)
+        place.schedule(() => remember({ ...known, page, position: 0, readAt: Date.now() }));
+      return;
+    }
     // The last change of the previous document would be lost with its timer.
     if (item.id !== lastId)
       void place.flush();

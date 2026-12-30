@@ -168,7 +168,17 @@ const MAX_ZOOM = 4;
 interface DocumentSource {
   path: string;
   open: (password: string) => Promise<string>;
+  /** The page to begin on instead of the one that was read last, from 1. */
+  page?: (metadata: DocumentInfo) => number;
 }
+
+/** What the id of a PDF ends with while its text is set anew. */
+const AS_TEXT = "~text";
+/** For a PDF whose text is set anew: the page of it, from 0, that each page begins on. */
+export const textOrigins = signal<number[]>([]);
+export const showsText = () => textOrigins().length > 0;
+/** The document whatever way it is shown: progress and reading time are kept under this. */
+export const plainId = (id = documentId()) => id.endsWith(AS_TEXT) ? id.slice(0, -AS_TEXT.length) : id;
 
 /** A document in a tab. One of them is shown: the native side holds one document at a time. */
 export interface OpenDocument {
@@ -247,13 +257,14 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
   const known = recall(metadata.id);
   // A book is found again by its text: its pages are others when it is set in another size.
   const remembered = located && known?.place ? located.page + 1 : known?.page ?? 1;
-  const page = Math.max(1, Math.min(metadata.pages.length, remembered));
+  const page = Math.max(1, Math.min(metadata.pages.length, source.page?.(metadata) ?? remembered));
   if (located)
     moveNotes(metadata.id, located);
   batch(() => {
     documentId.set(metadata.id);
     documentKind.set(metadata.kind ?? "pdf");
     pagePlaces.set(metadata.places ?? []);
+    textOrigins.set(metadata.origins ?? []);
     documentPath.set(source.path);
     documentTitle.set(metadata.title);
     pages.set(metadata.pages);
@@ -277,10 +288,12 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     openNotes(metadata.id);
     cropBox.set(null);
     const tab = { id: metadata.id, path: source.path, title: metadata.title };
-    if (again)
+    if (again || source.page)
       openDocuments.set(openDocuments().map((other) => other.path === source.path ? tab : other));
-    openDocuments.set(openDocuments().some(({ id }) => id === tab.id)
-      ? openDocuments().map((other) => other.id === tab.id ? tab : other) : [...openDocuments(), tab]);
+    // The same file is the same document, also while its text is set anew.
+    const same = (other: OpenDocument) => other.id === tab.id || plainId(other.id) === plainId(tab.id);
+    openDocuments.set(openDocuments().some(same)
+      ? openDocuments().map((other) => same(other) ? tab : other) : [...openDocuments(), tab]);
     if (sidebarTab() === "search")
       sidebarTab.set("pages");
     documentVersion.update((version) => version + 1);
@@ -289,7 +302,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
   void findCropBox();
   if (known && known.position > 0)
     restorePosition(known.position, openGeneration);
-  if (page > 1 && !again) {
+  if (page > 1 && !again && !source.page) {
     setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: page - 1, animated: false }), 50);
     toast({
       id: "resumed", title: t("已回到上次读到的第 {0} 页", page),
@@ -356,7 +369,8 @@ export function reloadDocument() {
   if (id === "" || loading())
     return Promise.resolve();
   const generation = ++openGeneration;
-  return inTurn(() => openInTurn({ path, open: (password) => Pdf.open(path, password) }, "", generation, id));
+  const open = (password: string) => showsText() ? Pdf.openText(path, password) : Pdf.open(path, password);
+  return inTurn(() => openInTurn({ path, open }, "", generation, id));
 }
 
 /** `before` is the id of the document whose file was written anew. */
@@ -365,7 +379,7 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
     const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
     if (before !== "" && !("locked" in metadata)) {
-      renameKnown(before, metadata.id);
+      renameKnown(plainId(before), plainId(metadata.id));
       renameNotes(before, metadata.id);
     }
     const located = "locked" in metadata || metadata.kind !== "book" ? null
@@ -395,6 +409,32 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     if (generation === openGeneration)
       loading.set(false);
   }
+}
+
+/** The page of the PDF the reader came from, and the page of its text that was shown for it. */
+let cameFrom = { page: 0, shown: 0 };
+
+/** Sets the text of the open PDF anew, like that of a book, or shows its pages again, at the same place. */
+export function toggleText() {
+  const path = documentPath();
+  if (path === "" || !showsText() && documentKind() !== "pdf")
+    return Promise.resolve();
+  const at = currentPage() - 1;
+  if (showsText()) {
+    // A page of the text may hold several pages of the PDF.
+    const page = cameFrom.shown === at + 1 ? cameFrom.page : (textOrigins()[at] ?? 0) + 1;
+    return openDocument({ path, open: (password) => Pdf.open(path, password), page: () => page });
+  }
+  return openDocument({
+    path, open: (password) => Pdf.openText(path, password),
+    page: ({ origins = [] }) => {
+      // The page that begins there, or the last one that begins before.
+      const found = origins.findIndex((page) => page >= at);
+      const shown = found < 0 ? origins.length : origins[found] === at ? found + 1 : Math.max(1, found);
+      cameFrom = { page: at + 1, shown };
+      return shown;
+    },
+  });
 }
 
 export function openPdfPath(path: string) {
@@ -447,6 +487,7 @@ export function closeDocument(id = documentId()) {
     documentId.set("");
     documentKind.set("pdf");
     pagePlaces.set([]);
+    textOrigins.set([]);
     documentPath.set("");
     documentTitle.set("UltraReader");
     documentError.set("");
@@ -511,6 +552,7 @@ export async function applyTypeset() {
           pages.set(laidOut.pages);
           outline.set(laidOut.outline);
           pagePlaces.set(laidOut.places ?? []);
+          textOrigins.set(laidOut.origins ?? []);
           currentPage.set(Math.max(1, Math.min(laidOut.pages.length, (located?.page ?? 0) + 1)));
           pagePosition.set(0);
           selection.set(null);

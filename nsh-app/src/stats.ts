@@ -1,7 +1,7 @@
 import { effect, signal, Storage, untracked } from "nsh";
 import { toast } from "nsh-omarchy";
 import { t } from "./i18n";
-import { currentPage, dailyGoal, documentId, documentVersion, pagePosition, pages } from "./store";
+import { currentPage, dailyGoal, documentId, documentVersion, pagePosition, pages, plainId } from "./store";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 
 const STORAGE_KEY = "stats";
@@ -130,7 +130,7 @@ export function forgetStats() {
 
 /** The seconds that reading `left` pages takes this reader in this document, or undefined while that is not known. */
 export function secondsFor(left: number) {
-  const known = stats().documents[documentId()];
+  const known = stats().documents[plainId()];
   if (!known || known.seconds < ENOUGH.seconds || known.pages < ENOUGH.pages || known.share <= 0)
     return undefined;
   return left / Math.max(1, pages().length) * known.seconds / known.share;
@@ -180,7 +180,7 @@ export function keepStats(clock = () => Date.now()) {
     addReading(looking.id, more, read, looking.count, new Date(now));
   };
   effect(() => {
-    const id = documentId();
+    const id = plainId();
     const page = currentPage();
     const version = documentVersion();
     const count = pages().length;

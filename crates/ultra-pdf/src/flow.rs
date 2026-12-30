@@ -185,12 +185,12 @@ fn numbered(text: &str) -> Option<i32> {
 }
 
 /// Whether two sizes are the same but for how they were written.
-fn alike(a: f32, b: f32) -> bool {
+pub(crate) fn alike(a: f32, b: f32) -> bool {
     (a / b - 1.0).abs() < 0.04
 }
 
 /// Whether a line has a word in it and is no formula.
-fn is_wording(text: &str) -> bool {
+pub(crate) fn is_wording(text: &str) -> bool {
     let word = text.split(|c: char| !c.is_alphabetic()).any(|word| word.chars().count() > 2 || word.chars().any(|c| c >= '\u{2e80}'));
     word && !text.contains(['=', '≥', '≤', '∼', '→', '∑', '∫', '√', '|', '{', '}', '\u{fffd}'])
 }

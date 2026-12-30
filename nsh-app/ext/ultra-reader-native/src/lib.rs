@@ -265,6 +265,12 @@ fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64) -> Resul
             (image.pixels.as_slice().to_vec(), image.width, image.height)
         }
     };
+    let png = part_as_png(&pixels, wide, high, [x, y, width, height])?;
+    Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)))
+}
+
+/// A part of an image, given in 0..1 of it, as a PNG.
+fn part_as_png(pixels: &[u8], wide: u32, high: u32, [x, y, width, height]: [f64; 4]) -> Result<Vec<u8>, String> {
     let edge = |share: f64, size: u32| (share.clamp(0.0, 1.0) * f64::from(size)).round() as u32;
     let (left, top) = (edge(x, wide), edge(y, high));
     let (right, bottom) = (edge(x + width, wide), edge(y + height, high));
@@ -275,8 +281,7 @@ fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64) -> Resul
         let start = (row as usize * wide as usize + left as usize) * 4;
         pixels[start..start + (right - left) as usize * 4].iter().copied()
     }).collect();
-    let png = shelf::png_of(part, right - left, bottom - top)?;
-    Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)))
+    shelf::png_of(part, right - left, bottom - top)
 }
 
 /// Shows a file in the file manager, or opens it with the system's program for it.
@@ -504,6 +509,22 @@ impl Pdf {
         blocking(move || {
             let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
             shelf::keep(std::path::Path::new(&folder), &name, &extension, &bytes).map(|path| path.to_string_lossy().into_owned())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Opens a PDF as `open` does, but with its text set anew like that of a book. The answer also
+    /// has `origins`: the page of the PDF, from 0, that each page begins on. Its `id` ends with `~text`.
+    pub async fn open_text(file: String, password: String) -> Result<String, String> {
+        blocking(move || {
+            let answer = open_file(&file, &password)?;
+            let pdf: serde_json::Value = serde_json::from_str(&answer).map_err(|error| error.to_string())?;
+            if pdf["kind"] != "pdf" {
+                return Ok(answer);
+            }
+            let book = books::open_text(&file)?;
+            forget_pages();
+            let id = format!("{}~text", pdf["id"].as_str().unwrap_or_default());
+            Ok(book.describe(&id, pdf["title"].as_str().unwrap_or_default()).to_string())
         }).await.map_err(|error| error.to_string())?
     }
 
@@ -1081,6 +1102,17 @@ mod tests {
         assert!(page.width > page.height);
         assert_eq!(page.bytes, page.width as usize * page.height as usize * 4);
         check_parts_of_pages();
+        // Set anew, its pages are others, and each knows where it comes from.
+        assert!(pdf::open(fixture("book.pdf"), "").is_ok());
+        let text = books::open_text(&fixture("book.pdf")).unwrap();
+        let told = text.describe("a", "b");
+        let origins = told["origins"].as_array().unwrap();
+        assert_eq!(origins.len(), told["pages"].as_array().unwrap().len());
+        assert!(origins[0] == 0 && origins.windows(2).all(|pair| pair[0].as_i64() <= pair[1].as_i64()), "{origins:?}");
+        assert_eq!(told["kind"], "book");
+        check_parts_of_pages();
+        books::close();
+        assert!(pdf::open(fixture("two-pages.pdf"), "").is_ok());
         // The same page again is the one that was drawn, and another size is another image.
         assert_eq!(PAGES.lock().unwrap().len(), 1);
         rendered_page(key).unwrap();

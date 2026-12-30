@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use ultra_book::model::{Book, Kind};
+use ultra_book::model::{Block, BlockKind, Book, Kind, OutlineEntry, Section};
 use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
 
 /// A book as the reader has it open: laid out with the settings of that moment.
@@ -16,6 +16,8 @@ pub struct OpenBook {
     path: String,
     book: Arc<Book>,
     typeset: Arc<Typeset>,
+    /// For a PDF that is set anew: the page each block comes from. Empty for a book.
+    origins: Arc<Vec<i32>>,
 }
 
 /// The open document, when it is a book.
@@ -77,14 +79,76 @@ pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
             path: path.to_owned(),
             book: known.book.clone(),
             typeset: Arc::new(Typeset::new(known.book.clone(), wanted)),
+            origins: known.origins.clone(),
         }),
         None => {
             let book = Arc::new(ultra_book::open(Path::new(path)).map_err(message)?);
             let typeset = Arc::new(Typeset::new(book.clone(), wanted));
-            Arc::new(OpenBook { path: path.to_owned(), book, typeset })
+            Arc::new(OpenBook { path: path.to_owned(), book, typeset, origins: Arc::default() })
         }
     };
     remember(&open);
+    *OPEN.lock().unwrap() = Some(open.clone());
+    Ok(open)
+}
+
+/// The figures of a PDF, drawn when they are shown.
+struct Figures {
+    document: Arc<ultra_pdf::Document>,
+    parts: Vec<(i32, ultra_pdf::PageRect)>,
+}
+
+impl ultra_book::model::Pictures for Figures {
+    fn len(&self) -> usize {
+        self.parts.len()
+    }
+
+    fn bytes(&self, index: usize) -> Option<Vec<u8>> {
+        /// Pixels for each point: sharp on a screen with two for each of its own.
+        const SCALE: f32 = 3.0;
+        let (page, part) = *self.parts.get(index)?;
+        let size = *self.document.page_sizes().get(page as usize)?;
+        let scale = SCALE.min(5000.0 / size.width.max(size.height));
+        let image = self.document.render_page(page, (size.width * scale) as i32, (size.height * scale) as i32, 0, 1.0, 0).ok()?;
+        let area = [part.x, part.y, part.width, part.height].map(f64::from);
+        crate::part_as_png(image.pixels.as_slice(), image.width, image.height, area).ok()
+    }
+
+    fn name(&self, index: usize) -> String {
+        format!("figure {index}")
+    }
+}
+
+/// Sets the open PDF anew, as a book: its text flows, and its figures stand where they are told of.
+pub fn open_text(path: &str) -> Result<Arc<OpenBook>, String> {
+    let document = crate::pdf::document().ok_or("没有打开的 PDF")?;
+    let still_open = || crate::pdf::document().is_some_and(|now| Arc::ptr_eq(&now, &document));
+    let parts = document.flow(still_open).filter(|parts| !parts.is_empty()).ok_or("这份 PDF 里没有可以重排的文字，可能是扫描件")?;
+    let mut figures = Vec::new();
+    let mut outline = Vec::new();
+    let mut origins = Vec::with_capacity(parts.len());
+    let blocks = parts.into_iter().enumerate().map(|(index, part)| {
+        origins.push(part.page);
+        match part.kind {
+            ultra_pdf::FlowKind::Heading(depth, text) => {
+                let anchor = format!("h{index}");
+                let depth = depth.clamp(0, 5) as u8;
+                outline.push(OutlineEntry { title: text.clone(), depth, section: 0, anchor: anchor.clone() });
+                Block { anchors: vec![anchor], ..Block::heading(depth + 1, text) }
+            }
+            ultra_pdf::FlowKind::Paragraph(text) => Block::paragraph(text),
+            ultra_pdf::FlowKind::Picture(area) => {
+                figures.push((part.page, area));
+                Block { kind: BlockKind::Picture(figures.len() - 1), ..Block::default() }
+            }
+        }
+    }).collect();
+    let book = Arc::new(Book {
+        outline, pictures: Arc::new(Figures { document: document.clone(), parts: figures }),
+        ..Book::of_text(crate::pdf::title(), vec![Section { name: String::new(), blocks }])
+    });
+    let typeset = Arc::new(Typeset::new(book.clone(), settings()));
+    let open = Arc::new(OpenBook { path: path.to_owned(), book, typeset, origins: Arc::new(origins) });
     *OPEN.lock().unwrap() = Some(open.clone());
     Ok(open)
 }
@@ -121,8 +185,14 @@ impl OpenBook {
         let places: Vec<String> = if comic { Vec::new() } else {
             (0..self.typeset.page_count()).map(|page| place_text(self.typeset.place(page))).collect()
         };
+        // The page of the PDF each page comes from.
+        let origins: Vec<i32> = if self.origins.is_empty() { Vec::new() } else {
+            (0..self.typeset.page_count()).map(|page| {
+                self.origins.get(self.typeset.place(page).block as usize).or(self.origins.last()).copied().unwrap_or(0)
+            }).collect()
+        };
         json!({
-            "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
+            "origins": origins, "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
             "kind": if comic { "comic" } else { "book" }, "places": places,
             "rightToLeft": self.book.right_to_left,
         })
@@ -309,8 +379,12 @@ pub fn typeset(wanted: &Value) -> bool {
         path: open.path.clone(),
         book: open.book.clone(),
         typeset: Arc::new(Typeset::new(open.book.clone(), next)),
+        origins: open.origins.clone(),
     });
-    remember(&again);
+    // The PDF of one that is set anew may be another one the next time.
+    if again.origins.is_empty() {
+        remember(&again);
+    }
     *OPEN.lock().unwrap() = Some(again);
     true
 }

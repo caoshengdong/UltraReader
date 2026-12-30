@@ -22,6 +22,8 @@ export interface DocumentInfo {
   kind?: DocumentKind;
   /** For a book: the place in its text that each page starts with. */
   places?: string[];
+  /** For a PDF whose text is set anew: the page of it, from 0, that each page begins on. */
+  origins?: number[];
   /** What the pages are called, such as `iv`, where that is not only their number. */
   labels?: string[];
   /** The pages follow each other from right to left. */

@@ -28,7 +28,7 @@ import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
-  showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind,
+  showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, showsText, toggleText,
 } from "./store";
 
 export interface Command {
@@ -128,6 +128,8 @@ export const COMMANDS: Command[] = [
   { title: tr("备份阅读记录"), run: () => void saveBackup() },
   { title: tr("恢复阅读记录"), run: () => void openBackup() },
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
+  { title: tr("重排文字，像电子书一样阅读"), shortcut: "t", run: () => void toggleText(), when: () => reading() && documentKind() === "pdf" },
+  { title: tr("回到原版页面"), shortcut: "t", run: () => void toggleText(), when: () => showsText() },
   { title: tr("截取页面的一部分"), shortcut: "x", run: toggleCapture, when: reading },
   { title: tr("在文件夹中显示"), run: () => openOutside(true), when: reading },
   { title: tr("用其他程序打开"), run: () => openOutside(false), when: reading },

@@ -14,6 +14,7 @@ mod annotate;
 mod colors;
 mod document;
 mod flow;
+mod reflow;
 mod rust_engine;
 mod words;
 pub mod json;
@@ -22,6 +23,7 @@ mod sys;
 pub mod unicode;
 
 pub use annotate::{Mark, MarkKind};
+pub use reflow::{FlowKind, FlowPart};
 pub use flow::{PageLines, TextLine, headings};
 pub use colors::{PageColors, apply_page_colors, darken, recolor};
 pub use words::Cut;

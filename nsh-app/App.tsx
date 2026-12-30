@@ -32,7 +32,7 @@ import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSetti
 import {
   applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
+  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
 } from "./src/store";
 
 function App() {
@@ -96,6 +96,7 @@ function App() {
   keymap.bind("'", () => startMark("go"));
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("x", toggleCapture);
+  keymap.bind("t", () => void toggleText());
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
   keymap.bind("f5", togglePresentation);

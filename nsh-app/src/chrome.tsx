@@ -19,7 +19,7 @@ import {
   documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
-  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom,
+  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom, showsText, toggleText,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
@@ -270,6 +270,12 @@ export function SettingsPanel() {
             ]}
           />
         </Section>
+        <If when={showsText() || documentKind() === "pdf" && pages().length > 0}>
+          <Section title={t("文字版")}>
+            <Switch label={t("重排文字，像电子书一样阅读")} checked={showsText()} onChange={() => void toggleText()} />
+            <Caption>{t("可以调整字号和字体，适合小窗口。批注和书签与原版页面分开保存。")}</Caption>
+          </Section>
+        </If>
         <If when={documentKind() === "book"}><TypesetSection /></If>
         <Section title={t("页面适配")}>
           <Sideways>
@@ -539,6 +545,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
     ["mod-a", tr("选中本页全部文字")], ["h", tr("高亮选中的文字")],
     ["x", tr("截取页面的一部分，复制成图片")],
+    ["t", tr("把 PDF 的文字重排，或回到原版页面")],
   ]],
   [tr("显示"), [
     ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],
