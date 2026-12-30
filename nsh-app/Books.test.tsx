@@ -154,3 +154,21 @@ headless("a book can be set in a way of its own", async () => {
   await again.waitFor("text:字号 12");
   await again.waitUntil(() => kept(again, BOOK)?.typeset === undefined);
 });
+
+headless("a Chinese book is read in the other characters", async () => {
+  const app = await openFixture("books/sample-gbk.txt", { width: 1100, height: 800 });
+  await app.waitFor("第 1 页");
+  await app.press("阅读设置");
+  await app.waitFor("text:简体和繁体");
+  await app.press("目录");
+  await app.waitFor("text:第一卷 潮起");
+  await app.press("繁体");
+  await app.waitFor("text:第一章 守燈的人");
+  await app.press("简体");
+  await app.waitFor("text:第一章 守灯的人");
+  await app.press("按原书");
+  await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").typeset?.characters === null);
+  // Others have nothing to choose.
+  await app.dropFiles("id:app", [fixtureUri("books/sample.fb2")]);
+  await app.waitUntil(() => app.count("text:简体和繁体") === 0);
+});

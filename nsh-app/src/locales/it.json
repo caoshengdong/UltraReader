@@ -764,5 +764,9 @@
   "只用于这份文档": "Solo per questo documento",
   "只对这份文档生效；书签和高亮会跟着文字移动。": "Vale solo per questo documento. Segnalibri ed evidenziazioni seguono il testo.",
   "重新打开关闭的标签页": "Riapri la scheda chiusa",
-  "启动时继续上次打开的文档": "Riapri gli ultimi documenti all’avvio"
+  "启动时继续上次打开的文档": "Riapri gli ultimi documenti all’avvio",
+  "简体和繁体": "Caratteri cinesi",
+  "按原书": "Come nel libro",
+  "简体": "Semplificati",
+  "繁体": "Tradizionali"
 }

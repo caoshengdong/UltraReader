@@ -764,5 +764,9 @@
   "只用于这份文档": "Only for this document",
   "只对这份文档生效；书签和高亮会跟着文字移动。": "Applies to this document only. Bookmarks and highlights move with the text.",
   "重新打开关闭的标签页": "Reopen closed tab",
-  "启动时继续上次打开的文档": "Reopen the last documents at startup"
+  "启动时继续上次打开的文档": "Reopen the last documents at startup",
+  "简体和繁体": "Chinese characters",
+  "按原书": "As in the book",
+  "简体": "Simplified",
+  "繁体": "Traditional"
 }

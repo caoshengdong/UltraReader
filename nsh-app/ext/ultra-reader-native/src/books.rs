@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
+use ultra_book::chinese::{self, Script};
 use ultra_book::model::{Block, BlockKind, Book, Kind, OutlineEntry, Section};
 use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
 
@@ -16,8 +17,12 @@ pub struct OpenBook {
     path: String,
     /// Of the file as it was read: when it was written, and its size.
     stamp: Stamp,
+    /// As it is in its file, and in the characters the reader wants. Mostly the same.
+    source: Arc<Book>,
     book: Arc<Book>,
     typeset: Arc<Typeset>,
+    /// What `book` and `typeset` were made with.
+    wanted: (Settings, Option<Script>),
     /// For a PDF that is set anew: the page each block comes from. Empty for a book.
     origins: Arc<Vec<i32>>,
 }
@@ -34,11 +39,19 @@ static OPEN: Mutex<Option<Arc<OpenBook>>> = Mutex::new(None);
 /// The books read last, so that coming back to a tab does not read and lay out its file again.
 static RECENT: Mutex<Vec<Arc<OpenBook>>> = Mutex::new(Vec::new());
 const RECENT_BOOKS: usize = 3;
-/// How the reader wants books set. `None`: as the typesetter sets them.
-static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
+/// How the reader wants books set, and in which characters Chinese ones. `None`: as they are.
+static SETTINGS: Mutex<Option<(Settings, Option<Script>)>> = Mutex::new(None);
 
-fn settings() -> Settings {
+fn settings() -> (Settings, Option<Script>) {
     SETTINGS.lock().unwrap().clone().unwrap_or_default()
+}
+
+/// A book in the characters the reader wants, where it is a Chinese one.
+fn written(source: &Arc<Book>, script: Option<Script>) -> Arc<Book> {
+    match script {
+        Some(script) if source.kind == Kind::Text && chinese::is_chinese(source) => Arc::new(chinese::convert(source, script)),
+        _ => source.clone(),
+    }
 }
 
 /// Whether the file is one of the books read here, by what is in it.
@@ -86,18 +99,13 @@ pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
     // A file that was written anew is read anew.
     let known = RECENT.lock().unwrap().iter().find(|book| book.path == path && book.stamp == stamp).cloned();
     let open = match known {
-        Some(known) if *known.typeset.settings() == wanted => known,
-        Some(known) => Arc::new(OpenBook {
-            path: path.to_owned(),
-            stamp,
-            book: known.book.clone(),
-            typeset: Arc::new(Typeset::new(known.book.clone(), wanted)),
-            origins: known.origins.clone(),
-        }),
-        None => {
-            let book = Arc::new(ultra_book::open(Path::new(path)).map_err(message)?);
-            let typeset = Arc::new(Typeset::new(book.clone(), wanted));
-            Arc::new(OpenBook { path: path.to_owned(), stamp, book, typeset, origins: Arc::default() })
+        Some(known) if known.wanted == wanted => known,
+        known => {
+            let source = match known {
+                Some(known) => known.source.clone(),
+                None => Arc::new(ultra_book::open(Path::new(path)).map_err(message)?),
+            };
+            Arc::new(OpenBook::set(path.to_owned(), stamp, source, wanted, Arc::default()))
         }
     };
     remember(&open);
@@ -160,8 +168,7 @@ pub fn open_text(path: &str) -> Result<Arc<OpenBook>, String> {
         outline, pictures: Arc::new(Figures { document: document.clone(), parts: figures }),
         ..Book::of_text(crate::pdf::title(), vec![Section { name: String::new(), blocks }])
     });
-    let typeset = Arc::new(Typeset::new(book.clone(), settings()));
-    let open = Arc::new(OpenBook { path: path.to_owned(), stamp: None, book, typeset, origins: Arc::new(origins) });
+    let open = Arc::new(OpenBook::set(path.to_owned(), None, book, settings(), Arc::new(origins)));
     *OPEN.lock().unwrap() = Some(open.clone());
     Ok(open)
 }
@@ -182,6 +189,12 @@ fn rects(rects: &[Rect]) -> Value {
 }
 
 impl OpenBook {
+    fn set(path: String, stamp: Stamp, source: Arc<Book>, wanted: (Settings, Option<Script>), origins: Arc<Vec<i32>>) -> Self {
+        let book = written(&source, wanted.1);
+        let typeset = Arc::new(Typeset::new(book.clone(), wanted.0.clone()));
+        Self { path, stamp, source, book, typeset, wanted, origins }
+    }
+
     /// What the reader is told about a document it opened: `kind` is `book` or `comic`, and
     /// `places` has the place in the text that each page of a book starts with.
     pub fn describe(&self, id: &str, fallback_title: &str) -> Value {
@@ -207,7 +220,7 @@ impl OpenBook {
         json!({
             "origins": origins, "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
             "kind": if comic { "comic" } else { "book" }, "places": places,
-            "rightToLeft": self.book.right_to_left, "hyphens": !comic && ultra_typeset::hyphenates(&self.book.language),
+            "rightToLeft": self.book.right_to_left, "chinese": !comic && chinese::is_chinese(&self.source), "hyphens": !comic && ultra_typeset::hyphenates(&self.book.language),
         })
     }
 
@@ -363,7 +376,7 @@ pub fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>
 
 /// Sets how books are laid out from now on, from
 /// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
-/// "indent", "letterSpacing", "weight", "hyphenate"}`, and lays the open book out anew. `null` for the room between
+/// "indent", "letterSpacing", "weight", "hyphenate", "characters": "simplified" | "traditional" | null}`, and lays the open book out anew. `null` for the room between
 /// paragraphs and before them is what the language of the book has. Returns whether the layout of the open book changed.
 pub fn typeset(wanted: &Value) -> bool {
     let mut next = Settings::default();
@@ -381,6 +394,12 @@ pub fn typeset(wanted: &Value) -> bool {
     next.indent = wanted["indent"].as_f64().map(|indent| (indent as f32).clamp(0.0, 6.0));
     next.letter_spacing = number("letterSpacing", 0.0, 0.5, next.letter_spacing);
     next.weight = number("weight", 0.0, 0.08, next.weight);
+    let script = match wanted["characters"].as_str() {
+        Some("simplified") => Some(Script::Simplified),
+        Some("traditional") => Some(Script::Traditional),
+        _ => None,
+    };
+    let next = (next, script);
     let changed = settings() != next;
     *SETTINGS.lock().unwrap() = Some(next.clone());
     let Some(open) = current().filter(|_| changed) else {
@@ -389,13 +408,7 @@ pub fn typeset(wanted: &Value) -> bool {
     if open.book.kind == Kind::Pictures {
         return false;
     }
-    let again = Arc::new(OpenBook {
-        path: open.path.clone(),
-        stamp: open.stamp,
-        book: open.book.clone(),
-        typeset: Arc::new(Typeset::new(open.book.clone(), next)),
-        origins: open.origins.clone(),
-    });
+    let again = Arc::new(OpenBook::set(open.path.clone(), open.stamp, open.source.clone(), next, open.origins.clone()));
     // The PDF of one that is set anew may be another one the next time.
     if again.origins.is_empty() {
         remember(&again);
@@ -561,6 +574,21 @@ mod tests {
             }
         }
         assert!(inside > 0 && outside > 0, "links inside the book: {inside}, to the web: {outside}");
+
+        // A Chinese book in the other characters: the same places, and its own text again afterwards.
+        typeset(&json!({}));
+        let chinese = open(&sample("sample-gbk.txt")).unwrap();
+        assert_eq!(chinese.describe("", "")["chinese"], true);
+        let text = |book: &OpenBook| (0..book.page_count() as u32).flat_map(|page| book.sentences(page)).map(|(text, _)| text).collect::<String>();
+        let own = text(&chinese);
+        assert!(typeset(&json!({"characters": "traditional"})));
+        let turned = current().unwrap();
+        assert_eq!(text(&turned), chinese::convert_text(&own, Script::Traditional));
+        assert_ne!(text(&turned), own);
+        assert_eq!(turned.describe("", "")["places"], chinese.describe("", "")["places"]);
+        assert!(Arc::ptr_eq(&open(&sample("sample-gbk.txt")).unwrap(), &turned));
+        assert!(typeset(&json!({})));
+        assert_eq!(text(&current().unwrap()), own);
         typeset(&json!({}));
         close();
         assert!(current().is_none());

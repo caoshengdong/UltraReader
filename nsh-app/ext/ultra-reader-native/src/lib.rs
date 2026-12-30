@@ -821,7 +821,7 @@ impl Pdf {
     }
 
     /// Sets how books are laid out, from `{"fontSize", "lineHeight", "margin", "family", "font",
-    /// "justify", "paragraphGap", "indent", "letterSpacing", "weight"}`
+    /// "justify", "paragraphGap", "indent", "letterSpacing", "weight", "hyphenate", "characters"}`
     /// as JSON (sizes in points, `family` is `serif` or `sans`), and lays the open book out anew.
     /// Returns its new page sizes, outline and `places` as JSON, or an empty text when no book changed.
     pub async fn typeset(settings: String) -> Result<String, String> {

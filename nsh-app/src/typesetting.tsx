@@ -5,7 +5,7 @@ import { Pdf } from "ultra-reader-native";
 import { Section } from "./chrome";
 import { Choices, Toggle } from "./parts";
 import {
-  bookTypeset, canHyphenate, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setOwnTypeset, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS,
+  isChinese, bookTypeset, canHyphenate, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setOwnTypeset, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS,
 } from "./store";
 import type { TypesetSettings } from "./types";
 
@@ -92,6 +92,15 @@ export function TypesetSection() {
         <Steps title={t("段落间距")} name="paragraphGap" steps={PARAGRAPH_GAPS} labels={[t("自动"), t("无"), t("半行"), t("一行")]} />
         <Steps title={t("首行缩进")} name="indent" steps={INDENTS} labels={[t("自动"), t("无"), t("一字"), t("两字")]} />
         <Steps title={t("字间距")} name="letterSpacing" steps={LETTER_SPACINGS} labels={[t("标准"), t("稍宽"), t("宽"), t("特宽")]} />
+      </If>
+      <If when={isChinese()}>
+        <View class="gap-1">
+          <Caption>{t("简体和繁体")}</Caption>
+          <Choices
+            label={t("简体和繁体")} value={typeset().characters ?? "own"} onChange={(value) => void setTypeset({ characters: value === "own" ? null : value })}
+            items={[{ value: "own", label: t("按原书") }, { value: "simplified", label: t("简体") }, { value: "traditional", label: t("繁体") }]}
+          />
+        </View>
       </If>
       <Toggle label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
       <Toggle label={t("长单词在行尾断开")} checked={typeset().hyphenate} onChange={({ checked }) => void setTypeset({ hyphenate: checked })} />

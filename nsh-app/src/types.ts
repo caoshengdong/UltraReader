@@ -34,6 +34,8 @@ export interface DocumentInfo {
   source?: boolean;
   /** For a book: long words of its language can be parted at the end of a line. */
   hyphens?: boolean;
+  /** The book is Chinese, whose characters can be turned into others. */
+  chinese?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */
@@ -52,6 +54,8 @@ export interface TypesetSettings {
   letterSpacing: number;
   /** Long words are parted at the end of a line. */
   hyphenate: boolean;
+  /** Chinese books in these characters, whichever they were written in, or `null` as they are. */
+  characters: "simplified" | "traditional" | null;
   weight: number;
 }
 

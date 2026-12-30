@@ -24,7 +24,7 @@ export const documentPath = signal("");
 export const documentKind = signal<DocumentKind>("pdf");
 /** For a book: the place in its text that each page starts with. */
 export const pagePlaces = signal<string[]>([]);
-export const TYPESET_DEFAULT: TypesetSettings = { fontSize: 11.5, lineHeight: 1.55, margin: 42, family: "serif", font: "", justify: true, hyphenate: false, paragraphGap: null, indent: null, letterSpacing: 0, weight: 0 };
+export const TYPESET_DEFAULT: TypesetSettings = { fontSize: 11.5, lineHeight: 1.55, margin: 42, family: "serif", font: "", justify: true, hyphenate: false, characters: null, paragraphGap: null, indent: null, letterSpacing: 0, weight: 0 };
 /** What the reader chooses among. */
 export const FONT_SIZES = [8, 9, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28];
 export const LINE_HEIGHTS = [1.35, 1.55, 1.8];
@@ -53,6 +53,7 @@ export function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSet
     indent: one(saved?.indent, INDENTS, TYPESET_DEFAULT.indent),
     letterSpacing: one(saved?.letterSpacing, LETTER_SPACINGS, TYPESET_DEFAULT.letterSpacing),
     weight: one(saved?.weight, WEIGHTS, TYPESET_DEFAULT.weight),
+    characters: one(saved?.characters, [null, "simplified", "traditional"], TYPESET_DEFAULT.characters),
     hyphenate: one(saved?.hyphenate, [true, false], TYPESET_DEFAULT.hyphenate),
     justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
   };
@@ -153,6 +154,8 @@ export const hasForm = signal(false);
 /** The LaTeX source of the PDF can be opened at the line of a place in it. */
 export const hasSource = signal(false);
 /** Long words of the book's language can be parted here. */
+/** The open book is Chinese. */
+export const isChinese = signal(false);
 export const canHyphenate = signal(false);
 /** The command that opens a source, with `{file}` and `{line}`; empty for an editor that is found. */
 export const sourceEditor = signal("");
@@ -354,6 +357,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     hasForm.set(metadata.form === true);
     hasSource.set(metadata.source === true);
     canHyphenate.set(metadata.hyphens === true);
+    isChinese.set(metadata.chinese === true);
     pagePlaces.set(metadata.places ?? []);
     textOrigins.set(metadata.origins ?? []);
     documentPath.set(source.path);

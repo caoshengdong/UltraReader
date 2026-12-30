@@ -764,5 +764,9 @@
   "只用于这份文档": "Tylko dla tego dokumentu",
   "只对这份文档生效；书签和高亮会跟着文字移动。": "Dotyczy tylko tego dokumentu. Zakładki i wyróżnienia przesuwają się razem z tekstem.",
   "重新打开关闭的标签页": "Otwórz ponownie zamkniętą kartę",
-  "启动时继续上次打开的文档": "Przy starcie otwieraj ostatnio otwarte dokumenty"
+  "启动时继续上次打开的文档": "Przy starcie otwieraj ostatnio otwarte dokumenty",
+  "简体和繁体": "Chińskie znaki",
+  "按原书": "Jak w książce",
+  "简体": "Uproszczone",
+  "繁体": "Tradycyjne"
 }

@@ -764,5 +764,9 @@
   "只用于这份文档": "Nur für dieses Dokument",
   "只对这份文档生效；书签和高亮会跟着文字移动。": "Gilt nur für dieses Dokument. Lesezeichen und Markierungen wandern mit dem Text.",
   "重新打开关闭的标签页": "Geschlossenen Tab wieder öffnen",
-  "启动时继续上次打开的文档": "Beim Start die zuletzt offenen Dokumente öffnen"
+  "启动时继续上次打开的文档": "Beim Start die zuletzt offenen Dokumente öffnen",
+  "简体和繁体": "Chinesische Schriftzeichen",
+  "按原书": "Wie im Buch",
+  "简体": "Vereinfacht",
+  "繁体": "Traditionell"
 }

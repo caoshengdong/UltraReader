@@ -10,6 +10,7 @@ pub use catalog::{Catalog, Entry, read_catalog, search_address};
 pub use ultra_book_model as model;
 
 mod catalog;
+pub mod chinese;
 mod comic;
 mod css;
 pub mod dictionary;

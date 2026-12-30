@@ -764,5 +764,9 @@
   "只用于这份文档": "Yalnızca bu belge için",
   "只对这份文档生效；书签和高亮会跟着文字移动。": "Yalnızca bu belge için geçerlidir. Yer imleri ve vurgular metinle birlikte taşınır.",
   "重新打开关闭的标签页": "Kapatılan sekmeyi yeniden aç",
-  "启动时继续上次打开的文档": "Başlangıçta son açık belgeleri aç"
+  "启动时继续上次打开的文档": "Başlangıçta son açık belgeleri aç",
+  "简体和繁体": "Çince karakterler",
+  "按原书": "Kitaptaki gibi",
+  "简体": "Basitleştirilmiş",
+  "繁体": "Geleneksel"
 }
