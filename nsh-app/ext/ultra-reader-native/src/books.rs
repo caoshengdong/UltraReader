@@ -178,6 +178,11 @@ impl OpenBook {
         }
     }
 
+    /// The sentences of a page and where they are.
+    pub fn sentences(&self, page: u32) -> Vec<(String, Value)> {
+        self.typeset.parts(page as usize, crate::speech::sentences).into_iter().map(|part| (part.text, rects(&part.rects))).collect()
+    }
+
     /// `[{"rects", "page", "address"}]`: the links of a page.
     pub fn links(&self, page: u32) -> String {
         let links: Vec<Value> = self.typeset.links(page as usize).into_iter().map(|(rect, link)| {

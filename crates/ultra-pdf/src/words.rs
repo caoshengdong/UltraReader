@@ -8,6 +8,9 @@ use crate::{PagePoint, PageRect, TextMatch, TextSelection};
 pub(crate) const TOLERANCE: f64 = 2.0;
 const SNIPPET_LENGTH: i32 = 24;
 
+/// Divides a text, into sentences for example: the ranges of its bytes.
+pub type Cut = fn(&str) -> Vec<std::ops::Range<usize>>;
+
 /// The area of a character as high as its line, where y goes up.
 pub(crate) struct LineBox {
     pub left: f32,
@@ -105,6 +108,40 @@ pub(crate) trait Words {
             });
         }
         matches
+    }
+
+    /// The parts that `cut` divides the text into, as ranges of its bytes, with where they are.
+    fn parts(&self, cut: Cut) -> Vec<TextSelection> {
+        let mut text = String::new();
+        // The byte that every character starts at, with the character.
+        let mut from: Vec<(usize, i32)> = Vec::new();
+        let mut line: Option<LineBox> = None;
+        for index in 0..self.count() {
+            if let Some(c) = char::from_u32(self.unicode(index)).filter(|c| *c != '\0') {
+                if text.ends_with('\n') && !c.is_whitespace() {
+                    // Lines far apart, or of letters of another size, are paragraphs of their own.
+                    let next = self.line_box(index).filter(|area| area.top > area.bottom);
+                    if let (Some(line), Some(next)) = (&line, &next) {
+                        let (height, own) = (line.top - line.bottom, next.top - next.bottom);
+                        if own > height * 1.25 || height > own * 1.25 || line.bottom - next.top > height.max(own) * 0.9 {
+                            from.push((text.len(), index));
+                            text.push('\n');
+                        }
+                    }
+                    line = next;
+                } else if line.is_none() {
+                    line = self.line_box(index).filter(|area| area.top > area.bottom);
+                }
+                from.push((text.len(), index));
+                text.push(c);
+            }
+        }
+        let at = |byte: usize| from.partition_point(|(start, _)| *start < byte);
+        cut(&text).into_iter().filter_map(|part| {
+            let first = from.get(at(part.start))?.1;
+            let last = from.get(at(part.end).checked_sub(1)?)?.1;
+            Some(TextSelection { text: text.get(part)?.to_owned(), rects: self.rects(first, (last - first + 1).max(1)) })
+        }).collect()
     }
 
     /// The text between two points in reading order, or the word at the first one.

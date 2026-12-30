@@ -56,6 +56,7 @@ export async function followLink(page: number, point: { x: number; y: number }) 
   const link = JSON.parse(await Pdf.link(page, point.x, point.y)) as { page: number; address: string } | null;
   if (link)
     follow(link);
+  return link !== null;
 }
 
 /** How long the pointer rests on a link before its target is shown. */

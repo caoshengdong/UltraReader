@@ -1,4 +1,5 @@
 import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i18n";
+import { stopSpeech, toggleSpeech } from "./speech";
 import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
 import { currentWindow, windowState } from "nsh/desktop";
@@ -15,7 +16,7 @@ import {
   documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
-  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, spreadIndexOf, spreads, viewMode, zoom,
+  setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
@@ -159,6 +160,13 @@ export function ReaderToolbar() {
             <ToolButton
               icon="search" label={t("搜索")} shortcut="mod-f" selected={searchOpen}
               onPress={() => searchOpen() ? closeSearch() : openSearch()}
+            />
+          </If>
+          <If when={hasDocument() && !narrow()}>
+            <GlyphButton
+              name="speech" label={speech() === "off" ? t("朗读") : t("停止朗读")} selected={speech() !== "off"}
+              tooltip={<Hint label={speech() === "off" ? t("朗读：从选中处或本页开始") : t("停止朗读")} shortcut="s" />}
+              onPress={() => speech() === "off" ? toggleSpeech() : stopSpeech()}
             />
           </If>
           <If when={hasDocument()}><Divider /></If>
@@ -519,7 +527,9 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["space", tr("向下阅读，到页尾时翻页（↓ 小幅滚动）")], ["shift-space", tr("向上阅读，到页首时翻页（↑ 小幅滚动）")],
     ["home", tr("第一页（End 为最后一页）")], ["mod-[", tr("回到跳转前的页面")], ["mod-]", tr("再前进到返回前的页面")],
     ["mod-pagedown", tr("下一章（Ctrl+PageUp 为上一章）")], ["mod-d", tr("为本页添加或移除书签")],
-    ["l", tr("用键盘打开链接")],
+    ["l", tr("用键盘打开链接")], ["s", tr("朗读、暂停和继续（空格也可暂停）")],
+    ["a", tr("自动滚动和翻页（空格暂停，+ 和 − 调速度）")], ["u", tr("阅读尺（↑ ↓ 移动，Shift+U 换高度）")],
+    ["f5", tr("演示：全屏只显示页面")],
   ]],
   [tr("查找"), [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],

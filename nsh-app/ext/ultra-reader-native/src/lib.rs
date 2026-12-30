@@ -11,6 +11,7 @@ use nsh_core::prelude::*;
 use ultra_pdf::{OpenFailure, shared as pdf};
 
 mod books;
+mod speech;
 
 /// Mirrors `UltraImage` in `src/ffi.cpp`: keep both in the same order.
 #[repr(C)]
@@ -413,6 +414,22 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Returns the sentences of a page as JSON, as they are said and where they are: `[{text, rects}]`.
+    pub async fn sentences(page: u32) -> Result<String, String> {
+        blocking(move || {
+            let found = match books::current() {
+                Some(book) => book.sentences(page),
+                None => pdf::parts(page as i32, speech::sentences).into_iter().map(|part| {
+                    let rects = part.rects.iter()
+                        .map(|rect| serde_json::json!({"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height})).collect();
+                    (part.text, serde_json::Value::Array(rects))
+                }).collect(),
+            };
+            serde_json::Value::from(found.into_iter()
+                .map(|(text, rects)| serde_json::json!({"text": speech::spoken(&text), "rects": rects})).collect::<Vec<_>>()).to_string()
+        }).await.map_err(|error| error.to_string())
+    }
+
     /// Returns the links of a page and where they are as JSON: `[{rects, page, address}]`.
     pub async fn links(page: u32) -> Result<String, String> {
         blocking(move || match books::current() {
@@ -526,6 +543,28 @@ fn model_directory(places: &[PathBuf]) -> PathBuf {
 }
 
 /// Local camera hand tracking and gesture recognition.
+#[module]
+pub struct Speech;
+
+#[module]
+impl Speech {
+    /// Returns the voices of the system as JSON: `[{name, language}]`.
+    pub async fn voices() -> Result<String, String> {
+        blocking(speech::voices).await.map_err(|error| error.to_string())
+    }
+
+    /// Says a text and answers when it is over: `true` when it was said to its end, `false` when
+    /// it was stopped. An empty `voice` leaves the choice to the system; `language` is as `zh`.
+    pub async fn speak(text: String, voice: String, language: String, rate: f64) -> Result<bool, String> {
+        blocking(move || speech::speak(&text, &voice, &language, rate)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Ends what is being said.
+    pub async fn stop() -> Result<(), String> {
+        blocking(speech::stop).await.map_err(|error| error.to_string())
+    }
+}
+
 #[module]
 pub struct Gestures;
 
@@ -736,7 +775,7 @@ fn native(registry: &mut Registry) {
     // PDFium sets itself up on the first page it draws, the system's fonts above all: that
     // happens here, while the window opens, instead of when the first document does.
     std::thread::spawn(pdf::warm);
-    registry.module::<Pdf>().module::<Gestures>().register::<PageImage>();
+    registry.module::<Pdf>().module::<Speech>().module::<Gestures>().register::<PageImage>();
 }
 
 #[cfg(test)]

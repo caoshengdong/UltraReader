@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::rust_engine::RustDocument;
 use crate::unicode::{to_utf8, to_utf16};
-use crate::words::{LineBox, TOLERANCE, Words};
+use crate::words::{Cut, LineBox, TOLERANCE, Words};
 use crate::{
     Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
     PageSize, PixelOrder, PlacedLink, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
@@ -864,6 +864,18 @@ impl Document {
             return TextSelection::default();
         };
         PageText::load(&page).map(|text| text.select(from, to, word)).unwrap_or_default()
+    }
+
+    /// The parts that `cut` divides the text of a page into, in reading order.
+    pub fn parts(&self, page: i32, cut: Cut) -> Vec<TextSelection> {
+        if let Some(parts) = self.second(page).and_then(|second| second.parts(page, cut)) {
+            return parts;
+        }
+        let pdfium = pdfium();
+        let Some(page) = Page::load(&pdfium, self, page) else {
+            return Vec::new();
+        };
+        PageText::load(&page).map(|text| text.parts(cut)).unwrap_or_default()
     }
 
     /// The part of a page that is not empty paper, with a little room around it. None for an

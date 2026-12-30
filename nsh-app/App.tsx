@@ -17,10 +17,12 @@ import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
 import { StatsDialog, StatusLine } from "./src/status";
+import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
+import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  applyEngine, applyTypeset, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
+  applyEngine, applyTypeset, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
 } from "./src/store";
@@ -30,6 +32,7 @@ function App() {
   void loadTheme();
   void loadLanguage();
   const win = currentWindow();
+  readerWindow.current = win;
   const testSize = process.env.ULTRAREADER_WINDOW_SIZE?.split("x").map(Number);
   if (testSize?.length === 2 && testSize.every((value) => value > 0))
     setTimeout(() => win.setBounds({ size: { width: testSize[0], height: testSize[1] } }), 100);
@@ -77,6 +80,10 @@ function App() {
   keymap.bind("g", toggleGestures);
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
   keymap.bind("l", () => void openHints());
+  keymap.bind("s", toggleSpeech);
+  keymap.bind("a", toggleAutoRead);
+  keymap.bind("u", toggleRuler);
+  keymap.bind("f5", togglePresentation);
   keymap.bind("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
   keymap.bind("escape", () => {
     if (paletteOpen())
@@ -91,6 +98,14 @@ function App() {
       activeHighlight.set("");
     else if (selection())
       selection.set(null);
+    else if (speech() !== "off")
+      stopSpeech();
+    else if (autoRead() !== "off")
+      stopAutoRead();
+    else if (presenting())
+      togglePresentation();
+    else if (rulerOn())
+      toggleRuler();
     else
       settingsOpen.set(false);
   }, { when: "always" });
@@ -99,7 +114,7 @@ function App() {
   keymap.bind("mod+0", resetScreenRotation);
   keymap.bind("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
   keymap.bind("mod+t", () => showSidebar.update((shown) => !shown));
-  keymap.bind("mod+shift+f", () => win.setMode(win.state()?.mode === "fullScreen" ? "normal" : "fullScreen"));
+  keymap.bind("mod+shift+f", toggleFullScreen);
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
@@ -115,6 +130,8 @@ function App() {
     void ready.then(() => openPaths(paths));
   });
   void loadGestureSettings();
+  void loadSpeech();
+  void loadAutoRead();
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };
@@ -148,15 +165,19 @@ function App() {
   return (
     <View testID="app" class="flex-1 bg-background" style={screenStyle()} onFileDrop={({ uris }) => openDropped(uris)}>
       <If when={!gestureSetupOpen()} else={<GestureSetupPage />}>
-        <ReaderToolbar />
-        <DocumentTabs />
+        <If when={!presenting()}>
+          <ReaderToolbar />
+          <DocumentTabs />
+        </If>
         <View class="flex-1 min-h-0">
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
           </If>
           <If when={settingsOpen()}><SettingsPanel /></If>
         </View>
-        <If when={pages().length > 0}><StatusLine /></If>
+        <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>
+        <If when={pages().length > 0 && autoRead() !== "off"}><AutoReadBar /></If>
+        <If when={pages().length > 0 && !presenting()}><StatusLine /></If>
       </If>
       <ShortcutsDialog />
       <PasswordDialog />
@@ -172,6 +193,7 @@ function App() {
 let savePending = async () => {};
 
 const finish = async () => {
+  stopSpeech();
   void Pdf.shutdown();
   void closeGestureSetup(false);
   await savePending();

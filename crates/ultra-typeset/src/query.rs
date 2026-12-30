@@ -235,6 +235,38 @@ impl Typeset {
         (matches, if page_index >= laid.pages.len() { count } else { page_index })
     }
 
+    /// The parts that `cut` divides the text of a page into, as ranges of a paragraph's bytes,
+    /// in reading order. A part that goes on over a page break is told whole on the page it
+    /// starts on, with the rectangles of that page.
+    pub fn parts(&self, page: usize, cut: fn(&str) -> Vec<std::ops::Range<usize>>) -> Vec<Selection> {
+        let Some(page) = self.text_page(page) else { return Vec::new() };
+        let mut blocks: Vec<(u32, u32, u32, u32)> = Vec::new();
+        for line in &page.lines {
+            match blocks.iter_mut().find(|block| (block.0, block.1) == (line.section, line.block)) {
+                Some(block) => (block.2, block.3) = (block.2.min(line.start), block.3.max(line.end)),
+                None => blocks.push((line.section, line.block, line.start, line.end)),
+            }
+        }
+        let mut found = Vec::new();
+        for (section, block, start, end) in blocks {
+            let text = self.block_text(section, block);
+            for part in cut(&text).into_iter().filter(|part| part.start as u32 >= start && (part.start as u32) < end) {
+                let from = Place { section, block, offset: part.start as u32 };
+                let to = Place { section, block, offset: part.end as u32 };
+                let mut rects = Vec::new();
+                for line in &page.lines {
+                    if let Some((a, b)) = Self::within(line, from, to) {
+                        self.line_rects(line, a, b, &mut rects);
+                    }
+                }
+                let mut told = String::new();
+                push_text(&mut told, &text[part]);
+                found.push(Selection { text: told, rects, from, to });
+            }
+        }
+        found
+    }
+
     /// The line a point is on, or with `near` the line nearest to it.
     fn line_at(&self, page: &Page, y: f32, near: bool) -> Option<usize> {
         let mut best: Option<(usize, f32)> = None;

@@ -950,3 +950,17 @@ fn a_font_is_chosen_by_its_name() {
     println!("{} fonts, {} looks", fonts.len(), looks.len());
     assert!(fonts.iter().filter(|font| !font.east).count() < 6 || looks.len() > 1);
 }
+
+#[test]
+fn the_parts_of_all_pages_are_the_whole_text_once() {
+    let text = "One sentence here. Another one there. ".repeat(400);
+    let typeset = typeset(one_section(vec![Block::paragraph(text.trim())]));
+    let cut = |text: &str| -> Vec<std::ops::Range<usize>> {
+        let mut start = 0;
+        text.match_indices('.').map(|(at, _)| std::mem::replace(&mut start, at + 2)..at + 1).collect()
+    };
+    let parts: Vec<_> = (0..typeset.page_count()).flat_map(|page| typeset.parts(page, cut)).collect();
+    assert!(typeset.page_count() > 2);
+    assert_eq!(parts.len(), 800);
+    assert!(parts.iter().all(|part| !part.rects.is_empty() && part.text.ends_with('.')));
+}

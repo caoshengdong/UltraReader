@@ -115,7 +115,8 @@ headless("a book is set in any installed font, with spacing to taste", async () 
   const fonts = JSON.parse(await Pdf.fonts()) as { name: string }[];
   const font = fonts.find(({ name }) => /^(Georgia|DejaVu Sans|Noto Sans)$/.test(name)) ?? fonts[0];
   await app.type("已安装的字体", font.name);
-  await app.press(`text:${font.name} >> nth=0`);
+  await app.waitFor(`text:${font.name}`);
+  await app.keyboard.press("enter");
   await app.waitUntil(() => set().font === font.name);
   await app.press("恢复默认排版");
   await app.waitUntil(() => set().font === "" && set().indent === null && set().weight === 0);

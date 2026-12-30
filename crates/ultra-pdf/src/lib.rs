@@ -20,6 +20,7 @@ mod sys;
 pub mod unicode;
 
 pub use colors::{PageColors, apply_page_colors, recolor};
+pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};
 
 /// What draws the pages of a PDF and reads their text.

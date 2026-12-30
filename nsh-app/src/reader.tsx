@@ -10,7 +10,7 @@ import { PageImage, Pdf } from "ultra-reader-native";
 import {
   canGoBack, changePage, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
   goBack, goToPage, jumpToPage, keepPosition, outline, pageColors, pageDimensions, pages, pageShift,
-  readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
+  presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
 import {
@@ -21,6 +21,8 @@ import type { HighlightColor, HighlightStyle } from "./notes";
 import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PointedLink } from "./links";
 import { NotesList } from "./notebook";
+import { saidOn } from "./speech";
+import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
@@ -289,8 +291,13 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         const point = place(event.position);
         const highlight = highlightsOn(props.index()).find((item) => item.rects.some((rect) => inside(rect, point)));
         activeHighlight.set(highlight?.id ?? "");
-        if (!highlight)
-          void followLink(props.index(), point);
+        if (!highlight) {
+          void followLink(props.index(), point).then((followed) => {
+            // In a presentation a press goes on.
+            if (!followed && presenting())
+              changePage(1);
+          });
+        }
       }}
     >
       {highlightsOn(props.index()).flatMap((item) => item.rects.map((rect) => (
@@ -308,6 +315,11 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           } : undefined}
         />
       )))}
+      <If when={saidOn(props.index()).length > 0}>
+        <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>
+          {saidOn(props.index()).map((rect) => <Mark rect={rect} testID="said" color="#0ea5e940" />)}
+        </View>
+      </If>
       <If when={selected().length > 0}>
         <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>
           {selected().map((rect) => <Mark rect={rect} testID="selected-text" color="#3b82f659" />)}
@@ -638,7 +650,7 @@ function DocumentPages() {
       const height = Math.max(0, ...spread.map((index) => pageSize(index).height));
       scrollOffset.max = Math.max(0, height + 2 * PAGE_PADDING - readerSize().height);
     });
-    const centerPage = () => fitMode() === "page" || (fitMode() === "auto" && showSidebar());
+    const centerPage = () => presenting() || fitMode() === "page" || (fitMode() === "auto" && showSidebar());
     return (
       <Scroll
         ref={(node) => readerRefs.single = node}
@@ -694,7 +706,7 @@ export function Reader() {
         queueMicrotask(() => sidebarSize.set(sizes[0]));
     }}>
       {/* The sidebar leads, as in the readers people know; below a narrow or turned window it follows. */}
-      <If when={showSidebar() && !bottomThumbnails()}>
+      <If when={showSidebar() && !presenting() && !bottomThumbnails()}>
         <ResizablePanel size={sidebarSize()} minSize={140} maxSize={300}>
           <Sidebar />
         </ResizablePanel>
@@ -711,16 +723,18 @@ export function Reader() {
               turnWithWheel(distance);
           }}
           onPinch={({ delta, phase }) => zoomWithPinch(delta, phase)}
+          onMouseMove={({ position }) => pointRuler(position.y)}
           onContextMenu={({ pagePosition }) => showPageMenu(pagePosition)}
         >
           <DocumentPages />
+          <If when={rulerOn()}><ReadingRuler /></If>
           <GesturePointer />
           <GestureHud />
           <SelectionBar />
           <SearchBar />
         </View>
       </ResizablePanel>
-      <If when={showSidebar() && bottomThumbnails()}>
+      <If when={showSidebar() && !presenting() && bottomThumbnails()}>
         <ResizablePanel size={180} minSize={120} maxSize={260}>
           <Sidebar />
         </ResizablePanel>

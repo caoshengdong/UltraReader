@@ -112,6 +112,11 @@ pub fn select_json(page: i32, from_x: f32, from_y: f32, to_x: f32, to_y: f32, wo
     )
 }
 
+/// The parts that `cut` divides the text of a page into, in reading order.
+pub fn parts(page: i32, cut: crate::Cut) -> Vec<crate::TextSelection> {
+    document().map_or_else(Vec::new, |document| document.parts(page, cut))
+}
+
 /// `[{"rects","page","address"}]`: the links of a page, for showing where they are.
 pub fn links_json(page: i32) -> String {
     document().map_or_else(|| json::links(&[]), |document| document.links_json(page))

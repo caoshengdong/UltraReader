@@ -13,7 +13,17 @@ const HAND = [
 ];
 const RED = "#e5484d";
 
-export type GlyphName = "hand" | "record" | "recording";
+/** Speech and its controls, drawn on the same square. */
+const LINES = {
+  speech: ["M11 5 6 9H3v6h3l5 4Z", "M15.5 9a4.5 4.5 0 0 1 0 6", "M18.5 6a8.5 8.5 0 0 1 0 12"],
+  play: ["M7 4.5v15l12-7.5Z"],
+  pause: ["M8 5v14", "M16 5v14"],
+  back: ["M18 5v14L8 12Z", "M5 5v14"],
+  forward: ["M6 5v14l10-7Z", "M19 5v14"],
+  close: ["M6 6l12 12", "M18 6 6 18"],
+};
+
+export type GlyphName = "hand" | "record" | "recording" | keyof typeof LINES;
 
 export function Glyph(props: { name: GlyphName; size?: number; color?: string }) {
   const size = props.size ?? 16;
@@ -26,8 +36,9 @@ export function Glyph(props: { name: GlyphName; size?: number; color?: string })
         cx.lineWidth = 2;
         cx.lineCap = "round";
         cx.strokeStyle = props.color ?? token("foreground");
-        if (props.name === "hand") {
-          for (const path of HAND)
+        cx.lineJoin = "round";
+        if (props.name !== "record" && props.name !== "recording") {
+          for (const path of props.name === "hand" ? HAND : LINES[props.name])
             cx.stroke(new Path2D(path));
         } else {
           // The sign of a recording: a dot in a ring, red and full while it runs.
@@ -61,7 +72,7 @@ export function GlyphButton(props: {
       class={`items-center justify-center hover:bg-accent ${props.selected ? "bg-accent" : ""}`}
       style={{ width: 28, height: 28 }} tooltip={props.tooltip} onPress={props.onPress}
     >
-      <Glyph name={props.name} color={props.selected && props.name === "hand" ? token("primary") : undefined} />
+      <Glyph name={props.name} color={props.selected && (props.name === "hand" || props.name === "speech") ? token("primary") : undefined} />
     </View>
   );
 }

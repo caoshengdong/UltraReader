@@ -1,6 +1,7 @@
 import { t, tn } from "./i18n";
 import { batch, computed, createAnimatedValue, reduceMotion, signal } from "nsh";
 import { windowState } from "nsh/desktop";
+import type { WindowRef } from "nsh/desktop";
 import type { ListRef, ScrollRef } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
@@ -120,6 +121,19 @@ export function toggleCrop() {
 export const TABS_HEIGHT = 33;
 /** The height of the line below the document. */
 export const STATUS_HEIGHT = 22;
+/** Reading aloud, or the pages moving by themselves: whether it goes on, and whether it rests. */
+export const speech = signal<"off" | "playing" | "paused">("off");
+export const autoRead = signal<"off" | "playing" | "paused">("off");
+/** The bar with the controls of one of them, below the pages. */
+export const BAR_HEIGHT = 40;
+/** The reader's window, for what is not called while a component renders. */
+export const readerWindow: { current: WindowRef | null } = { current: null };
+export function toggleFullScreen() {
+  const win = readerWindow.current;
+  win?.setMode(win.state()?.mode === "fullScreen" ? "normal" : "fullScreen");
+}
+/** Nothing but the pages is shown, over the whole screen. */
+export const presenting = signal(false);
 /** The space between two pages side by side. */
 export const SPREAD_GAP = 4;
 const MIN_ZOOM = 0.5;
@@ -659,11 +673,16 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const viewportWidth = screenRotated ? viewport.height : viewport.width;
   const viewportHeight = screenRotated ? viewport.width : viewport.height;
   const bottomThumbnails = screenRotated || (bounds?.width ?? 1200) < 820;
-  const previewVisible = showSidebar();
+  const previewVisible = showSidebar() && !presenting();
+  const bar = speech() !== "off" || autoRead() !== "off" ? BAR_HEIGHT : 0;
+  if (presenting()) {
+    const scale = Math.min((viewportWidth - gaps) / spreadWidth, (viewportHeight - 32 - bar) / spreadHeight);
+    return { width: Math.round(width * scale), height: Math.round(height * scale) };
+  }
   const availableWidth = Math.max(1, viewportWidth - 48 - gaps -
     (previewVisible && !bottomThumbnails ? sidebarSize() : 0));
   const availableHeight = Math.max(1, viewportHeight - 48 -
-    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - (previewVisible && bottomThumbnails ? 180 : 0));
+    (bounds ? 56 : 0) - (openDocuments().length > 1 ? TABS_HEIGHT : 0) - (showStatus() ? STATUS_HEIGHT : 0) - bar - (previewVisible && bottomThumbnails ? 180 : 0));
   const horizontal = availableWidth / spreadWidth;
   const vertical = availableHeight / spreadHeight;
   const scale = (fitMode() === "width" ? horizontal

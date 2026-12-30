@@ -1,7 +1,6 @@
 import { language, t, tr } from "./i18n";
 import { batch, computed, keymap, List, signal, Text, View } from "nsh";
 import type { ListRef } from "nsh";
-import { currentWindow } from "nsh/desktop";
 import { Caption, Input, ListItem, Shortcut } from "nsh-omarchy";
 import { changeChapter } from "./chapters";
 import { settingsOpen } from "./chrome";
@@ -10,10 +9,13 @@ import { recentDocuments } from "./library";
 import { openHints } from "./links";
 import { exportNotes } from "./notebook";
 import { notes } from "./notes";
+import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
+import { stopSpeech, toggleSpeech } from "./speech";
 import { copySelection, highlightSelection, selectShownPages } from "./reader";
 import { openSearch, setQuery } from "./search";
 import { statsOpen } from "./stats";
 import {
+  autoRead, speech, toggleFullScreen,
   canGoBack, canGoForward, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
@@ -30,11 +32,6 @@ export interface Command {
 
 const reading = () => pages().length > 0;
 const hasNotes = () => notes().bookmarks.length + notes().highlights.length > 0;
-
-function toggleFullScreen() {
-  const win = currentWindow();
-  win.setMode(win.state()?.mode === "fullScreen" ? "normal" : "fullScreen");
-}
 
 /** Everything the reader can be told to do, by name. */
 export const COMMANDS: Command[] = [
@@ -85,6 +82,12 @@ export const COMMANDS: Command[] = [
   { title: tr("导出笔记为 Markdown…"), run: () => void exportNotes("md"), when: hasNotes },
   { title: tr("导出笔记为 HTML…"), run: () => void exportNotes("html"), when: hasNotes },
   { title: tr("导出笔记为 CSV…"), run: () => void exportNotes("csv"), when: hasNotes },
+  { title: tr("朗读"), shortcut: "s", run: toggleSpeech, when: () => reading() && speech() === "off" },
+  { title: tr("停止朗读"), run: stopSpeech, when: () => speech() !== "off" },
+  { title: tr("自动滚动和翻页"), shortcut: "a", run: toggleAutoRead, when: () => reading() && autoRead() === "off" },
+  { title: tr("停止自动阅读"), run: stopAutoRead, when: () => autoRead() !== "off" },
+  { title: tr("阅读尺"), shortcut: "u", run: toggleRuler, when: reading },
+  { title: tr("演示：全屏只显示页面"), shortcut: "f5", run: togglePresentation, when: reading },
   { title: tr("切换全屏"), shortcut: "mod-shift-f", run: toggleFullScreen },
   { title: tr("PDF 顺时针旋转"), shortcut: "r", run: rotateClockwise, when: reading },
   { title: tr("PDF 逆时针旋转"), shortcut: "shift-r", run: rotateCounterclockwise, when: reading },

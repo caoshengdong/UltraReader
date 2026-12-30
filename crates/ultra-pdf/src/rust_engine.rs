@@ -17,7 +17,7 @@ use pdfium_rs::{Document, Page, Rotation, Target, Text};
 
 use crate::document::{MAX_LINKS, PAGE_UNITS, Viewport, image_size, until_zero, warm_up_pdf};
 use crate::unicode::to_utf8;
-use crate::words::{LineBox, TOLERANCE, Words};
+use crate::words::{Cut, LineBox, TOLERANCE, Words};
 use crate::{Image, PageLink, PagePoint, PageRect, PixelOrder, PlacedLink, TextMatch, TextSelection};
 
 /// How long a page may be drawn before PDFium draws it instead.
@@ -237,6 +237,10 @@ impl RustDocument {
 
     pub fn select(&self, page: i32, from: PagePoint, to: PagePoint, word: bool) -> Option<TextSelection> {
         self.read(page, move |text| text.select(from, to, word))
+    }
+
+    pub fn parts(&self, page: i32, cut: Cut) -> Option<Vec<TextSelection>> {
+        self.read(page, move |text| text.parts(cut))
     }
 
     pub fn link_at(&self, page: i32, point: PagePoint) -> Option<Option<PageLink>> {
