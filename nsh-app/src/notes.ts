@@ -219,6 +219,15 @@ export function moveNotes(id: string, located: Located) {
     notes.set(all[id]);
 }
 
+/** The file of a document was written anew: its notes stay with it. */
+export function renameNotes(from: string, to: string) {
+  if (from === to || !all[from])
+    return;
+  const { [from]: own, ...others } = all;
+  all = { ...others, [to]: own };
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(all)).catch(() => undefined);
+}
+
 export function setCrop(crop: boolean) {
   change({ ...notes(), crop });
 }

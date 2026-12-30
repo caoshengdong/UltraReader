@@ -198,6 +198,7 @@ pub fn sample() -> Book {
         ],
         pictures: Arc::new(Memory(vec![landscape(), sign()])),
         cover: None,
+        right_to_left: false,
     }
 }
 

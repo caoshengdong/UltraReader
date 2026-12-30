@@ -1271,7 +1271,7 @@ mod mobipocket {
 
 #[test]
 fn what_the_crate_says_of_itself() {
-    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz"]);
+    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"]);
     for (name, format) in [("a.epub", Format::Epub), ("a.FB2", Format::Fb2), ("a.fb2.zip", Format::Fb2), ("a.fbz", Format::Fb2), ("a.mobi", Format::Mobi), ("a.azw", Format::Mobi), ("a.AZW3", Format::Mobi), ("a.prc", Format::Mobi), ("a.txt", Format::Text), ("a.cbz", Format::Comic)] {
         assert_eq!(format_of_bytes(name, b"nothing that tells"), Some(format), "{name}");
     }
@@ -1310,5 +1310,83 @@ fn the_samples_on_disk_are_the_samples() {
         for index in 0..book.pictures.len() {
             assert!(book.pictures.bytes(index).is_some_and(|bytes| bytes.starts_with(PNG)), "{name}: picture {index}");
         }
+    }
+}
+
+mod pages_and_right_to_left {
+    use super::*;
+
+    #[test]
+    fn a_page_of_html_with_a_picture_beside_it() {
+        let folder = std::env::temp_dir().join(format!("ultra-book-page-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("art")).unwrap();
+        std::fs::write(folder.join("art/one two.png"), testkit::cover_picture()).unwrap();
+        std::fs::write(folder.join("page.html"), "<html lang='he' ><head><title>My &amp; page</title><meta name=Author content='A. Writer'></head>\
+            <body><h1 id=top>One</h1><p>Text <a href='#top'>up</a></p><img src='art/one%20two.png'><img src='../../etc/x.png'><img src='http://a.b/c.png'><h2>Two</h2><p>More</p></body></html>").unwrap();
+        let book = crate::open(&folder.join("page.html")).unwrap();
+        assert_eq!((book.title.as_str(), book.author.as_str(), book.language.as_str(), book.right_to_left), ("My & page", "A. Writer", "he", true));
+        assert_eq!(book.outline.iter().map(|entry| (entry.title.as_str(), entry.depth)).collect::<Vec<_>>(), [("One", 0), ("Two", 1)]);
+        assert_eq!(book.pictures.len(), 1);
+        assert_eq!(book.pictures.bytes(0), Some(testkit::cover_picture()));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn markdown_reads_as_what_it_stands_for() {
+        let text = "---\ntitle: x\n---\n# The *Guide*\n\nSome `code` and **bold**.\n\n- [x] done\n- [ ] open\n\n## Table\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+        let book = open_bytes("guide.md", text.as_bytes().to_vec()).unwrap();
+        assert_eq!(book.title, "The Guide");
+        assert_eq!(book.outline.len(), 2);
+        let lines = plain(&book.sections[0].blocks);
+        assert!(lines.iter().any(|line| line == "Some code and bold."), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains("\u{2611} done")) && lines.iter().any(|line| line.contains("\u{2610} open")), "{lines:?}");
+        assert!(!lines.iter().any(|line| line.contains("title: x")), "{lines:?}");
+    }
+
+    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut entry = |name: &str, kind: u8, data: &[u8]| {
+            let mut header = [0u8; 512];
+            header[..name.len().min(100)].copy_from_slice(&name.as_bytes()[..name.len().min(100)]);
+            header[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
+            header[156] = kind;
+            header[257..263].copy_from_slice(b"ustar\0");
+            out.extend_from_slice(&header);
+            out.extend_from_slice(data);
+            out.resize(out.len().next_multiple_of(512), 0);
+        };
+        for (name, data) in files {
+            if name.len() > 100 {
+                entry("././@LongLink", b'L', name.as_bytes());
+            }
+            entry(name, b'0', data);
+        }
+        out.extend_from_slice(&[0; 1024]);
+        out
+    }
+
+    #[test]
+    fn a_comic_in_a_tape_archive() {
+        let long = format!("{}/10.png", "x".repeat(120));
+        let picture = testkit::cover_picture();
+        let info = b"<ComicInfo><Title>T</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>";
+        let data = tar(&[(&long, &picture), ("a/2.png", b"two"), ("ComicInfo.xml", info), ("a/1.png", b"one")]);
+        let book = open_bytes("comic.cbt", data.clone()).unwrap();
+        assert_eq!((book.title.as_str(), book.right_to_left, book.sections.len()), ("T", true, 3));
+        assert_eq!((book.pictures.bytes(0), book.pictures.bytes(2)), (Some(b"one".to_vec()), Some(picture)));
+        assert_eq!(format_of_bytes("anything", &data), Some(Format::Comic));
+        for end in [100, 700, 1100, 1600, data.len() - 1500] {
+            let _ = open_bytes("cut.cbt", data[..end].to_vec());
+        }
+    }
+
+    #[test]
+    fn an_epub_says_which_way_its_pages_go() {
+        let mut files = testkit::epub_files();
+        assert!(!open_bytes("a.epub", testkit::zip_of(&files)).unwrap().right_to_left);
+        let package = files.iter_mut().find(|file| file.0.ends_with(".opf")).unwrap();
+        let text = String::from_utf8(package.1.clone()).unwrap().replace("<spine", "<spine page-progression-direction=\"rtl\"");
+        package.1 = text.into_bytes();
+        assert!(open_bytes("a.epub", testkit::zip_of(&files)).unwrap().right_to_left);
     }
 }

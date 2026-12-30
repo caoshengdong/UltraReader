@@ -315,7 +315,7 @@ pub(crate) fn open(source: Arc<Source>, stem: &str) -> Result<Book, Error> {
 /// What the text says of itself where the index does not: titles and authors of the header.
 fn described(header: &Header, palm: &Palm, sections: Vec<Section>, outline: Vec<OutlineEntry>, images: Images<'_>, cover: Option<usize>) -> Book {
     let title = if header.title.is_empty() { palm.name.trim().to_string() } else { header.title.clone() };
-    Book { title, author: header.authors(), language: header.language(), kind: Kind::Text, sections, outline, pictures: Arc::new(images.store), cover }
+    Book { title, author: header.authors(), language: header.language(), kind: Kind::Text, sections, outline, pictures: Arc::new(images.store), cover, right_to_left: false }
 }
 
 /// The number after `key` in `bytes` at `at`, with or without quotes.

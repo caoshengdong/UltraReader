@@ -22,6 +22,10 @@ export interface DocumentInfo {
   kind?: DocumentKind;
   /** For a book: the place in its text that each page starts with. */
   places?: string[];
+  /** What the pages are called, such as `iv`, where that is not only their number. */
+  labels?: string[];
+  /** The pages follow each other from right to left. */
+  rightToLeft?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */

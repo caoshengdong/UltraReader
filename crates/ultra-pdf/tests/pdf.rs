@@ -381,3 +381,38 @@ fn the_engine_can_be_changed() {
     });
     assert_eq!(locked[0], locked[1]);
 }
+
+/// A document of five empty pages, called i, ii, 1, 2, A-7, that is read from right to left.
+#[test]
+fn what_a_document_says_of_itself() {
+    let mut text = String::from("%PDF-1.6\n");
+    let mut places = Vec::new();
+    let pages: String = (0..5).map(|page| format!("{} 0 R ", page + 4)).collect();
+    let mut objects = vec![
+        "<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</Direction/R2L>>/PageLabels<</Nums[0<</S/r>>2<</S/D>>4<</S/D/P(A-)/St 7>>]>>>>".to_owned(),
+        format!("<</Type/Pages/Count 5/Kids[{pages}]>>"),
+        "<</Title(Five)/Author(A. Writer)/CreationDate(D:20240102030405Z)>>".to_owned(),
+    ];
+    objects.extend((0..5).map(|_| "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>".to_owned()));
+    for (number, object) in objects.iter().enumerate() {
+        places.push(text.len());
+        text.push_str(&format!("{} 0 obj{object}endobj\n", number + 1));
+    }
+    let start = text.len();
+    text.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", places.len() + 1));
+    for place in &places {
+        text.push_str(&format!("{place:010} 00000 n \n"));
+    }
+    text.push_str(&format!("trailer<</Size {}/Root 1 0 R/Info 3 0 R>>\nstartxref\n{start}\n%%EOF", places.len() + 1));
+    let file = std::env::temp_dir().join(format!("ultra-pdf-labels-{}.pdf", std::process::id()));
+    std::fs::write(&file, text).unwrap();
+    let document = Document::open(&file, "").unwrap();
+    assert_eq!(document.labels(), ["i", "ii", "1", "2", "A-7"]);
+    assert!(document.right_to_left());
+    assert_eq!((document.meta(c"Author"), document.version()), ("A. Writer".to_owned(), Some("1.6".to_owned())));
+    drop(document);
+    std::fs::remove_file(file).unwrap();
+
+    let plain = Document::open(fixture("book.pdf"), "").unwrap();
+    assert!(plain.labels().is_empty() && !plain.right_to_left());
+}

@@ -80,6 +80,28 @@ pub fn title() -> String {
     open_now(|open| open.map(|open| open.title.clone()).unwrap_or_default())
 }
 
+/// What the pages are called, where that is not only their number.
+pub fn labels() -> Vec<String> {
+    document().map_or_else(Vec::new, |document| document.labels())
+}
+
+/// Whether the pages follow each other from right to left.
+pub fn right_to_left() -> bool {
+    document().is_some_and(|document| document.right_to_left())
+}
+
+/// What the open document says of itself: names as in its file, such as `Author`, and texts.
+pub fn about() -> Vec<(&'static str, String)> {
+    let Some(document) = document() else { return Vec::new() };
+    let mut about: Vec<(&'static str, String)> = [
+        ("Title", c"Title"), ("Author", c"Author"), ("Subject", c"Subject"), ("Keywords", c"Keywords"), ("Creator", c"Creator"),
+        ("Producer", c"Producer"), ("CreationDate", c"CreationDate"), ("ModDate", c"ModDate"),
+    ].into_iter().map(|(name, key)| (name, document.meta(key))).collect();
+    about.push(("Version", document.version().unwrap_or_default()));
+    about.retain(|(_, text)| !text.trim().is_empty());
+    about
+}
+
 /// The size of a page in points.
 pub fn page_size(page: i32) -> Option<PageSize> {
     open_now(|open| usize::try_from(page).ok().and_then(|page| open?.sizes.get(page).copied()))

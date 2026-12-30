@@ -115,7 +115,7 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
         reader.notes(body);
     }
     let Reader { outline, sections, .. } = reader;
-    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover })
+    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover, right_to_left: false })
 }
 
 #[derive(Clone, Copy)]

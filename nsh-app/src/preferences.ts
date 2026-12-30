@@ -1,7 +1,7 @@
 import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, documentId, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
+  currentPage, documentId, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
   presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
@@ -99,7 +99,7 @@ export function keepPreferences() {
     const item = {
       id: documentId(), title: documentTitle(), path: documentPath(), page: currentPage(),
       pageCount: pages().length, zoom: zoom(), rotation: rotation(), position: pagePosition(),
-      view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout() },
+      view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), rightToLeft: rightToLeft() },
       place: pagePlaces()[currentPage() - 1],
     };
     if (item.id === "")

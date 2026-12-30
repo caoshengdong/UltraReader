@@ -1,7 +1,7 @@
 //! An open PDF and what PDFium tells about it.
 
 use std::collections::HashSet;
-use std::ffi::{CString, c_int, c_ulong, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_ulong, c_void};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null, null_mut};
@@ -670,6 +670,49 @@ impl Document {
         } else {
             title
         }
+    }
+
+    /// What the document says of itself under a name such as `Author`, or an empty text.
+    pub fn meta(&self, name: &CStr) -> String {
+        let _pdfium = pdfium();
+        // SAFETY: the lock is held, the document is open, the name ends with a zero, and
+        // `read_utf16` gives a buffer of the size it names.
+        read_utf16(|buffer, size| unsafe { sys::FPDF_GetMetaText(self.handle.as_ptr(), name.as_ptr(), buffer, size) })
+    }
+
+    /// The version of the format, such as 1.7.
+    pub fn version(&self) -> Option<String> {
+        let _pdfium = pdfium();
+        let mut version = 0;
+        // SAFETY: the lock is held, the document is open, and the result is written to `version`.
+        let known = unsafe { sys::FPDF_GetFileVersion(self.handle.as_ptr(), &mut version) } != 0;
+        (known && version >= 10).then(|| format!("{}.{}", version / 10, version % 10))
+    }
+
+    /// Whether the document asks for its pages to follow each other from right to left.
+    pub fn right_to_left(&self) -> bool {
+        let _pdfium = pdfium();
+        let mut name = [0 as c_char; 16];
+        // SAFETY: the lock is held, the document is open, and the buffer is as long as is said.
+        let length = unsafe {
+            sys::FPDF_VIEWERREF_GetName(self.handle.as_ptr(), c"Direction".as_ptr(), name.as_mut_ptr(), name.len() as c_ulong)
+        } as usize;
+        length > 0 && length <= name.len() && name[..length - 1].iter().map(|byte| *byte as u8).eq(*b"R2L")
+    }
+
+    /// What the pages are called in the document (`iv`, `A-3`), or nothing where that is only
+    /// their number.
+    pub fn labels(&self) -> Vec<String> {
+        let pdfium = pdfium();
+        let count = self.count(&pdfium);
+        let mut labels = Vec::with_capacity(count.max(0) as usize);
+        for page in 0..count {
+            // SAFETY: the lock is held, the document is open, and `read_utf16` gives a buffer of
+            // the size it names.
+            labels.push(read_utf16(|buffer, size| unsafe { sys::FPDF_GetPageLabel(self.handle.as_ptr(), page, buffer, size) }));
+        }
+        let plain = labels.iter().enumerate().all(|(page, label)| label.is_empty() || *label == (page + 1).to_string());
+        if plain { Vec::new() } else { labels }
     }
 
     /// The file the document was opened from.

@@ -12,7 +12,7 @@ import { Tooltip } from "nsh/base";
 import type { IconName } from "nsh-omarchy";
 import { chooseTheme, themeChoice, THEMES } from "./themes";
 import {
-  canGoBack, canGoForward, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
+  canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
   documentKind, FONT_SIZES, LINE_HEIGHTS, MARGINS, jumpToPage, linkRequest, loading, openDocument, openKnown, pageColors, pageLayout, pages,
   passwordRequest, setTypeset, typeset, typesetting,
@@ -131,10 +131,10 @@ export function ReaderToolbar() {
           <View class="flex-row items-center gap-1">
             <ToolButton icon="chevron-left" label={t("上一页")} shortcut="left" disabled={() => spreadIndexOf(currentPage()) <= 0} onPress={() => changePage(-1)} />
             <Input
-              value={`${currentPage()}`} accessibilityLabel={t("当前页码")} style={{ width: 52 }}
-              onSubmit={({ value }) => jumpToPage(Number.parseInt(value, 10))}
+              value={tidyLabel(currentPage()) || `${currentPage()}`} accessibilityLabel={t("当前页码")} style={{ width: 52 }}
+              onSubmit={({ value }) => jumpToPage(pageNamed(value))}
             />
-            <Caption>{`/ ${pages().length}`}</Caption>
+            <Caption>{tidyLabel(currentPage()) ? `(${currentPage()} / ${pages().length})` : `/ ${pages().length}`}</Caption>
             <ToolButton icon="chevron-right" label={t("下一页")} shortcut="right" disabled={() => spreadIndexOf(currentPage()) >= spreads().length - 1} onPress={() => changePage(1)} />
           </View>
           <If when={!narrow()}>
@@ -316,6 +316,7 @@ export function SettingsPanel() {
               <Tab value="continuous" label={t("连续滚动")} />
             </Tabs>
           </Sideways>
+          <Switch label={t("从右往左翻页")} checked={rightToLeft()} onChange={({ checked }) => rightToLeft.set(checked)} />
         </Section>
         <Section title={t("页面颜色")}>
           <Sideways>
@@ -510,7 +511,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["mod-pagedown", tr("下一章（Ctrl+PageUp 为上一章）")], ["mod-d", tr("为本页添加或移除书签")],
     ["l", tr("用键盘打开链接")], ["s", tr("朗读、暂停和继续（空格也可暂停）")],
     ["a", tr("自动滚动和翻页（空格暂停，+ 和 − 调速度）")], ["u", tr("阅读尺（↑ ↓ 移动，Shift+U 换高度）")],
-    ["f5", tr("演示：全屏只显示页面")],
+    ["f5", tr("演示：全屏只显示页面")], ["i", tr("文档信息")],
   ]],
   [tr("查找"), [
     ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],

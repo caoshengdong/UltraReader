@@ -12,7 +12,7 @@ import {
   noteRecording, noteTurn, recording, RecordingBadge, recordingError, RecordingPanel, refreshRecordings, stopTest,
 } from "./recording";
 import {
-  changePage, changeZoom, currentPage, pages, pullPage, releasePage, screenRotation, scrollDocument, zoom,
+  changePage, changeZoom, currentPage, pages, pullPage, releasePage, rightToLeft, screenRotation, scrollDocument, zoom,
 } from "./store";
 import type { GestureKind, GestureMode, GestureSnapshot, GestureSource } from "./types";
 
@@ -165,15 +165,17 @@ function control(update: GestureSnapshot) {
   pointer.set(update.mode === "pointing" && allows("point")
     ? { x: toDocument(update.pointerX), y: toDocument(update.pointerY) }
     : null);
-  if (update.event !== 0) {
+  // The hand pulls a page to its side: in a book from right to left the next one lies on the left.
+  const turn = rightToLeft() ? -update.event : update.event;
+  if (turn !== 0) {
     if (allows(SOURCE_KIND[update.source])) {
       const before = currentPage();
-      changePage(update.event);
+      changePage(turn);
       if (currentPage() === before) {
         releasePage();
-        showFeedback(update.event > 0 ? t("已经是最后一页") : t("已经是第一页"));
+        showFeedback(turn > 0 ? t("已经是最后一页") : t("已经是第一页"));
       } else {
-        showFeedback(`${update.event > 0 ? t("下一页") : t("上一页")} · ${currentPage()} / ${pages().length}`);
+        showFeedback(`${turn > 0 ? t("下一页") : t("上一页")} · ${currentPage()} / ${pages().length}`);
       }
     } else {
       releasePage();

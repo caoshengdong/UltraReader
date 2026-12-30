@@ -21,7 +21,7 @@ export interface KnownDocument {
   /** In a book: the place in the text the page starts with, which finds it again in another layout. */
   place?: string;
   /** How its pages were shown. A document kept by an older version has none. */
-  view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout };
+  view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout; rightToLeft?: boolean };
 }
 
 export const FIT_MODES: FitMode[] = ["auto", "page", "width", "height"];
@@ -50,7 +50,7 @@ function complete(item: KnownDocument): KnownDocument {
     readAt: Number.isFinite(item.readAt) ? item.readAt : 0,
     place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
     view: view && FIT_MODES.includes(view.fitMode) && VIEW_MODES.includes(view.viewMode) &&
-      PAGE_LAYOUTS.includes(view.pageLayout) ? view : undefined,
+      PAGE_LAYOUTS.includes(view.pageLayout) ? { ...view, rightToLeft: typeof view.rightToLeft === "boolean" ? view.rightToLeft : undefined } : undefined,
   };
 }
 
@@ -76,6 +76,15 @@ export function remember(item: KnownDocument) {
   const path = item.path || recall(item.id)?.path || "";
   library.set([{ ...item, path }, ...library().filter(({ id }) => id !== item.id)].slice(0, MAX_DOCUMENTS));
   return save();
+}
+
+/** The file of a document was written anew: what is known of it goes on under the new name. */
+export function renameKnown(from: string, to: string) {
+  const item = recall(from);
+  if (!item || from === to)
+    return;
+  library.set(library().filter(({ id }) => id !== to).map((other) => other === item ? { ...item, id: to } : other));
+  void save();
 }
 
 export function forget(id: string) {

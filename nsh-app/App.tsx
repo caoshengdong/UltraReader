@@ -17,6 +17,8 @@ import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
 import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
+import { InfoDialog, openInfo } from "./src/info";
+import { watchDocument } from "./src/watch";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
@@ -24,7 +26,7 @@ import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  applyEngine, applyTypeset, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
+  applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode,
 } from "./src/store";
@@ -45,9 +47,10 @@ function App() {
   keymap.bind("pagedown", () => changePage(1));
   keymap.bind("pageup", () => changePage(-1));
   keymap.bind("down", () => readOn(1, 0.12));
-  keymap.bind("right", () => changePage(1));
+  keymap.bind("right", () => turnToSide(1));
   keymap.bind("up", () => readOn(-1, 0.12));
-  keymap.bind("left", () => changePage(-1));
+  keymap.bind("left", () => turnToSide(-1));
+  keymap.bind("i", () => pages().length > 0 && void openInfo());
   keymap.bind("mod+pagedown", () => changeChapter(1));
   keymap.bind("mod+pageup", () => changeChapter(-1));
   keymap.bind("home", () => changePage(-100000));
@@ -140,6 +143,7 @@ function App() {
   void loadGestureSettings();
   void loadSpeech();
   void loadAutoRead();
+  watchDocument();
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };
@@ -195,6 +199,7 @@ function App() {
       <PasswordDialog />
       <LinkDialog />
       <StatsDialog />
+        <InfoDialog />
       <Palette />
       <If when={hints().length > 0}><HintKeys /></If>
       <Toaster />

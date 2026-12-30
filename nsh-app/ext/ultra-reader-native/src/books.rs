@@ -123,7 +123,14 @@ impl OpenBook {
         json!({
             "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
             "kind": if comic { "comic" } else { "book" }, "places": places,
+            "rightToLeft": self.book.right_to_left,
         })
+    }
+
+    /// What the book says of itself: `[[name, text]]`.
+    pub fn about(&self) -> Vec<(&'static str, String)> {
+        [("Title", &self.book.title), ("Author", &self.book.author), ("Language", &self.book.language)]
+            .into_iter().filter(|(_, text)| !text.trim().is_empty()).map(|(name, text)| (name, text.trim().to_owned())).collect()
     }
 
     pub fn page_count(&self) -> usize {

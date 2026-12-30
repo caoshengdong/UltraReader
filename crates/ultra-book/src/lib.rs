@@ -1,6 +1,6 @@
 //! Opens e-books and hands each out as the one model the typesetter lays out on pages: EPUB 2
-//! and 3, FictionBook (FB2), Mobipocket and KF8 (MOBI, AZW3) without DRM, plain text, and comics
-//! in ZIP archives (CBZ).
+//! and 3, FictionBook (FB2), Mobipocket and KF8 (MOBI, AZW3) without DRM, HTML, Markdown, plain text, and
+//! comics in ZIP and tape archives (CBZ, CBT).
 //!
 //! Everything is read from the published descriptions of the formats. A file that is broken,
 //! cut short or made to mislead gives an [`Error`], never a panic.
@@ -18,6 +18,7 @@ mod html;
 mod inline;
 mod markup;
 mod mobi;
+mod page;
 mod pictures;
 mod source;
 mod txt;
@@ -41,11 +42,13 @@ pub enum Format {
     Mobi,
     Text,
     Comic,
+    Html,
+    Markdown,
 }
 
 /// The lower-case file extensions of the books this crate opens, for file dialogs. FB2 in a
 /// ZIP archive (`.fb2.zip`) is known by what is in it.
-pub const EXTENSIONS: &[&str] = &["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz"];
+pub const EXTENSIONS: &[&str] = &["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"];
 
 #[derive(Debug)]
 pub enum Error {
@@ -81,13 +84,13 @@ pub fn format_of(path: &Path) -> Option<Format> {
 
 /// Opens a book.
 pub fn open(path: &Path) -> Result<model::Book, Error> {
-    open_source(Source::open(path)?, &file_name(path))
+    open_source(Source::open(path)?, &file_name(path), path.parent())
 }
 
 /// Opens a book that is held in memory. `name` is its file name: it tells the format where the
 /// content does not, and gives a text or a comic its title.
 pub fn open_bytes(name: &str, data: Vec<u8>) -> Result<model::Book, Error> {
-    open_source(Source::memory(data), name)
+    open_source(Source::memory(data), name, None)
 }
 
 /// As [`format_of`], for a book that is held in memory.
@@ -124,8 +127,12 @@ fn by_name(name: &str) -> Option<Format> {
         Some(Format::Mobi)
     } else if ends(&[".txt"]) {
         Some(Format::Text)
-    } else if ends(&[".cbz"]) {
+    } else if ends(&[".cbz", ".cbt"]) {
         Some(Format::Comic)
+    } else if ends(&[".html", ".htm", ".xhtml"]) {
+        Some(Format::Html)
+    } else if ends(&[".md", ".markdown"]) {
+        Some(Format::Markdown)
     } else {
         None
     }
@@ -150,6 +157,9 @@ fn sniff(source: &Arc<Source>, name: &str) -> Option<Format> {
     }
     if head.len() >= 68 && (head[60..68] == *b"BOOKMOBI" || head[60..68] == *b"TEXtREAd") {
         return Some(Format::Mobi);
+    }
+    if comic::is_tar_comic(source) {
+        return Some(Format::Comic);
     }
     let text: String = head.iter().filter(|byte| **byte != 0).map(|byte| *byte as char).collect();
     if text.contains("<FictionBook") {
@@ -179,7 +189,8 @@ fn foreign(head: &[u8], name: &str) -> Option<String> {
     None
 }
 
-fn open_source(source: Source, name: &str) -> Result<model::Book, Error> {
+/// `folder` is where the file lies, and with it the pictures that a page of HTML names.
+fn open_source(source: Source, name: &str, folder: Option<&Path>) -> Result<model::Book, Error> {
     let source = Arc::new(source);
     let head = source.head(4096);
     if let Some(what) = foreign(&head, name) {
@@ -191,9 +202,11 @@ fn open_source(source: Source, name: &str) -> Result<model::Book, Error> {
         Some(Format::Mobi) => mobi::open(source, &stem(name))?,
         Some(Format::Text) => txt::open(&source.read_all()?, &stem(name))?,
         Some(Format::Comic) => comic::open(source, &stem(name))?,
+        Some(Format::Html) => page::open_html(&source.read_all()?, &stem(name), folder),
+        Some(Format::Markdown) => page::open_markdown(&source.read_all()?, &stem(name), folder)?,
         None => {
             let name = if name.is_empty() { "the file" } else { name };
-            return Err(Error::Unsupported(format!("{name} is not a book of a kind read here (EPUB, FB2, MOBI, AZW3, TXT, CBZ)")));
+            return Err(Error::Unsupported(format!("{name} is not a book of a kind read here (EPUB, FB2, MOBI, AZW3, HTML, Markdown, TXT, CBZ, CBT)")));
         }
     };
     finish::finish(book)

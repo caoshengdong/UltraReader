@@ -34,6 +34,13 @@ export interface Stats {
 }
 
 export const stats = signal<Stats>({ days: {}, documents: {} });
+
+/** The file of a document was written anew: the time spent on it goes on. */
+export function renameStats(from: string, to: string) {
+  const { [from]: own, ...documents } = stats().documents;
+  if (own && from !== to)
+    stats.set({ ...stats(), documents: { ...documents, [to]: own } });
+}
 export const statsOpen = signal(false);
 
 export function dayKey(date: Date) {

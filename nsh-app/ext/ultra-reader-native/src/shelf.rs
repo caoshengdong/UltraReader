@@ -39,7 +39,7 @@ fn white() -> Colors {
 fn book_cover(book: &Book) -> Option<Picture> {
     let part = |kind: Kind, sections: Vec<Section>| Book {
         title: String::new(), author: String::new(), language: book.language.clone(), kind, sections,
-        outline: Vec::new(), pictures: book.pictures.clone(), cover: None,
+        outline: Vec::new(), pictures: book.pictures.clone(), cover: None, right_to_left: false,
     };
     let drawn = |book: Book| {
         let typeset = Typeset::new(Arc::new(book), Settings::default());
@@ -98,7 +98,7 @@ pub fn cover(path: &str, directory: &Path) -> Result<(Value, Option<Vec<u8>>), S
 }
 
 /// The books and PDFs in a folder and in those inside it: `[{"path", "name", "changed"}]`.
-/// Plain texts and archives are left out: most of them are no books.
+/// Plain texts, pages and archives are left out: most of them are no books.
 pub fn scan(folder: &str) -> Value {
     let mut found: Vec<(PathBuf, u64)> = Vec::new();
     let mut folders = vec![(PathBuf::from(folder), 0)];
@@ -119,7 +119,7 @@ pub fn scan(folder: &str) -> Value {
                 continue;
             }
             let extension = path.extension().map(|text| text.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let wanted = extension == "pdf" || (crate::books::extensions().contains(&extension.as_str()) && !matches!(extension.as_str(), "txt" | "zip"));
+            let wanted = extension == "pdf" || (crate::books::extensions().contains(&extension.as_str()) && !matches!(extension.as_str(), "txt" | "zip" | "html" | "htm" | "xhtml" | "md" | "markdown"));
             if !kind.is_file() || !wanted || found.len() >= MOST_FILES {
                 continue;
             }

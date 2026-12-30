@@ -120,9 +120,15 @@ unsafe extern "C" {
     pub fn FPDF_RenderPageBitmap(bitmap: *mut Bitmap, page: *mut Page, start_x: c_int, start_y: c_int,
                                  size_x: c_int, size_y: c_int, rotate: c_int, flags: c_int);
 
+    pub fn FPDF_GetFileVersion(document: *mut Document, version: *mut c_int) -> c_int;
+    pub fn FPDF_VIEWERREF_GetName(document: *mut Document, key: *const c_char, buffer: *mut c_char,
+                                  length: c_ulong) -> c_ulong;
+
     // fpdf_doc.h
     pub fn FPDF_GetMetaText(document: *mut Document, tag: *const c_char, buffer: *mut c_void,
                             buflen: c_ulong) -> c_ulong;
+    pub fn FPDF_GetPageLabel(document: *mut Document, page_index: c_int, buffer: *mut c_void,
+                             buflen: c_ulong) -> c_ulong;
     pub fn FPDFBookmark_GetFirstChild(document: *mut Document, bookmark: *mut Bookmark) -> *mut Bookmark;
     pub fn FPDFBookmark_GetNextSibling(document: *mut Document, bookmark: *mut Bookmark) -> *mut Bookmark;
     pub fn FPDFBookmark_GetDest(document: *mut Document, bookmark: *mut Bookmark) -> *mut Dest;

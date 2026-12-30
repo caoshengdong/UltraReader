@@ -6,8 +6,8 @@ import type { ListRef, ScrollRef } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { sendCameraTurn } from "./camera-turn";
-import { recall } from "./library";
-import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark } from "./notes";
+import { recall, renameKnown } from "./library";
+import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
 import type {
   DocumentInfo, DocumentKind, FitMode, Located, OutlineItem, PageColors, PageInfo, PageLayout, PageRect, SidebarTab,
@@ -40,7 +40,7 @@ export const typesetting = signal(false);
 /** Whether pdfium-rs draws PDFs instead of PDFium. */
 export const rustEngine = signal(false);
 /** What the reader opens: a PDF, and the books that are laid out on pages here. */
-export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz"];
+export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"];
 export const pages = signal<PageInfo[]>([]);
 export const outline = signal<OutlineItem[]>([]);
 export const currentPage = signal(1);
@@ -153,6 +153,24 @@ export interface OpenDocument {
 
 /** The documents in tabs, in the order they were opened. */
 export const openDocuments = signal<OpenDocument[]>([]);
+/** What the pages are called, where that is not only their number. */
+const pageLabels = signal<string[]>([]);
+/** The pages follow each other from right to left, as in a manga. */
+export const rightToLeft = signal(false);
+
+/** What a page, from 1, is called where that is not its number, or an empty text. */
+export const tidyLabel = (page: number) => {
+  const label = pageLabels()[page - 1] ?? "";
+  return label === `${page}` ? "" : label;
+};
+
+/** The page that is called so, from 1, or else the one of that number; `NaN` for neither. */
+export function pageNamed(text: string) {
+  const name = text.trim().toLowerCase();
+  const at = pageLabels().findIndex((label) => label.toLowerCase() === name);
+  return name !== "" && at >= 0 ? at + 1 : /^\d+$/.test(name) ? Number(name) : Number.NaN;
+}
+
 /** The passwords typed since the reader started, by path, so that going back to a tab does not ask again. Never saved. */
 const sessionPasswords = new Map<string, string>();
 
@@ -199,7 +217,7 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
 }
 
-function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: Located | null) {
+function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: Located | null, again = false) {
   const known = recall(metadata.id);
   // A book is found again by its text: its pages are others when it is set in another size.
   const remembered = located && known?.place ? located.page + 1 : known?.page ?? 1;
@@ -213,6 +231,8 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     documentPath.set(source.path);
     documentTitle.set(metadata.title);
     pages.set(metadata.pages);
+    pageLabels.set(metadata.labels ?? []);
+    rightToLeft.set(known?.view?.rightToLeft ?? metadata.rightToLeft ?? false);
     outline.set(metadata.outline);
     currentPage.set(page);
     rotation.set(known?.rotation ?? 0);
@@ -230,6 +250,8 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     openNotes(metadata.id);
     cropBox.set(null);
     const tab = { id: metadata.id, path: source.path, title: metadata.title };
+    if (again)
+      openDocuments.set(openDocuments().map((other) => other.path === source.path ? tab : other));
     openDocuments.set(openDocuments().some(({ id }) => id === tab.id)
       ? openDocuments().map((other) => other.id === tab.id ? tab : other) : [...openDocuments(), tab]);
     if (sidebarTab() === "search")
@@ -240,7 +262,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
   void findCropBox();
   if (known && known.position > 0)
     restorePosition(known.position, openGeneration);
-  if (page > 1) {
+  if (page > 1 && !again) {
     setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: page - 1, animated: false }), 50);
     toast({
       id: "resumed", title: t("已回到上次读到的第 {0} 页", page),
@@ -298,10 +320,25 @@ export function openDocument(source: DocumentSource, password = "") {
   return inTurn(() => openInTurn(source, password, generation));
 }
 
-async function openInTurn(source: DocumentSource, password: string, generation: number) {
+/** Shows the open document anew, as its file is now. While the file cannot be read, it stays as it is. */
+export function reloadDocument() {
+  const path = documentPath();
+  const id = documentId();
+  if (id === "" || loading())
+    return Promise.resolve();
+  const generation = ++openGeneration;
+  return inTurn(() => openInTurn({ path, open: (password) => Pdf.open(path, password) }, "", generation, id));
+}
+
+/** `before` is the id of the document whose file was written anew. */
+async function openInTurn(source: DocumentSource, password: string, generation: number, before = "") {
   try {
     const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
     const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
+    if (before !== "" && !("locked" in metadata)) {
+      renameKnown(before, metadata.id);
+      renameNotes(before, metadata.id);
+    }
     const located = "locked" in metadata || metadata.kind !== "book" ? null
       : await locate(metadata.id, recall(metadata.id)?.place ?? "");
     if (generation !== openGeneration)
@@ -314,9 +351,11 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     if (password !== "")
       sessionPasswords.set(source.path, password);
     passwordRequest.set(null);
-    applyMetadata(metadata, source, located);
+    applyMetadata(metadata, source, located, before !== "");
+    if (before !== "")
+      toast({ id: "reloaded", title: t("文件有更新，已重新载入"), timeout: 2000 });
   } catch (error) {
-    if (generation !== openGeneration)
+    if (generation !== openGeneration || before !== "")
       return;
     const message = errorText(error);
     if (pages().length > 0)
@@ -512,7 +551,7 @@ export function goToPage(page: number) {
     if (reduceMotion()) {
       pageShift.set(0);
     } else {
-      pageShift.set(direction * 48);
+      pageShift.set((rightToLeft() ? -direction : direction) * 48);
       void pageShift.timing(0, { duration: 180, easing: "easeOut" });
     }
     scrollOffset.y = 0;
@@ -574,6 +613,9 @@ export function changePage(delta: number) {
   if (spread && target !== spreadIndexOf(currentPage()))
     goToPage(spread[0] + 1);
 }
+
+/** Turns to the page that lies on this side of the shown one: 1 is the right. */
+export const turnToSide = (side: 1 | -1) => changePage(rightToLeft() ? -side : side);
 
 /** Reads on: scrolls while there is more of the page, then turns it. `share` is of the window's height. */
 export function readOn(direction: 1 | -1, share = 0.9) {
@@ -654,9 +696,9 @@ export function cyclePageColors() {
 
 /** The places of a spread: a page alone beside an empty place, as in a book, is `null` there. */
 export function spreadPlaces(spread: number[]): (number | null)[] {
-  if (spread.length !== 1 || pageLayout() === "single" || pages().length < 2)
-    return spread;
-  return spread[0] === 0 ? [null, 0] : [spread[0], null];
+  const places = spread.length !== 1 || pageLayout() === "single" || pages().length < 2 ? spread
+    : spread[0] === 0 ? [null, 0] : [spread[0], null];
+  return rightToLeft() ? [...places].reverse() : places;
 }
 
 /** The size of a page on the screen. `spread` holds the pages that have to fit beside each other. */

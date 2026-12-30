@@ -152,7 +152,8 @@ fn open_file(source: &str, password: &str) -> Result<String, String> {
     books::close();
     forget_pages();
     let id = fingerprint(source);
-    Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf"}).to_string())
+    Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf",
+        "labels": pdf::labels(), "rightToLeft": pdf::right_to_left()}).to_string())
 }
 
 /// The camera preview as a PNG data URI, from its RGB pixels.
@@ -398,6 +399,26 @@ impl Pdf {
             about["cover"] = picture.map(|bytes| format!("data:image/png;base64,{}", STANDARD.encode(bytes))).unwrap_or_default().into();
             Ok(about.to_string())
         }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns what the open document says of itself as JSON, `[[name, text]]`: names such as
+    /// `Author`, as they are in PDFs.
+    pub async fn about() -> Result<String, String> {
+        blocking(|| {
+            let about = books::current().map_or_else(pdf::about, |book| book.about());
+            serde_json::json!(about).to_string()
+        }).await.map_err(|error| error.to_string())
+    }
+
+    /// Returns when the file at `path` was last written, in milliseconds, and its size as
+    /// JSON: `[time, size]`. Both are 0 where there is no file.
+    pub async fn stamp(path: String) -> Result<String, String> {
+        blocking(move || {
+            let data = std::fs::metadata(path).ok();
+            let time = data.as_ref().and_then(|data| data.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |time| time.as_millis() as u64);
+            serde_json::json!([time, data.map_or(0, |data| data.len())]).to_string()
+        }).await.map_err(|error| error.to_string())
     }
 
     /// Whether there is still a file at `path`.

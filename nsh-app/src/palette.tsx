@@ -9,6 +9,8 @@ import { recentDocuments } from "./library";
 import { openHints } from "./links";
 import { exportNotes } from "./notebook";
 import { notes } from "./notes";
+import { reload } from "./watch";
+import { openInfo } from "./info";
 import { openDictionary } from "./dictionary";
 import { addFolder, toggleShelf } from "./shelf";
 import { stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./autoread";
@@ -18,7 +20,7 @@ import { openSearch, setQuery } from "./search";
 import { statsOpen } from "./stats";
 import {
   autoRead, speech, toggleFullScreen,
-  canGoBack, canGoForward, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
+  canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
   showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom,
@@ -104,6 +106,10 @@ export const COMMANDS: Command[] = [
   { title: tr("开启手势"), shortcut: "g", run: toggleGestures, when: () => !gestureEnabled() },
   { title: tr("关闭手势"), shortcut: "g", run: toggleGestures, when: gestureEnabled },
   { title: tr("手势设置…"), run: () => void openGestureSetup() },
+  { title: tr("从右往左翻页"), run: () => rightToLeft.set(true), when: () => reading() && !rightToLeft() },
+  { title: tr("从左往右翻页"), run: () => rightToLeft.set(false), when: () => reading() && rightToLeft() },
+  { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
+  { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },
   { title: tr("阅读设置"), shortcut: "mod-period", run: () => settingsOpen.set(true) },
   { title: tr("键盘快捷键"), shortcut: "f1", run: () => shortcutsOpen.set(true) },
@@ -161,9 +167,9 @@ function places(text: string): Entry[] {
     const page = Math.max(1, Math.round(Number(percent[1]) / 100 * count));
     return [{ key: "percent", title: t("跳到 {0}%", percent[1]), detail: t("第 {0} 页", page), run: () => jumpToPage(page) }];
   }
-  const page = /^\d+$/.test(text) ? Number(text) : 0;
+  const page = pageNamed(text);
   if (page >= 1 && page <= count)
-    return [{ key: "page", title: t("跳到第 {0} 页", page), detail: `/ ${count}`, run: () => jumpToPage(page) }];
+    return [{ key: "page", title: t("跳到第 {0} 页", tidyLabel(page) || page), detail: tidyLabel(page) ? `${page} / ${count}` : `/ ${count}`, run: () => jumpToPage(page) }];
   return [];
 }
 

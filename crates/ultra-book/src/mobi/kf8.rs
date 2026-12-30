@@ -220,7 +220,7 @@ pub(super) fn book(palm: &Palm, header: &Header, older: Option<&Header>) -> Resu
     let described = older.filter(|older| header.title.is_empty() && !older.title.is_empty()).unwrap_or(header);
     let title = if described.title.is_empty() { palm.name.trim().to_string() } else { described.title.clone() };
     let author = if header.authors().is_empty() { older.map(Header::authors).unwrap_or_default() } else { header.authors() };
-    Ok(Book { title, author, language: header.language(), kind: Kind::Text, sections, outline, pictures: Arc::new(images.store), cover })
+    Ok(Book { title, author, language: header.language(), kind: Kind::Text, sections, outline, pictures: Arc::new(images.store), cover, right_to_left: false })
 }
 
 struct Newer<'a, 'p> {

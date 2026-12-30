@@ -97,7 +97,9 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
     let mut pages: Vec<String> = Vec::new();
     let mut aside: Vec<String> = Vec::new();
     let mut ncx_path = None;
+    let mut right_to_left = false;
     if let Some(spine) = package.child("spine") {
+        right_to_left = spine.attr("page-progression-direction") == Some("rtl");
         ncx_path = spine.attr("toc").and_then(|id| manifest.get(id)).map(|item| item.path.clone());
         for itemref in spine.children_named("itemref") {
             let Some(item) = itemref.attr("idref").and_then(|id| manifest.get(id)) else {
@@ -168,7 +170,7 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
             !(name.ends_with(".xhtml") || name.ends_with(".html") || name.ends_with(".htm"))
         })
         .map(|entry| store.entry(entry));
-    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover })
+    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover, right_to_left })
 }
 
 /// The path of the package file: what the container names, or the first `.opf` there is.
@@ -247,7 +249,7 @@ struct Pages<'a> {
     sheets: &'a RefCell<HashMap<String, Option<Rc<Sheet>>>>,
 }
 
-fn has_scheme(href: &str) -> bool {
+pub(crate) fn has_scheme(href: &str) -> bool {
     let name_end = href.find(':').unwrap_or(0);
     name_end > 1 && href[..name_end].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
