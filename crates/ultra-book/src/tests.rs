@@ -1271,7 +1271,7 @@ mod mobipocket {
 
 #[test]
 fn what_the_crate_says_of_itself() {
-    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"]);
+    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown", "docx", "docm", "odt"]);
     for (name, format) in [("a.epub", Format::Epub), ("a.FB2", Format::Fb2), ("a.fb2.zip", Format::Fb2), ("a.fbz", Format::Fb2), ("a.mobi", Format::Mobi), ("a.azw", Format::Mobi), ("a.AZW3", Format::Mobi), ("a.prc", Format::Mobi), ("a.txt", Format::Text), ("a.cbz", Format::Comic)] {
         assert_eq!(format_of_bytes(name, b"nothing that tells"), Some(format), "{name}");
     }
@@ -1389,4 +1389,78 @@ mod pages_and_right_to_left {
         package.1 = text.into_bytes();
         assert!(open_bytes("a.epub", testkit::zip_of(&files)).unwrap().right_to_left);
     }
+}
+
+fn docx() -> Vec<u8> {
+    let text = r#"<?xml version="1.0"?><w:document xmlns:w="w" xmlns:r="r" xmlns:a="a" xmlns:m="m" xmlns:mc="mc"><w:body>
+<w:p><w:pPr><w:pStyle w:val="Titel"/></w:pPr><w:r><w:t>A Report</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:t>First part 3</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Kop1"/></w:pPr><w:bookmarkStart w:id="0" w:name="one"/><w:r><w:t>First part</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Plain, </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold &amp; </w:t></w:r><w:r><w:rPr><w:i w:val="0"/><w:vanish/></w:rPr><w:t>hidden</w:t></w:r><w:del><w:r><w:t>gone</w:t></w:r></w:del><w:ins><w:r><w:t>new</w:t></w:r></w:ins><w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+<w:p><w:hyperlink r:id="r1"><w:r><w:t>outside</w:t></w:r></w:hyperlink><w:hyperlink w:anchor="one"><w:r><w:t>inside</w:t></w:r></w:hyperlink></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>third</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>below</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>fourth</w:t></w:r></w:p>
+<w:p><w:r><w:t>Between</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>fifth</w:t></w:r></w:p>
+<w:p><w:r><mc:AlternateContent><mc:Choice><w:drawing><a:blip r:embed="r2"/><w:txbxContent><w:p><w:r><w:t>Box one</w:t></w:r></w:p></w:txbxContent><w:txbxContent><w:p><w:r><w:t>Box two</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>Box one</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>
+<w:tbl><w:tr><w:tc><w:p><w:r><w:t>left</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>right</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+<w:p><m:oMath><m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f><m:r><m:t>=</m:t></m:r><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>n</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>
+</w:body></w:document>"#;
+    let styles = r#"<w:styles xmlns:w="w"><w:style w:styleId="Kop1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style><w:style w:styleId="Titel"><w:name w:val="Title"/></w:style><w:style w:styleId="TOC1"><w:name w:val="toc 1"/></w:style></w:styles>"#;
+    let numbers = r#"<w:numbering xmlns:w="w"><w:abstractNum w:abstractNumId="9"><w:lvl w:ilvl="0"><w:start w:val="3"/><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="4"><w:abstractNumId w:val="9"/></w:num></w:numbering>"#;
+    let notes = r#"<w:footnotes xmlns:w="w"><w:footnote w:id="0"><w:p/></w:footnote><w:footnote w:id="2"><w:p><w:r><w:t>What the note says</w:t></w:r></w:p></w:footnote></w:footnotes>"#;
+    let relations = r#"<Relationships><Relationship Id="r1" Target="https://example.org/a" TargetMode="External"/><Relationship Id="r2" Target="media/image1.png"/></Relationships>"#;
+    let about = r#"<cp:coreProperties xmlns:dc="dc"><dc:title>Of the core</dc:title><dc:creator>Ada</dc:creator></cp:coreProperties>"#;
+    testkit::zip_of(&[
+        ("[Content_Types].xml", b"<Types/>".to_vec()), ("word/document.xml", text.into()), ("word/styles.xml", styles.into()), ("word/numbering.xml", numbers.into()),
+        ("word/footnotes.xml", notes.into()), ("word/_rels/document.xml.rels", relations.into()), ("docProps/core.xml", about.into()),
+        ("word/media/image1.png", testkit::plate(8, 8, [1, 2, 3])),
+    ])
+}
+
+fn odt() -> Vec<u8> {
+    let content = r#"<office:document-content xmlns:office="o" xmlns:text="t"><office:automatic-styles><style:style style:name="T1"><style:text-properties fo:font-weight="bold"/></style:style><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style></office:automatic-styles><office:body><office:text>
+<text:tracked-changes><text:p>Taken away</text:p></text:tracked-changes>
+<text:h text:outline-level="2">First part</text:h><text:p>Plain,<text:s/><text:span text:style-name="T1">bold</text:span><text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>What the note says</text:p></text:note-body></text:note></text:p>
+<text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list>
+<table:table><table:table-row><table:table-cell><text:p>left</text:p></table:table-cell><table:table-cell><text:p>right</text:p></table:table-cell></table:table-row></table:table>
+<text:p><draw:frame><draw:image xlink:href="Pictures/1.png"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    testkit::zip_of(&[
+        ("mimetype", b"application/vnd.oasis.opendocument.text".to_vec()), ("content.xml", content.into()), ("Pictures/1.png", testkit::plate(8, 8, [1, 2, 3])),
+        ("meta.xml", br#"<office:meta xmlns:dc="dc"><meta:initial-creator>Ada</meta:initial-creator></office:meta>"#.to_vec()),
+    ])
+}
+
+#[test]
+fn documents_of_word_processors_are_read() {
+    let lines = |book: &Book| -> Vec<String> {
+        book.sections.iter().flat_map(|section| &section.blocks).map(|block| {
+            let kind = match block.kind { BlockKind::Heading(level) => format!("h{level} "), BlockKind::Picture(_) => "picture".to_owned(), BlockKind::PageBreak => "page".to_owned(), _ => String::new() };
+            format!("{kind}{}{}{}", block.marker, if block.marker.is_empty() { "" } else { " " }, block.plain_text())
+        }).collect()
+    };
+    let word = open_bytes("report.docx", docx()).unwrap();
+    assert_eq!((word.title.as_str(), word.author.as_str(), word.outline.len()), ("Of the core", "Ada", 2));
+    let found = lines(&word);
+    let wanted = ["h1 A Report", "h1 First part", "Plain, bold & new1", "outsideinside", "3. third", "◦ below", "4. fourth", "Between", "5. fifth", "picture",
+        "Box one", "Box two", "left │ right", "(a+b)/2=xn", "page", "[1] What the note says"];
+    assert_eq!(found, wanted);
+    let spans: Vec<_> = word.sections.iter().flat_map(|section| &section.blocks).flat_map(|block| &block.spans).collect();
+    assert!(spans.iter().any(|span| span.bold && span.text == "bold & "), "{spans:?}");
+    assert!(spans.iter().any(|span| span.link == Some(Target::Url("https://example.org/a".into()))));
+    let places = spans.iter().filter(|span| matches!(span.link, Some(Target::Place { .. }))).count();
+    assert_eq!(places, 3, "the bookmark, the note and the way back");
+
+    let open = open_bytes("report.odt", odt()).unwrap();
+    assert_eq!((open.title.as_str(), open.author.as_str(), open.outline.len()), ("report", "Ada", 1));
+    assert_eq!(lines(&open), ["h2 First part", "Plain,\u{a0}bold1", "1. one", "2. two", "left │ right", "picture", "page", "[1] What the note says"]);
+
+    // Cut short or without its text, a document is no reason to stop.
+    for data in [docx(), odt()] {
+        for end in (0..data.len()).step_by(97) {
+            let _ = open_bytes("x.docx", data[..end].to_vec());
+        }
+    }
+    assert!(open_bytes("x.docx", testkit::zip_of(&[("word/document.xml", b"<w:document/>".to_vec())])).is_err());
 }

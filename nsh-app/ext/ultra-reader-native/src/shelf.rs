@@ -208,7 +208,7 @@ pub fn scan(folder: &str) -> Value {
                 continue;
             }
             let extension = path.extension().map(|text| text.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let wanted = extension == "pdf" || (crate::books::extensions().contains(&extension.as_str()) && !matches!(extension.as_str(), "txt" | "zip" | "html" | "htm" | "xhtml" | "md" | "markdown"));
+            let wanted = extension == "pdf" || (crate::books::extensions().contains(&extension.as_str()) && !matches!(extension.as_str(), "txt" | "zip" | "html" | "htm" | "xhtml" | "md" | "markdown" | "docx" | "docm" | "odt"));
             if !kind.is_file() || !wanted || found.len() >= MOST_FILES {
                 continue;
             }

@@ -42,7 +42,7 @@ export const typesetting = signal(false);
 /** Whether pdfium-rs draws PDFs instead of PDFium. */
 export const rustEngine = signal(false);
 /** What the reader opens: a PDF, and the books that are laid out on pages here. */
-export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"];
+export const FILE_TYPES = ["pdf", "epub", "fb2", "fbz", "zip", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown", "docx", "docm", "odt"];
 export const pages = signal<PageInfo[]>([]);
 export const outline = signal<OutlineItem[]>([]);
 /** The outline was made from the headings, as the document brings none. */

@@ -1,5 +1,6 @@
 //! Opens e-books and hands each out as the one model the typesetter lays out on pages: EPUB 2
-//! and 3, FictionBook (FB2), Mobipocket and KF8 (MOBI, AZW3) without DRM, HTML, Markdown, plain text, and
+//! and 3, FictionBook (FB2), Mobipocket and KF8 (MOBI, AZW3) without DRM, HTML, Markdown, Word (DOCX) and
+//! OpenDocument (ODT) texts, plain text, and
 //! comics in ZIP and tape archives (CBZ, CBT).
 //!
 //! Everything is read from the published descriptions of the formats. A file that is broken,
@@ -20,6 +21,7 @@ mod html;
 mod inline;
 mod markup;
 mod mobi;
+mod office;
 mod page;
 mod pictures;
 mod source;
@@ -46,11 +48,15 @@ pub enum Format {
     Comic,
     Html,
     Markdown,
+    /// A document of Word.
+    Docx,
+    /// A text of OpenDocument, as LibreOffice writes it.
+    Odt,
 }
 
 /// The lower-case file extensions of the books this crate opens, for file dialogs. FB2 in a
 /// ZIP archive (`.fb2.zip`) is known by what is in it.
-pub const EXTENSIONS: &[&str] = &["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown"];
+pub const EXTENSIONS: &[&str] = &["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown", "docx", "docm", "odt"];
 
 #[derive(Debug)]
 pub enum Error {
@@ -135,6 +141,10 @@ fn by_name(name: &str) -> Option<Format> {
         Some(Format::Html)
     } else if ends(&[".md", ".markdown"]) {
         Some(Format::Markdown)
+    } else if ends(&[".docx", ".docm"]) {
+        Some(Format::Docx)
+    } else if ends(&[".odt"]) {
+        Some(Format::Odt)
     } else {
         None
     }
@@ -145,6 +155,12 @@ fn sniff(source: &Arc<Source>, name: &str) -> Option<Format> {
     if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") {
         if let Ok(archive) = zip::Archive::open(source.clone()) {
             let names: Vec<String> = archive.entries().iter().map(|entry| entry.name.to_lowercase()).collect();
+            if office::is_docx(&names) {
+                return Some(Format::Docx);
+            }
+            if archive.find("mimetype").and_then(|entry| archive.read(entry, false).ok()).is_some_and(|kind| office::is_odt(&kind)) {
+                return Some(Format::Odt);
+            }
             if names.iter().any(|name| name == "mimetype" || name == "meta-inf/container.xml" || name.ends_with(".opf")) {
                 return Some(Format::Epub);
             }
@@ -206,9 +222,11 @@ fn open_source(source: Source, name: &str, folder: Option<&Path>) -> Result<mode
         Some(Format::Comic) => comic::open(source, &stem(name))?,
         Some(Format::Html) => page::open_html(&source.read_all()?, &stem(name), folder),
         Some(Format::Markdown) => page::open_markdown(&source.read_all()?, &stem(name), folder)?,
+        Some(Format::Docx) => office::open_docx(source, &stem(name))?,
+        Some(Format::Odt) => office::open_odt(source, &stem(name))?,
         None => {
             let name = if name.is_empty() { "the file" } else { name };
-            return Err(Error::Unsupported(format!("{name} is not a book of a kind read here (EPUB, FB2, MOBI, AZW3, HTML, Markdown, TXT, CBZ, CBT)")));
+            return Err(Error::Unsupported(format!("{name} is not a book of a kind read here (EPUB, FB2, MOBI, AZW3, HTML, Markdown, DOCX, ODT, TXT, CBZ, CBT)")));
         }
     };
     finish::finish(book)

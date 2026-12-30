@@ -517,7 +517,7 @@ function StartScreen() {
       <Logo size={88} />
       <View class="items-center gap-2">
         <Title>{t("选择一本书或一份文档开始阅读")}</Title>
-        <Caption>{t("支持 PDF、EPUB、MOBI、FB2、TXT 和 CBZ 漫画。把文件拖到这里也可以。")}</Caption>
+        <Caption>{t("支持 PDF、EPUB、MOBI、FB2、Word、ODT、网页、Markdown、TXT 和 CBZ 漫画。把文件拖到这里也可以。")}</Caption>
         <Caption>{t("按 G 开启手势，捏两下就能翻页。")}</Caption>
       </View>
       {/* A button hugs the start of a column unless told otherwise. */}
