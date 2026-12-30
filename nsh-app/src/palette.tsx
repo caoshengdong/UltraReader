@@ -32,7 +32,7 @@ import { openSearch, setQuery } from "./search";
 import { statsOpen } from "./stats";
 import {
   autoRead, speech, toggleFullScreen,
-  canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
+  canGoBack, canGoForward, canReopen, reopenClosed, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
   showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
@@ -127,6 +127,7 @@ export const COMMANDS: Command[] = [
   { title: tr("窗口逆时针旋转"), shortcut: "mod-r", run: () => rotateScreen(-90) },
   { title: tr("窗口方向复位"), shortcut: "mod-0", run: resetScreenRotation, when: () => screenRotation() !== 0 },
   { title: tr("关闭当前标签页"), shortcut: "mod-w", run: () => closeDocument(), when: reading },
+  { title: tr("重新打开关闭的标签页"), shortcut: "mod-shift-t", run: () => void reopenClosed(), when: canReopen },
   { title: tr("下一个标签页"), shortcut: "ctrl-tab", run: () => cycleDocument(1), when: () => openDocuments().length > 1 },
   { title: tr("开启手势"), shortcut: "g", run: toggleGestures, when: () => !gestureEnabled() },
   { title: tr("关闭手势"), shortcut: "g", run: toggleGestures, when: gestureEnabled },

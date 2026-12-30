@@ -38,7 +38,7 @@ import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openPaths, pages,
+  applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
 } from "./src/store";
@@ -89,6 +89,7 @@ function App() {
   bindKey("mod+d", toggleCurrentBookmark);
   // Without a document the key closes the window, as it does everywhere.
   bindKey("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
+  bindKey("mod+shift+t", () => void reopenClosed());
   bindKey("ctrl+tab", () => cycleDocument(1), { when: "always" });
   bindKey("ctrl+shift+tab", () => cycleDocument(-1), { when: "always" });
   bindKey("mod+c", copySelection, { when: "notEditing" });
@@ -211,10 +212,11 @@ function App() {
   else if (launch.args[0])
     void ready.then(() => openPaths(launch.args));
   else
-    void ready.then(() => {
+    void ready.then(async () => {
       const last = recentDocuments()[0];
       // A file the system opened the reader with comes first.
-      if (reopenLast() && last && !loading() && pages().length === 0)
+      const free = () => reopenLast() && !loading() && pages().length === 0;
+      if (free() && !await openLastTabs() && last && free())
         void openKnown(last);
     });
 

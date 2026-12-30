@@ -356,7 +356,7 @@ export function SettingsPanel() {
           <Caption>{t("侧放笔记本时使用，工具栏和手势方向会一起旋转。")}</Caption>
         </Section>
         <Section title={t("启动")}>
-          <Toggle label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
+          <Toggle label={t("启动时继续上次打开的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
         </Section>
         <If when={hasSource()}>
           <Section title={t("LaTeX 源文件")}>

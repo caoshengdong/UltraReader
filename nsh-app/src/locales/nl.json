@@ -139,7 +139,6 @@
   "窗口方向复位": "Vensteroriëntatie herstellen",
   "侧放笔记本时使用，工具栏和手势方向会一起旋转。": "Voor een laptop die op zijn kant staat: de werkbalk en de richting van de gebaren draaien mee.",
   "启动": "Opstarten",
-  "启动时继续上次的文档": "Bij het opstarten verdergaan met het laatste document",
   "LaTeX 源文件": "LaTeX-bronbestanden",
   "编辑器命令": "Editoropdracht",
   "自动寻找编辑器": "Editor automatisch zoeken",
@@ -761,5 +760,9 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Minder dan 5 GB vrije schijfruimte. Er is niets opgenomen",
   "无法开始录制": "Kan de opname niet starten",
   "录制中断：视频无法写入": "Opname onderbroken: de video kan niet worden weggeschreven",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt",
+  "只用于这份文档": "Alleen voor dit document",
+  "只对这份文档生效；书签和高亮会跟着文字移动。": "Geldt alleen voor dit document. Bladwijzers en markeringen verplaatsen mee met de tekst.",
+  "重新打开关闭的标签页": "Gesloten tabblad opnieuw openen",
+  "启动时继续上次打开的文档": "Bij het starten de laatst geopende documenten openen"
 }

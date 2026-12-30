@@ -139,7 +139,6 @@
   "窗口方向复位": "Przywróć orientację okna",
   "侧放笔记本时使用，工具栏和手势方向会一起旋转。": "Dla laptopa postawionego na boku: pasek narzędzi i kierunki gestów obracają się razem z oknem.",
   "启动": "Uruchamianie",
-  "启动时继续上次的文档": "Po uruchomieniu otwieraj ostatni dokument",
   "LaTeX 源文件": "Pliki źródłowe LaTeX",
   "编辑器命令": "Polecenie edytora",
   "自动寻找编辑器": "Wyszukaj edytor automatycznie",
@@ -761,5 +760,9 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Na dysku zostało mniej niż 5 GB. Niczego nie nagrano",
   "无法开始录制": "Nie można rozpocząć nagrywania",
   "录制中断：视频无法写入": "Nagrywanie przerwane: nie można zapisać wideo",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Na dysku zostało mniej niż 5 GB. Nagrywanie zatrzymano"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Na dysku zostało mniej niż 5 GB. Nagrywanie zatrzymano",
+  "只用于这份文档": "Tylko dla tego dokumentu",
+  "只对这份文档生效；书签和高亮会跟着文字移动。": "Dotyczy tylko tego dokumentu. Zakładki i wyróżnienia przesuwają się razem z tekstem.",
+  "重新打开关闭的标签页": "Otwórz ponownie zamkniętą kartę",
+  "启动时继续上次打开的文档": "Przy starcie otwieraj ostatnio otwarte dokumenty"
 }

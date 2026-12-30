@@ -139,7 +139,6 @@
   "窗口方向复位": "Atur ulang orientasi jendela",
   "侧放笔记本时使用，工具栏和手势方向会一起旋转。": "Untuk laptop yang diletakkan menyamping: bilah alat dan arah gestur ikut berputar.",
   "启动": "Saat dibuka",
-  "启动时继续上次的文档": "Lanjutkan dokumen terakhir saat dibuka",
   "LaTeX 源文件": "Berkas sumber LaTeX",
   "编辑器命令": "Perintah editor",
   "自动寻找编辑器": "Cari editor otomatis",
@@ -761,5 +760,9 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Ruang disk tersisa kurang dari 5 GB. Tidak ada yang direkam",
   "无法开始录制": "Tidak dapat memulai perekaman",
   "录制中断：视频无法写入": "Perekaman terputus: video tidak dapat ditulis",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan",
+  "只用于这份文档": "Hanya untuk dokumen ini",
+  "只对这份文档生效；书签和高亮会跟着文字移动。": "Hanya berlaku untuk dokumen ini. Penanda dan sorotan mengikuti teks.",
+  "重新打开关闭的标签页": "Buka lagi tab yang ditutup",
+  "启动时继续上次打开的文档": "Buka lagi dokumen terakhir saat mulai"
 }

@@ -1,6 +1,6 @@
 import { signal, Storage } from "nsh";
 import { keepRecord } from "./keep";
-import type { FitMode, PageLayout, ViewMode } from "./types";
+import type { FitMode, PageLayout, TypesetSettings, ViewMode } from "./types";
 
 const STORAGE_KEY = "library";
 const MAX_DOCUMENTS = 2000;
@@ -27,6 +27,8 @@ export interface KnownDocument {
   place?: string;
   /** How its pages were shown. A document kept by an older version has none. */
   view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout; rightToLeft?: boolean };
+  /** How this book alone is laid out, where that is not as all the others are. */
+  typeset?: Partial<TypesetSettings>;
 }
 
 export const FIT_MODES: FitMode[] = ["auto", "page", "width", "height"];
@@ -57,6 +59,7 @@ function complete(item: KnownDocument): KnownDocument {
     place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
     view: view && FIT_MODES.includes(view.fitMode) && VIEW_MODES.includes(view.viewMode) &&
       PAGE_LAYOUTS.includes(view.pageLayout) ? { ...view, rightToLeft: typeof view.rightToLeft === "boolean" ? view.rightToLeft : undefined } : undefined,
+    typeset: typeof item.typeset === "object" && item.typeset !== null ? item.typeset : undefined,
   };
 }
 
@@ -101,7 +104,7 @@ function kept(items: KnownDocument[]) {
 function joined(own: KnownDocument | undefined, other: KnownDocument): KnownDocument {
   if (!own)
     return other;
-  return { ...(placeTime(other) > placeTime(own) ? other : own), readAt: Math.max(own.readAt, other.readAt), path: own.path || other.path };
+  return { ...(placeTime(other) > placeTime(own) ? other : own), readAt: Math.max(own.readAt, other.readAt), path: own.path || other.path, typeset: own.typeset };
 }
 
 export function recall(id: string) {

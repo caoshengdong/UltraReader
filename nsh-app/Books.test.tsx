@@ -1,6 +1,6 @@
 import { expect } from "nsh/test";
 import type { App } from "nsh/test";
-import { headless, openFixture } from "./src/test-support";
+import { fixtureUri, headless, openFixture } from "./src/test-support";
 import type { KnownDocument } from "./src/library";
 import type { DocumentNotes } from "./src/notes";
 import type { TypesetSettings } from "./src/types";
@@ -122,4 +122,35 @@ headless("a book is set in any installed font, with spacing to taste", async () 
   await app.waitUntil(() => set().hyphenate === true);
   await app.press("恢复默认排版");
   await app.waitUntil(() => set().font === "" && !set().hyphenate && set().indent === null && set().weight === 0);
+});
+
+headless("a book can be set in a way of its own", async () => {
+  const app = await openFixture("books/sample.epub", { width: 1100, height: 800 });
+  await app.waitFor("第 1 页");
+  const common = () => JSON.parse(app.storage().reading ?? "{}").typeset as TypesetSettings;
+  const own = () => kept(app, BOOK)?.typeset;
+  await app.press("阅读设置");
+  await app.press("增大字号");
+  await app.waitUntil(() => common()?.fontSize === 12);
+  await app.press("只用于这份文档");
+  await app.press("增大字号");
+  await app.press("增大字号");
+  await app.waitUntil(() => own()?.fontSize === 14);
+  expect(common().fontSize).toBe(12);
+
+  // Another book is set as all are; this one comes back as it was left, also after a new start.
+  await app.dropFiles("id:app", [fixtureUri("books/sample.fb2")]);
+  await app.waitFor("text:字号 12");
+  await app.keyboard.press("ctrl+tab");
+  await app.waitFor("text:字号 14");
+  await app.wait(600);
+  const pages = await pageCount(app, BOOK);
+  const again = await openFixture("books/sample.epub", { width: 1100, height: 800, storage: app.storage() });
+  await again.waitFor("第 1 页");
+  await again.waitUntil(() => kept(again, BOOK)?.pageCount === pages);
+  await again.press("阅读设置");
+  await again.waitFor("text:字号 14");
+  await again.press("只用于这份文档");
+  await again.waitFor("text:字号 12");
+  await again.waitUntil(() => kept(again, BOOK)?.typeset === undefined);
 });

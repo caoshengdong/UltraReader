@@ -296,7 +296,7 @@ headless("the reader goes on with the last document when asked to", async () => 
   await app.waitFor("第 1 页，共 6 页");
   await app.press("下一页");
   await app.press("阅读设置");
-  await app.press("启动时继续上次的文档");
+  await app.press("启动时继续上次打开的文档");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").reopenLast === true && documents(app)[0]?.page === 2);
   const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
   await again.waitFor("第 2 页，共 6 页");

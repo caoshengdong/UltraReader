@@ -2,33 +2,15 @@ import { batch, effect, Storage } from "nsh";
 import { keepRecord } from "./keep";
 import { FIT_MODES, PAGE_LAYOUTS, placeTime, recall, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, documentVersion, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
-  presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
+  currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, documentVersion, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, pageColors,
+  presenting, pageLayout, pagePlaces, pagePosition, pages, reopenLast, bookTypeset, commonTypeset, knownTypeset, lastTabs, openDocuments, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, viewMode, zoom, showsText, textOrigins, plainId,
 } from "./store";
-import type { PageColors, SidebarTab, TypesetSettings } from "./types";
+import type { PageColors, SidebarTab } from "./types";
 
 const STORAGE_KEY = "reading";
 const SAVE_DELAY = 400;
 const PAGE_COLORS: PageColors[] = ["original", "sepia", "green", "gray", "dark", "black", "own"];
 const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline", "notes"];
-
-/** What was kept of the book layout, as far as it is one the reader can choose. */
-function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSettings {
-  const one = <T,>(value: unknown, choices: T[], otherwise: T) => choices.find((choice) => choice === value) ?? otherwise;
-  return {
-    fontSize: one(saved?.fontSize, FONT_SIZES, TYPESET_DEFAULT.fontSize),
-    lineHeight: one(saved?.lineHeight, LINE_HEIGHTS, TYPESET_DEFAULT.lineHeight),
-    margin: one(saved?.margin, MARGINS, TYPESET_DEFAULT.margin),
-    family: one(saved?.family, ["serif", "sans"], TYPESET_DEFAULT.family),
-    font: typeof saved?.font === "string" ? saved.font.slice(0, 200) : "",
-    paragraphGap: one(saved?.paragraphGap, PARAGRAPH_GAPS, TYPESET_DEFAULT.paragraphGap),
-    indent: one(saved?.indent, INDENTS, TYPESET_DEFAULT.indent),
-    letterSpacing: one(saved?.letterSpacing, LETTER_SPACINGS, TYPESET_DEFAULT.letterSpacing),
-    weight: one(saved?.weight, WEIGHTS, TYPESET_DEFAULT.weight),
-    hyphenate: one(saved?.hyphenate, [true, false], TYPESET_DEFAULT.hyphenate),
-    justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
-  };
-}
 
 function restore<T>(value: unknown, choices: T[], apply: (choice: T) => void) {
   const choice = choices.find((candidate) => candidate === value);
@@ -59,7 +41,8 @@ export async function loadPreferences() {
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
       if (saved.sidebarSize >= 140 && saved.sidebarSize <= 300)
         sidebarSize.set(saved.sidebarSize);
-      typeset.set(knownTypeset(saved.typeset));
+      commonTypeset.set(knownTypeset(saved.typeset));
+      lastTabs.open(saved.tabs, saved.shown);
     });
   } catch {
     // Unreadable preferences are the same as none.
@@ -99,7 +82,8 @@ export function keepPreferences() {
       ownColors: ownColors(), likedColors: likedColors(),
       showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
-      rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(), sourceEditor: sourceEditor(),
+      rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: commonTypeset(), sourceEditor: sourceEditor(),
+      tabs: openDocuments().map(({ id, path, title }) => ({ id: plainId(id), path, title })), shown: plainId(documentId()),
     };
     preferences.schedule(() => keepRecord(STORAGE_KEY, value));
   });
@@ -130,7 +114,7 @@ export function keepPreferences() {
       id: documentId(), title: documentTitle(), path: documentPath(), page: currentPage(),
       pageCount: pages().length, zoom: zoom(), rotation: rotation(), position: pagePosition(),
       view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), rightToLeft: rightToLeft() },
-      place: pagePlaces()[currentPage() - 1], placeAt: placeAt(documentId(), currentPage()),
+      place: pagePlaces()[currentPage() - 1], placeAt: placeAt(documentId(), currentPage()), typeset: bookTypeset() ?? undefined,
     };
     if (item.id === "")
       return;

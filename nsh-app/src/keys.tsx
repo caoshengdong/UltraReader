@@ -136,7 +136,7 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
     ["r", tr("PDF 顺时针旋转")], ["shift-r", tr("PDF 逆时针旋转")], ["mod-r", tr("窗口逆时针旋转")],
     ["mod-shift-r", tr("窗口顺时针旋转")], ["mod-0", tr("窗口方向复位")],
   ]],
-  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-b", tr("书架")], ["d", tr("查词")], ["mod-o", tr("打开文件")], ["mod-p", tr("打印")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
+  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-b", tr("书架")], ["d", tr("查词")], ["mod-o", tr("打开文件")], ["mod-p", tr("打印")], ["mod-w", tr("关闭当前标签页")], ["mod-shift-t", tr("重新打开关闭的标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
 ];
 
 export function ShortcutsDialog() {

@@ -139,7 +139,6 @@
   "窗口方向复位": "Đặt lại hướng cửa sổ",
   "侧放笔记本时使用，工具栏和手势方向会一起旋转。": "Dùng khi đặt máy tính xách tay nằm nghiêng: thanh công cụ và hướng cử chỉ sẽ xoay theo.",
   "启动": "Khởi động",
-  "启动时继续上次的文档": "Tiếp tục tài liệu lần trước khi khởi động",
   "LaTeX 源文件": "Tệp nguồn LaTeX",
   "编辑器命令": "Lệnh trình soạn thảo",
   "自动寻找编辑器": "Tự tìm trình soạn thảo",
@@ -761,5 +760,9 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Dung lượng đĩa còn lại dưới 5 GB. Không ghi hình",
   "无法开始录制": "Không thể bắt đầu ghi hình",
   "录制中断：视频无法写入": "Ghi hình bị gián đoạn: không thể ghi video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình",
+  "只用于这份文档": "Chỉ cho tài liệu này",
+  "只对这份文档生效；书签和高亮会跟着文字移动。": "Chỉ áp dụng cho tài liệu này. Dấu trang và phần tô sáng di chuyển theo văn bản.",
+  "重新打开关闭的标签页": "Mở lại thẻ đã đóng",
+  "启动时继续上次打开的文档": "Mở lại các tài liệu lần trước khi khởi động"
 }

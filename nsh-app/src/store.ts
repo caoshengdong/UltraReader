@@ -6,7 +6,7 @@ import type { ListRef, ScrollRef } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { sendCameraTurn } from "./camera-turn";
-import { recall, renameKnown } from "./library";
+import { recall, remember, renameKnown } from "./library";
 import { answersOf, renameAnswers } from "./answers";
 import { moveNotes, notePlaces, notes, openNotes, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
@@ -34,7 +34,30 @@ export const INDENTS = [null, 0, 1, 2];
 export const LETTER_SPACINGS = [0, 0.03, 0.06, 0.1];
 export const WEIGHTS = [0, 0.012, 0.024, 0.04];
 /** How books are laid out. */
-export const typeset = signal<TypesetSettings>(TYPESET_DEFAULT);
+export const commonTypeset = signal<TypesetSettings>(TYPESET_DEFAULT);
+/** How the open book alone is laid out, or `null` while it is as all the others are. */
+export const bookTypeset = signal<TypesetSettings | null>(null);
+/** How the open book is laid out. */
+export const typeset = () => bookTypeset() ?? commonTypeset();
+
+/** What was kept of the book layout, as far as it is one the reader can choose. */
+export function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSettings {
+  const one = <T,>(value: unknown, choices: T[], otherwise: T) => choices.find((choice) => choice === value) ?? otherwise;
+  return {
+    fontSize: one(saved?.fontSize, FONT_SIZES, TYPESET_DEFAULT.fontSize),
+    lineHeight: one(saved?.lineHeight, LINE_HEIGHTS, TYPESET_DEFAULT.lineHeight),
+    margin: one(saved?.margin, MARGINS, TYPESET_DEFAULT.margin),
+    family: one(saved?.family, ["serif", "sans"], TYPESET_DEFAULT.family),
+    font: typeof saved?.font === "string" ? saved.font.slice(0, 200) : "",
+    paragraphGap: one(saved?.paragraphGap, PARAGRAPH_GAPS, TYPESET_DEFAULT.paragraphGap),
+    indent: one(saved?.indent, INDENTS, TYPESET_DEFAULT.indent),
+    letterSpacing: one(saved?.letterSpacing, LETTER_SPACINGS, TYPESET_DEFAULT.letterSpacing),
+    weight: one(saved?.weight, WEIGHTS, TYPESET_DEFAULT.weight),
+    hyphenate: one(saved?.hyphenate, [true, false], TYPESET_DEFAULT.hyphenate),
+    justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
+  };
+}
+
 /** What has to follow a new layout of the open book, such as the places of what a search found. */
 export const afterLayout: (() => void)[] = [];
 /** What is finished before another document is opened or this one is closed: what is being typed into it. */
@@ -237,6 +260,21 @@ export interface OpenDocument {
 
 /** The documents in tabs, in the order they were opened. */
 export const openDocuments = signal<OpenDocument[]>([]);
+/** The tabs that were closed, the last one first. */
+const closedTabs = signal<OpenDocument[]>([]);
+const MOST_CLOSED = 20;
+export const canReopen = () => closedTabs().length > 0;
+
+/** The tabs of the last time, and the one that was shown. */
+export const lastTabs = {
+  tabs: [] as OpenDocument[],
+  shown: "",
+  open(tabs: unknown, shown: unknown) {
+    const isTab = (tab: OpenDocument | null) => typeof tab?.id === "string" && typeof tab.path === "string" && typeof tab.title === "string" && tab.path !== "";
+    lastTabs.tabs = (Array.isArray(tabs) ? tabs : []).filter(isTab).slice(0, 50);
+    lastTabs.shown = typeof shown === "string" ? shown : "";
+  },
+};
 /** What the pages are called, where that is not only their number. */
 const pageLabels = signal<string[]>([]);
 /** The pages follow each other from right to left, as in a manga. */
@@ -301,7 +339,7 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
 }
 
-function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: Located | null, again = false) {
+function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: Located | null, ownTypeset: TypesetSettings | null, again = false) {
   const known = recall(metadata.id);
   // A book is found again by its text: its pages are others when it is set in another size.
   const remembered = located && known?.place ? located.page + 1 : known?.page ?? 1;
@@ -310,6 +348,8 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     moveNotes(metadata.id, located);
   batch(() => {
     documentId.set(metadata.id);
+    // Together with the document, or it would be kept for the one before.
+    bookTypeset.set(ownTypeset);
     documentKind.set(metadata.kind ?? "pdf");
     hasForm.set(metadata.form === true);
     hasSource.set(metadata.source === true);
@@ -339,12 +379,12 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     openNotes(metadata.id);
     cropBox.set(null);
     const tab = { id: metadata.id, path: source.path, title: metadata.title };
-    if (again || source.page)
-      openDocuments.set(openDocuments().map((other) => other.path === source.path ? tab : other));
-    // The same file is the same document, also while its text is set anew.
-    const same = (other: OpenDocument) => other.id === tab.id || plainId(other.id) === plainId(tab.id);
-    openDocuments.set(openDocuments().some(same)
-      ? openDocuments().map((other) => same(other) ? tab : other) : [...openDocuments(), tab]);
+    // The same file is the same document, also while its text is set anew, or when it was written anew since its tab was made.
+    const same = (other: OpenDocument) => other.path === tab.path || plainId(other.id) === plainId(tab.id);
+    const at = openDocuments().findIndex(same);
+    openDocuments.set(at < 0 ? [...openDocuments(), tab]
+      : openDocuments().map((other, index) => index === at ? tab : other).filter((other) => other === tab || !same(other)));
+    closedTabs.set(closedTabs().filter((other) => !same(other)));
     if (sidebarTab() === "search")
       sidebarTab.set("pages");
     documentVersion.update((version) => version + 1);
@@ -458,6 +498,13 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     const answers = "locked" in metadata || !metadata.form && !metadata.id.endsWith(AS_TEXT) ? [] : answersOf(plainId(metadata.id));
     if (answers.length > 0)
       await Pdf.fill(JSON.stringify(answers)).catch(() => undefined);
+    const own = "locked" in metadata || metadata.kind !== "book" ? undefined : recall(plainId(metadata.id))?.typeset;
+    const ownTypeset = own ? knownTypeset(own) : null;
+    if (!("locked" in metadata) && metadata.kind === "book") {
+      const laidOut = await tellTypeset(ownTypeset ?? commonTypeset());
+      if (laidOut)
+        Object.assign(metadata, { pages: laidOut.pages, outline: laidOut.outline, places: laidOut.places, origins: laidOut.origins });
+    }
     const located = "locked" in metadata || metadata.kind !== "book" ? null
       : await locate(metadata.id, recall(metadata.id)?.place ?? "");
     if (generation !== openGeneration)
@@ -470,7 +517,7 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
     if (password !== "")
       sessionPasswords.set(source.path, password);
     passwordRequest.set(null);
-    applyMetadata(metadata, source, located, before !== "");
+    applyMetadata(metadata, source, located, ownTypeset, before !== "");
     if (before !== "" && tell)
       toast({ id: "reloaded", title: t("文件有更新，已重新载入"), timeout: 2000 });
   } catch (error) {
@@ -548,10 +595,37 @@ export function closeDocument(id = documentId()) {
   if (at < 0)
     return;
   const rest = list.filter((item) => item.id !== id);
+  closedTabs.set([{ ...list[at], id: plainId(id) }, ...closedTabs()].slice(0, MOST_CLOSED));
   openDocuments.set(rest);
   if (id !== documentId())
     return;
   void showInstead(id, rest[Math.min(at, rest.length - 1)]);
+}
+
+/** Opens the tab again that was closed last. */
+export async function reopenClosed() {
+  const [last, ...rest] = closedTabs();
+  if (!last)
+    return;
+  closedTabs.set(rest);
+  await openKnown(last);
+}
+
+/** Opens the tabs of the last time again, those whose files are still there. Only the shown one is read. */
+export async function openLastTabs() {
+  const there = await Promise.all(lastTabs.tabs.map(({ path }) => Pdf.exists(path).catch(() => false)));
+  const tabs = lastTabs.tabs.filter((_, index) => there[index]);
+  // Something else was opened meanwhile.
+  if (tabs.length === 0 || loading() || pages().length > 0)
+    return tabs.length > 0;
+  openDocuments.set(tabs);
+  const shown = tabs.find(({ id }) => id === lastTabs.shown) ?? tabs[0];
+  await openPdfPath(shown.path);
+  if (documentId() === "" && passwordRequest() === null && !loading()) {
+    openDocuments.set(tabs.filter((tab) => tab !== shown));
+    await showInstead("", openDocuments()[0]);
+  }
+  return true;
 }
 
 /** Shows another tab in place of a closed one. One that cannot be opened goes too, and the next is tried. */
@@ -586,6 +660,7 @@ function closeLast() {
     pages.set([]);
     outline.set([]);
     documentId.set("");
+    bookTypeset.set(null);
     documentKind.set("pdf");
     pagePlaces.set([]);
     textOrigins.set([]);
@@ -626,8 +701,35 @@ export function setRustEngine(on: boolean) {
 }
 
 export function setTypeset(changes: Partial<TypesetSettings>) {
-  typeset.set({ ...typeset(), ...changes });
+  (bookTypeset() ? bookTypeset : commonTypeset).set({ ...typeset(), ...changes });
+  keepBookTypeset();
   return applyTypeset();
+}
+
+/** Lays the open book out in a way of its own from now on, or as all the others are. */
+export function setOwnTypeset(on: boolean) {
+  bookTypeset.set(on ? { ...typeset() } : null);
+  keepBookTypeset();
+  return applyTypeset();
+}
+
+function keepBookTypeset() {
+  const known = recall(plainId());
+  if (known)
+    void remember({ ...known, typeset: bookTypeset() ?? undefined });
+}
+
+/** The settings the native side was told last, as JSON. */
+let toldTypeset = "";
+
+/** Tells the native side how the open book is laid out. Returns its new layout, or `null` where that did not change. */
+async function tellTypeset(settings: TypesetSettings) {
+  const wanted = JSON.stringify(settings);
+  if (wanted === toldTypeset)
+    return null;
+  const answer = await Pdf.typeset(wanted);
+  toldTypeset = wanted;
+  return answer === "" ? null : JSON.parse(answer) as DocumentInfo;
 }
 
 let typesetWaits = false;
@@ -645,10 +747,9 @@ export async function applyTypeset() {
       await inTurn(async () => {
         const id = documentId();
         const position = pagePlaces()[currentPage() - 1] ?? "";
-        const answer = await Pdf.typeset(JSON.stringify(typeset()));
-        if (answer === "" || id === "")
+        const laidOut = await tellTypeset(typeset());
+        if (!laidOut || id === "")
           return;
-        const laidOut = JSON.parse(answer) as DocumentInfo;
         const located = await locate(id, position);
         if (located)
           moveNotes(id, located);

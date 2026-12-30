@@ -139,7 +139,6 @@
   "窗口方向复位": "Pencere yönünü sıfırla",
   "侧放笔记本时使用，工具栏和手势方向会一起旋转。": "Yan duran dizüstü bilgisayarlar için: araç çubuğu ve hareket yönleri de birlikte döner.",
   "启动": "Başlangıç",
-  "启动时继续上次的文档": "Başlangıçta son belgeden devam et",
   "LaTeX 源文件": "LaTeX kaynak dosyası",
   "编辑器命令": "Düzenleyici komutu",
   "自动寻找编辑器": "Düzenleyiciyi otomatik bul",
@@ -761,5 +760,9 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Diskte 5 GB'tan az boş alan var. Kayıt yapılmadı",
   "无法开始录制": "Kayıt başlatılamıyor",
   "录制中断：视频无法写入": "Kayıt kesildi: video yazılamıyor",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu",
+  "只用于这份文档": "Yalnızca bu belge için",
+  "只对这份文档生效；书签和高亮会跟着文字移动。": "Yalnızca bu belge için geçerlidir. Yer imleri ve vurgular metinle birlikte taşınır.",
+  "重新打开关闭的标签页": "Kapatılan sekmeyi yeniden aç",
+  "启动时继续上次打开的文档": "Başlangıçta son açık belgeleri aç"
 }

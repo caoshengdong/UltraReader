@@ -5,7 +5,7 @@ import { Pdf } from "ultra-reader-native";
 import { Section } from "./chrome";
 import { Choices, Toggle } from "./parts";
 import {
-  FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS, canHyphenate,
+  bookTypeset, canHyphenate, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setOwnTypeset, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS,
 } from "./store";
 import type { TypesetSettings } from "./types";
 
@@ -101,7 +101,9 @@ export function TypesetSection() {
       <If when={!usual()}>
         <Button label={t("恢复默认排版")} variant="ghost" size="small" onPress={() => void setTypeset(TYPESET_DEFAULT)} />
       </If>
-      <Caption>{typesetting() ? t("正在重新排版…") : t("对所有电子书生效；书签和高亮会跟着文字移动。")}</Caption>
+      <Toggle label={t("只用于这份文档")} checked={bookTypeset() !== null} onChange={({ checked }) => void setOwnTypeset(checked)} />
+      <Caption>{typesetting() ? t("正在重新排版…") : bookTypeset()
+        ? t("只对这份文档生效；书签和高亮会跟着文字移动。") : t("对所有电子书生效；书签和高亮会跟着文字移动。")}</Caption>
     </Section>
   );
 }
