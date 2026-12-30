@@ -35,6 +35,7 @@ import { GlyphButton } from "./icons";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import type { FitMode, PageLayout, ViewMode } from "./types";
+import { hintNow } from "./keys";
 import { PagePapers } from "./papers";
 
 export const settingsOpen = signal(false);
@@ -43,7 +44,7 @@ export const settingsOpen = signal(false);
 function Hint(props: { label: string; shortcut?: string }) {
   return (
     <Tooltip placement="bottom">
-      <TooltipLabel label={props.label} shortcut={props.shortcut} />
+      <TooltipLabel label={props.label} shortcut={hintNow(props.shortcut)} />
     </Tooltip>
   );
 }
@@ -543,59 +544,3 @@ function StartScreen() {
   );
 }
 
-const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
-  [tr("翻页"), [
-    ["right", tr("下一页（或 PageDown）")], ["left", tr("上一页（或 PageUp）")],
-    ["space", tr("向下阅读，到页尾时翻页（↓ 小幅滚动）")], ["shift-space", tr("向上阅读，到页首时翻页（↑ 小幅滚动）")],
-    ["home", tr("第一页（End 为最后一页）")], ["mod-[", tr("回到跳转前的页面")], ["mod-]", tr("再前进到返回前的页面")],
-    ["mod-pagedown", tr("下一章（Ctrl+PageUp 为上一章）")], ["mod-d", tr("为本页添加或移除书签")],
-    ["l", tr("用键盘打开链接")], ["s", tr("朗读、暂停和继续（空格也可暂停）")],
-    ["a", tr("自动滚动和翻页（空格暂停，+ 和 − 调速度）")], ["u", tr("阅读尺（↑ ↓ 移动，Shift+U 换高度）")],
-    ["f5", tr("演示：全屏只显示页面")], ["i", tr("文档信息")],
-    ["m", tr("记下位置，再按一个字母（按 ' 和字母回来）")],
-  ]],
-  [tr("查找"), [
-    ["mod-f", tr("搜索文档")], ["mod-g", tr("下一个结果")], ["mod-shift-g", tr("上一个结果")], ["mod-c", tr("复制选中的文字")],
-    ["mod-a", tr("选中本页全部文字")], ["h", tr("高亮选中的文字")],
-    ["o", tr("所有页面一览")],
-    ["b", tr("在旁边对照本页")],
-    ["w", tr("在页面上手写")], ["e", tr("在页面上贴便签")],
-    ["x", tr("截取页面的一部分，复制成图片")],
-    ["t", tr("把 PDF 的文字重排，或回到原版页面")],
-  ]],
-  [tr("显示"), [
-    ["f", tr("切换页面适配")], ["c", tr("裁掉或恢复白边")], ["plus", tr("放大")], ["minus", tr("缩小")], ["mod-1", tr("单页")],
-    ["mod-2", tr("双页")], ["mod-3", tr("双页，封面单独一页")], ["mod-shift-m", tr("逐页翻阅 / 连续滚动")], ["n", tr("原色 / 纸色 / 夜间")],
-    ["mod-t", tr("显示 / 隐藏侧栏")], ["mod-shift-f", tr("切换全屏")],
-  ]],
-  [tr("旋转"), [
-    ["r", tr("PDF 顺时针旋转")], ["shift-r", tr("PDF 逆时针旋转")], ["mod-r", tr("窗口逆时针旋转")],
-    ["mod-shift-r", tr("窗口顺时针旋转")], ["mod-0", tr("窗口方向复位")],
-  ]],
-  [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-b", tr("书架")], ["d", tr("查词")], ["mod-o", tr("打开文件")], ["mod-p", tr("打印")], ["mod-w", tr("关闭当前标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-period", tr("阅读设置")]]],
-];
-
-export function ShortcutsDialog() {
-  return (
-    <Dialog
-      title={t("键盘快捷键")} open={shortcutsOpen()}
-      onOpenChange={({ open }) => shortcutsOpen.set(open)}
-      footer={<Button label={t("知道了")} variant="primary" onPress={() => shortcutsOpen.set(false)} />}
-    >
-      <Scroll style={{ maxHeight: 440 }}>
-        <View class="gap-4">
-          {SHORTCUTS.map(([title, rows]) => (
-            <View class="gap-2">
-              <Caption>{t(title)}</Caption>
-              {rows.map(([keys, action]) => (
-                <View class="flex-row items-center justify-between gap-8">
-                  <Text class="text-sm text-foreground">{t(action)}</Text><Shortcut keys={keys} />
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
-      </Scroll>
-    </Dialog>
-  );
-}

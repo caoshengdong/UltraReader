@@ -1,5 +1,6 @@
 import { openPicture } from "./picture";
 import { openSource } from "./info";
+import { keyNow } from "./keys";
 import { findPaper, openDictionary, webMenu } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Sideways } from "./parts";
@@ -535,7 +536,7 @@ async function showPageMenu(at: { x: number; y: number }) {
   const text = selection()?.text.replace(/\s+/g, " ").trim() ?? "";
   const short = text.length > 14 ? `${text.slice(0, 14)}…` : text;
   void Menu.popup([
-    text !== "" && { label: t("复制"), shortcut: "mod+c", onSelect: () => void copySelection() },
+    text !== "" && { label: t("复制"), shortcut: keyNow("mod+c") || undefined, onSelect: () => void copySelection() },
     text !== "" && { label: t("高亮"), onSelect: () => highlightSelection() },
     text !== "" && {
       label: t("在文档中搜索“{0}”", short),
@@ -550,8 +551,8 @@ async function showPageMenu(at: { x: number; y: number }) {
     cited !== "" && { label: t("在 Google 学术中找这篇文献"), onSelect: () => findPaper(cited) },
     target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
-    documentKind() !== "book" && { label: t("在页面上贴便签"), shortcut: "e", onSelect: () => toggleDrawing("note") },
-    documentKind() !== "book" && { label: t("在页面上手写"), shortcut: "w", onSelect: () => toggleDrawing("ink") },
+    documentKind() !== "book" && { label: t("在页面上贴便签"), shortcut: keyNow("e") || undefined, onSelect: () => toggleDrawing("note") },
+    documentKind() !== "book" && { label: t("在页面上手写"), shortcut: keyNow("w") || undefined, onSelect: () => toggleDrawing("ink") },
     place !== null && hasSource() && { label: t("打开这里的 LaTeX 源文件"), onSelect: () => void openSource(place) },
     { label: t("全选本页文字"), onSelect: selectShownPages },
     filledIn() && { label: t("另存为填好的 PDF…"), onSelect: () => void saveFilledCopy() },

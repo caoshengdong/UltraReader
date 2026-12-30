@@ -12,7 +12,7 @@ import { errorText } from "./store";
 const FORMAT = "ultrareader-backup";
 /** What is kept, by its key in the storage: the records first, then how the reader likes things. */
 const RECORDS = ["library", "notes", "marks", "stats", "shelf"] as const;
-const SETTINGS = ["reading", "theme", "language", "dictionaries", "speech", "autoread", "gestures"] as const;
+const SETTINGS = ["reading", "theme", "language", "dictionaries", "speech", "autoread", "gestures", "keys"] as const;
 
 type Backup = Partial<Record<typeof RECORDS[number] | typeof SETTINGS[number], string>>;
 

@@ -14,6 +14,7 @@ import { reload } from "./watch";
 import { openBackup, saveBackup } from "./backup";
 import { startMark } from "./marks";
 import { openInfo, openOutside } from "./info";
+import { hintNow } from "./keys";
 import { openDictionary } from "./dictionary";
 import { allNotesOpen } from "./allnotes";
 import { wordsOpen } from "./words";
@@ -318,7 +319,7 @@ function PaletteCard() {
             >
               <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>{entry().title}</Text>
               <If when={entry().detail !== ""}><Caption>{entry().detail}</Caption></If>
-              <If when={entry().shortcut !== undefined}><Shortcut keys={entry().shortcut ?? ""} /></If>
+              <If when={hintNow(entry().shortcut) !== undefined}><Shortcut keys={hintNow(entry().shortcut) ?? ""} /></If>
             </ListItem>
           )}
         </List>

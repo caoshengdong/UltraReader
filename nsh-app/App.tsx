@@ -6,7 +6,7 @@ import { loadLanguage } from "./src/i18n";
 import { loadTheme } from "./src/themes";
 import { Reader } from "./src/reader";
 import {
-  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, ShortcutsDialog,
+  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen,
 } from "./src/chrome";
 import { activeHighlight, copySelection, highlightSelection, selectShownPages } from "./src/reader";
 import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
@@ -18,6 +18,7 @@ import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
 import { loadAnswers } from "./src/answers";
+import { askingFor, bindKey, loadKeys, ShortcutsDialog } from "./src/keys";
 import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
@@ -52,69 +53,71 @@ function App() {
   if (testSize?.length === 2 && testSize.every((value) => value > 0))
     setTimeout(() => win.setBounds({ size: { width: testSize[0], height: testSize[1] } }), 100);
 
-  keymap.bind("mod+o", pickPdf);
-  keymap.bind("space", () => readOn(1));
-  keymap.bind("shift+space", () => readOn(-1));
-  keymap.bind("pagedown", () => changePage(1));
-  keymap.bind("pageup", () => changePage(-1));
-  keymap.bind("down", () => readOn(1, 0.12));
-  keymap.bind("right", () => turnToSide(1));
-  keymap.bind("up", () => readOn(-1, 0.12));
-  keymap.bind("left", () => turnToSide(-1));
-  keymap.bind("i", () => pages().length > 0 && void openInfo());
-  keymap.bind("mod+pagedown", () => changeChapter(1));
-  keymap.bind("mod+pageup", () => changeChapter(-1));
-  keymap.bind("home", () => changePage(-100000));
-  keymap.bind("end", () => changePage(100000));
-  keymap.bind("r", rotateClockwise);
-  keymap.bind("shift+r", rotateCounterclockwise);
-  keymap.bind("f", cycleFitMode);
-  keymap.bind("plus", () => changeZoom(0.25));
-  keymap.bind("minus", () => changeZoom(-0.25));
-  keymap.bind("mod+plus", () => changeZoom(0.25));
-  keymap.bind("mod+minus", () => changeZoom(-0.25));
-  keymap.bind("n", cyclePageColors);
-  keymap.bind("c", toggleCrop);
-  keymap.bind("mod+1", () => setPageLayout("single"));
-  keymap.bind("mod+2", () => setPageLayout("double"));
-  keymap.bind("mod+3", () => setPageLayout("cover"));
-  keymap.bind("mod+f", openSearch);
-  keymap.bind("mod+g", () => nextMatch(1));
-  keymap.bind("mod+shift+g", () => nextMatch(-1));
-  keymap.bind("mod+[", goBack);
-  keymap.bind("alt+left", goBack);
-  keymap.bind("mod+]", goForward);
-  keymap.bind("alt+right", goForward);
-  keymap.bind("mod+d", toggleCurrentBookmark);
+  bindKey("mod+o", pickPdf);
+  bindKey("space", () => readOn(1));
+  bindKey("shift+space", () => readOn(-1));
+  bindKey("pagedown", () => changePage(1));
+  bindKey("pageup", () => changePage(-1));
+  bindKey("down", () => readOn(1, 0.12));
+  bindKey("right", () => turnToSide(1));
+  bindKey("up", () => readOn(-1, 0.12));
+  bindKey("left", () => turnToSide(-1));
+  bindKey("i", () => pages().length > 0 && void openInfo());
+  bindKey("mod+pagedown", () => changeChapter(1));
+  bindKey("mod+pageup", () => changeChapter(-1));
+  bindKey("home", () => changePage(-100000));
+  bindKey("end", () => changePage(100000));
+  bindKey("r", rotateClockwise);
+  bindKey("shift+r", rotateCounterclockwise);
+  bindKey("f", cycleFitMode);
+  bindKey("plus", () => changeZoom(0.25));
+  bindKey("minus", () => changeZoom(-0.25));
+  bindKey("mod+plus", () => changeZoom(0.25));
+  bindKey("mod+minus", () => changeZoom(-0.25));
+  bindKey("n", cyclePageColors);
+  bindKey("c", toggleCrop);
+  bindKey("mod+1", () => setPageLayout("single"));
+  bindKey("mod+2", () => setPageLayout("double"));
+  bindKey("mod+3", () => setPageLayout("cover"));
+  bindKey("mod+f", openSearch);
+  bindKey("mod+g", () => nextMatch(1));
+  bindKey("mod+shift+g", () => nextMatch(-1));
+  bindKey("mod+[", goBack);
+  bindKey("alt+left", goBack);
+  bindKey("mod+]", goForward);
+  bindKey("alt+right", goForward);
+  bindKey("mod+d", toggleCurrentBookmark);
   // Without a document the key closes the window, as it does everywhere.
-  keymap.bind("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
-  keymap.bind("ctrl+tab", () => cycleDocument(1));
-  keymap.bind("ctrl+shift+tab", () => cycleDocument(-1));
-  keymap.bind("mod+c", copySelection, { when: "notEditing" });
-  keymap.bind("mod+a", selectShownPages, { when: "notEditing" });
-  keymap.bind("h", () => highlightSelection());
-  keymap.bind("g", toggleGestures);
-  keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
-  keymap.bind("mod+,", () => settingsOpen.update((open) => !open));
-  keymap.bind("l", () => void openHints());
-  keymap.bind("s", toggleSpeech);
-  keymap.bind("d", toggleDictionary);
-  keymap.bind("m", () => startMark("set"));
-  keymap.bind("'", () => startMark("go"));
-  keymap.bind("mod+b", toggleShelf);
-  keymap.bind("x", toggleCapture);
-  keymap.bind("w", () => toggleDrawing("ink"));
-  keymap.bind("e", () => toggleDrawing("note"));
-  keymap.bind("o", toggleOverview);
-  keymap.bind("b", toggleBeside);
-  keymap.bind("mod+p", () => void openPrint());
-  keymap.bind("t", () => void toggleText());
-  keymap.bind("a", toggleAutoRead);
-  keymap.bind("u", toggleRuler);
-  keymap.bind("f5", togglePresentation);
-  keymap.bind("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
+  bindKey("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
+  bindKey("ctrl+tab", () => cycleDocument(1));
+  bindKey("ctrl+shift+tab", () => cycleDocument(-1));
+  bindKey("mod+c", copySelection, { when: "notEditing" });
+  bindKey("mod+a", selectShownPages, { when: "notEditing" });
+  bindKey("h", () => highlightSelection());
+  bindKey("g", toggleGestures);
+  bindKey("mod+.", () => settingsOpen.update((open) => !open));
+  bindKey("mod+,", () => settingsOpen.update((open) => !open));
+  bindKey("l", () => void openHints());
+  bindKey("s", toggleSpeech);
+  bindKey("d", toggleDictionary);
+  bindKey("m", () => startMark("set"));
+  bindKey("'", () => startMark("go"));
+  bindKey("mod+b", toggleShelf);
+  bindKey("x", toggleCapture);
+  bindKey("w", () => toggleDrawing("ink"));
+  bindKey("e", () => toggleDrawing("note"));
+  bindKey("o", toggleOverview);
+  bindKey("b", toggleBeside);
+  bindKey("mod+p", () => void openPrint());
+  bindKey("t", () => void toggleText());
+  bindKey("a", toggleAutoRead);
+  bindKey("u", toggleRuler);
+  bindKey("f5", togglePresentation);
+  bindKey("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
   keymap.bind("escape", () => {
-    if (paletteOpen())
+    if (askingFor() !== "")
+      askingFor.set("");
+    else if (paletteOpen())
       closePalette();
     else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen() || wordsOpen())
       [infoOpen, statsOpen, shortcutsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
@@ -157,16 +160,16 @@ function App() {
     else
       settingsOpen.set(false);
   }, { when: "always" });
-  keymap.bind("mod+r", () => rotateScreen(-90));
-  keymap.bind("mod+shift+r", () => rotateScreen(90));
-  keymap.bind("mod+0", resetScreenRotation);
-  keymap.bind("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
-  keymap.bind("mod+t", () => showSidebar.update((shown) => !shown));
-  keymap.bind("mod+shift+f", toggleFullScreen);
-  keymap.bind("f1", () => shortcutsOpen.set(true));
+  bindKey("mod+r", () => rotateScreen(-90));
+  bindKey("mod+shift+r", () => rotateScreen(90));
+  bindKey("mod+0", resetScreenRotation);
+  bindKey("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
+  bindKey("mod+t", () => showSidebar.update((shown) => !shown));
+  bindKey("mod+shift+f", toggleFullScreen);
+  bindKey("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync(), loadAnswers()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync(), loadAnswers(), loadKeys()]).then(() => {
     const keeping = [keepPreferences(), keepStats()];
     savePending = async () => {
       await Promise.all(keeping.map((save) => save()));

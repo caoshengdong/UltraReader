@@ -26,8 +26,10 @@ headless("a word is looked up in a dictionary on this computer", async () => {
   await app.press("关闭词典");
   await app.waitUntil(() => app.count("id:dictionary") === 0);
 
+  await app.waitUntil(() => (app.storage().library ?? "").includes("two-pages"));
   // The dictionaries are there again the next time, and the selected text is what is looked up.
   const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage(), modules });
+  await again.waitFor("打开 two-pages.pdf");
   await again.press("打开 two-pages.pdf");
   await again.waitFor("第 1 页，共 2 页");
   await again.keyboard.press("mod+a");
