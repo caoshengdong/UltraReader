@@ -3,7 +3,7 @@ import { batch, Clipboard, signal, Text, View } from "nsh";
 import { drawing } from "./draw";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { documentTitle, errorText, pages, selection } from "./store";
+import { afterLeaving, rotation, documentTitle, errorText, pages, selection } from "./store";
 import type { PageRect } from "./types";
 
 /** Pixels for each point of the page: enough to be read on a sharp screen and in print. */
@@ -26,6 +26,13 @@ export function toggleCapture() {
     selection.set(null);
   });
 }
+
+afterLeaving.push(() => {
+  batch(() => {
+    capturing.set(false);
+    captureFrame.set(null);
+  });
+});
 
 export function frameBetween(from: { x: number; y: number }, to: { x: number; y: number }): PageRect {
   return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(from.x - to.x), height: Math.abs(from.y - to.y) };
@@ -57,7 +64,7 @@ export async function finishCapture() {
   });
   try {
     const { x, y, width, height } = frame.rect;
-    const uri = await Pdf.capture(frame.page, x, y, width, height, SCALE);
+    const uri = await Pdf.capture(frame.page, x, y, width, height, SCALE, rotation());
     await Clipboard.writeImage(uri);
     toast({
       id: "captured", title: t("图片已复制"), kind: "success", timeout: 6000,

@@ -205,12 +205,12 @@ headless("a link shows what it leads to while the pointer rests on it", async ()
   expect(new Set(many).size).toBe(150);
   expect(many.every((name) => name.length === 2)).toBe(true);
 
-  const page = { width: 600, height: 800 };
+  const page = { left: 0, top: 0, width: 600, height: 800 };
   const card = { width: 520, height: 230 };
   expect(previewPlace({ x: 300, y: 100 }, page, card)).toEqual({ left: 72, top: 118, width: 520, height: 230 });
   expect(previewPlace({ x: 300, y: 700 }, page, card).top).toBe(700 - 18 - 230);
   // On a small page the card is smaller.
-  expect(previewPlace({ x: 10, y: 100 }, { width: 200, height: 220 }, card)).toEqual({ left: 8, top: 118, width: 184, height: 94 });
+  expect(previewPlace({ x: 10, y: 100 }, { left: 0, top: 0, width: 200, height: 220 }, card)).toEqual({ left: 8, top: 118, width: 184, height: 94 });
 });
 
 headless("all pages are seen at a glance", async () => {

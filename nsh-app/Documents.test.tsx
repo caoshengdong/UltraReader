@@ -245,7 +245,7 @@ headless("a PDF without an outline gets one from its headings", async () => {
 headless("a part of a page is framed and taken as a picture", async () => {
   const taken: number[][] = [];
   const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", { "ultra-reader-native": {
-    "Pdf.capture": async (...parts: [number, number, number, number, number, number]) => {
+    "Pdf.capture": async (...parts: [number, number, number, number, number, number, number]) => {
       taken.push(parts);
       return Pdf.capture(...parts);
     },

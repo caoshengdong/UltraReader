@@ -3,7 +3,7 @@ import { batch, computed, List, signal, Text, View } from "nsh";
 import { Caption, IconButton, Input, ListItem, Tooltip as TooltipLabel } from "nsh-omarchy";
 import { Tooltip } from "nsh/base";
 import { Pdf } from "ultra-reader-native";
-import { afterLayout, currentPage, documentVersion, jumpToPage, pages, showSidebar, sidebarTab } from "./store";
+import { afterLeaving, afterLayout, currentPage, documentVersion, jumpToPage, pages, showSidebar, sidebarTab } from "./store";
 import type { TextMatch } from "./types";
 
 const TYPING_PAUSE = 250;
@@ -111,6 +111,14 @@ async function search(query: string, stay = false) {
 // What was found is on other pages once a book is set in another size.
 afterLayout.push(() => {
   if (searchQuery().trim() !== "")
+    void search(searchQuery().trim(), true);
+});
+
+// Another document has other matches.
+afterLeaving.push(() => {
+  if (pages().length === 0)
+    closeSearch();
+  else if (searchQuery().trim() !== "")
     void search(searchQuery().trim(), true);
 });
 

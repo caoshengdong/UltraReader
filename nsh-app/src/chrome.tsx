@@ -18,7 +18,7 @@ import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, currentPage, documentError, documentTitle, fitMode, goBack,
   closeDocument, cropBox, documentId, goForward, openDocuments, switchDocument, TABS_HEIGHT, toggleCrop, toggleCurrentBookmark,
   documentKind, jumpToPage, linkRequest, loading, openDocument, openKnown, ink, pageLayout, pages,
-  passwordRequest, typesetting,
+  passwordRequest, refusePassword, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
   setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom, showsText, toggleText,
   hasSource, sourceEditor,
@@ -450,7 +450,7 @@ export function PasswordDialog() {
   const password = signal("");
   const close = () => {
     password.set("");
-    passwordRequest.set(null);
+    refusePassword();
   };
   const submit = () => {
     const request = passwordRequest();

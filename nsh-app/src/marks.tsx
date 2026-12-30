@@ -3,7 +3,7 @@ import { keepRecord } from "./keep";
 import { keymap, signal, Storage, Text, View } from "nsh";
 import { Shortcut, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { currentPage, documentId, jumpToPage, pagePlaces, pages } from "./store";
+import { afterLeaving, currentPage, documentId, jumpToPage, pagePlaces, pages } from "./store";
 
 const STORAGE_KEY = "marks";
 const MOST_DOCUMENTS = 200;
@@ -72,11 +72,14 @@ async function goToMark(letter: string) {
   jumpToPage(found === "" ? mark.page : (JSON.parse(found) as { page: number }).page + 1);
 }
 
+afterLeaving.push(() => marking.set("off"));
+
 /** Waits for the letter of a mark. */
 export function MarkPrompt() {
-  const what = marking();
   for (const letter of LETTERS) {
     keymap.bind(letter, () => {
+      // The other of the two keys may have been pressed since.
+      const what = marking();
       marking.set("off");
       if (what === "set")
         setMark(letter);
@@ -88,8 +91,8 @@ export function MarkPrompt() {
   return (
     <View class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "none" }}>
       <View testID="mark-prompt" class="flex-row items-center gap-3 border border-border bg-background px-4 py-2 shadow-lg">
-        <Text class="text-sm text-foreground">{what === "set" ? t("按一个字母，记下现在的位置") : t("按一个字母，回到记下的位置")}</Text>
-        {what === "go" ? known().slice(0, 12).map(([letter, { page }]) => (
+        <Text class="text-sm text-foreground">{marking() === "set" ? t("按一个字母，记下现在的位置") : t("按一个字母，回到记下的位置")}</Text>
+        {marking() === "go" ? known().slice(0, 12).map(([letter, { page }]) => (
           <View class="flex-row items-center gap-1"><Shortcut keys={letter} /><Text class="text-xs text-muted-foreground">{`${page}`}</Text></View>
         )) : null}
       </View>

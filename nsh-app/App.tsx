@@ -26,12 +26,11 @@ import { Overview, overviewOpen, toggleOverview } from "./src/overview";
 import { DrawBar, drawing, toggleDrawing } from "./src/draw";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
-import { finishField } from "./src/forms";
 import { DictionaryCard, dictionaryOpen, explain, loadDictionaries, lookUp, saveWords, toggleDictionary } from "./src/dictionary";
 import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
 import { InfoDialog, infoOpen, openInfo } from "./src/info";
-import { watchDocument } from "./src/watch";
+import { watchDocument, watchLeaving } from "./src/watch";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
@@ -90,8 +89,8 @@ function App() {
   bindKey("mod+d", toggleCurrentBookmark);
   // Without a document the key closes the window, as it does everywhere.
   bindKey("mod+w", () => openDocuments().length > 0 ? closeDocument() : win.close());
-  bindKey("ctrl+tab", () => void finishField().then(() => cycleDocument(1)));
-  bindKey("ctrl+shift+tab", () => void finishField().then(() => cycleDocument(-1)));
+  bindKey("ctrl+tab", () => cycleDocument(1), { when: "always" });
+  bindKey("ctrl+shift+tab", () => cycleDocument(-1), { when: "always" });
   bindKey("mod+c", copySelection, { when: "notEditing" });
   bindKey("mod+a", selectShownPages, { when: "notEditing" });
   bindKey("h", () => highlightSelection());
@@ -187,6 +186,7 @@ function App() {
   void loadSpeech();
   void loadAutoRead();
   watchDocument();
+  watchLeaving();
   watchBeside();
   const launch = Application.launch();
   const screenStyle = () => {

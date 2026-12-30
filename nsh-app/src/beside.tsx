@@ -22,7 +22,7 @@ export const besidePage = signal(0);
 /** Where the second view was before it followed a link. */
 const before = signal<number[]>([]);
 /** The page it is to show next: the list moves there, and tells of its own moves through `besidePage`. */
-const wanted = signal(0);
+const wanted = signal({ page: 0 });
 
 export function showBeside(page: number) {
   if (page < 1 || page > pages().length)
@@ -30,12 +30,12 @@ export function showBeside(page: number) {
   if (besidePage() > 0 && besidePage() !== page)
     before.update((places) => [...places.slice(-49), besidePage()]);
   besidePage.set(page);
-  wanted.set(page);
+  wanted.set({ page: page });
 }
 
 export function closeBeside() {
   besidePage.set(0);
-  wanted.set(0);
+  wanted.set({ page: 0 });
   before.set([]);
   besideSpace.set(0);
 }
@@ -47,7 +47,7 @@ export const toggleBeside = () => besidePage() > 0 ? closeBeside() : showBeside(
 function swap() {
   const [here, there] = [besidePage(), currentPage()];
   besidePage.set(there);
-  wanted.set(there);
+  wanted.set({ page: there });
   jumpToPage(here);
 }
 
@@ -122,8 +122,12 @@ export function Beside(props: { stacked: () => boolean }) {
   let list: ListRef | null = null;
   const width = signal(0);
   const first = Math.max(0, untracked(besidePage) - 1);
+  let last = untracked(wanted);
   effect(() => {
-    const page = wanted();
+    const asked = wanted();
+    // At another width the page that is seen stays.
+    const page = asked === last ? untracked(besidePage) : asked.page;
+    last = asked;
     if (page > 0 && width() > 0)
       setTimeout(() => list?.scrollToIndex({ index: page - 1, animated: false }), 20);
   });
@@ -133,7 +137,7 @@ export function Beside(props: { stacked: () => boolean }) {
       return;
     before.set(before().slice(0, -1));
     besidePage.set(last);
-    wanted.set(last);
+    wanted.set({ page: last });
   };
   return (
     <View testID="beside" class="flex-1 bg-muted" style={{ minHeight: 0, minWidth: 0 }} onLayout={({ bounds }) => queueMicrotask(() => besidePage() > 0 && batch(() => {

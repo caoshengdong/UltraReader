@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
@@ -279,7 +279,7 @@ fn rendered_page(key: PageKey) -> Result<RenderedPage, String> {
 }
 
 /// A part of a page of the open document as the `data:` address of a PNG.
-fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64) -> Result<String, String> {
+fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64, turn: u32) -> Result<String, String> {
     const LONGEST: f64 = 6000.0;
     let book = books::current();
     let (wide, high) = match &book {
@@ -296,12 +296,12 @@ fn part_of_page(page: u32, [x, y, width, height]: [f64; 4], scale: f64) -> Resul
             (image.pixels.as_slice().to_vec(), image.width, image.height)
         }
     };
-    let png = part_as_png(&pixels, wide, high, [x, y, width, height])?;
+    let png = part_as_png(&pixels, wide, high, [x, y, width, height], turn)?;
     Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)))
 }
 
-/// A part of an image, given in 0..1 of it, as a PNG.
-fn part_as_png(pixels: &[u8], wide: u32, high: u32, [x, y, width, height]: [f64; 4]) -> Result<Vec<u8>, String> {
+/// A part of an image, given in 0..1 of it, as a PNG. It is turned clockwise by `turn` degrees, as the page is.
+fn part_as_png(pixels: &[u8], wide: u32, high: u32, [x, y, width, height]: [f64; 4], turn: u32) -> Result<Vec<u8>, String> {
     let edge = |share: f64, size: u32| (share.clamp(0.0, 1.0) * f64::from(size)).round() as u32;
     let (left, top) = (edge(x, wide), edge(y, high));
     let (right, bottom) = (edge(x + width, wide), edge(y + height, high));
@@ -312,7 +312,9 @@ fn part_as_png(pixels: &[u8], wide: u32, high: u32, [x, y, width, height]: [f64;
         let start = (row as usize * wide as usize + left as usize) * 4;
         pixels[start..start + (right - left) as usize * 4].iter().copied()
     }).collect();
-    shelf::png_of(part, right - left, bottom - top)
+    let (wide, high) = (right - left, bottom - top);
+    let (part, wide, high) = books::turn(part, wide, high, turn);
+    shelf::png_of(part, wide, high)
 }
 
 /// Shows a file in the file manager, or opens it with the system's program for it.
@@ -754,9 +756,10 @@ impl Pdf {
     }
 
     /// Returns a part of a page, given in 0..1 of it, as the `data:` address of a PNG: in its own
-    /// colors, with `scale` pixels for each point unless the page would get too large.
-    pub async fn capture(page: u32, x: f64, y: f64, width: f64, height: f64, scale: f64) -> Result<String, String> {
-        blocking(move || part_of_page(page, [x, y, width, height], scale)).await.map_err(|error| error.to_string())?
+    /// colors, with `scale` pixels for each point unless the page would get too large, and turned as
+    /// the page is shown.
+    pub async fn capture(page: u32, x: f64, y: f64, width: f64, height: f64, scale: f64, rotation: u32) -> Result<String, String> {
+        blocking(move || part_of_page(page, [x, y, width, height], scale, rotation)).await.map_err(|error| error.to_string())?
     }
 
     /// Writes a picture given as the `data:` address of a PNG to a file.
@@ -1327,9 +1330,15 @@ mod tests {
             let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
             (reader.info().width, reader.info().height)
         };
-        let (wide, high) = size(&part_of_page(0, [0.0, 0.0, 1.0, 1.0], 1.0).unwrap());
-        let (half, third) = size(&part_of_page(0, [0.25, 0.5, 0.5, 0.25], 2.0).unwrap());
+        let (wide, high) = size(&part_of_page(0, [0.0, 0.0, 1.0, 1.0], 1.0, 0).unwrap());
+        let (half, third) = size(&part_of_page(0, [0.25, 0.5, 0.5, 0.25], 2.0, 0).unwrap());
         assert!(half.abs_diff(wide) <= 2 && third.abs_diff(high / 2) <= 2, "{wide}x{high} {half}x{third}");
-        assert!(part_of_page(0, [0.5, 0.5, 0.0, 0.1], 1.0).is_err() && part_of_page(999, [0.0, 0.0, 1.0, 1.0], 1.0).is_err());
+        assert!(part_of_page(0, [0.5, 0.5, 0.0, 0.1], 1.0, 0).is_err() && part_of_page(999, [0.0, 0.0, 1.0, 1.0], 1.0, 0).is_err());
+        assert_eq!(size(&part_of_page(0, [0.25, 0.5, 0.5, 0.25], 2.0, 90).unwrap()), (third, half));
+        // Two pixels beside each other, and one above the other after a quarter turn.
+        let pair: Vec<u8> = vec![1, 1, 1, 1, 2, 2, 2, 2];
+        assert_eq!(books::turn(pair.clone(), 2, 1, 90), (pair.clone(), 1, 2));
+        assert_eq!(books::turn(pair.clone(), 2, 1, 270), (vec![2, 2, 2, 2, 1, 1, 1, 1], 1, 2));
+        assert_eq!(books::turn(pair, 2, 1, 180), (vec![2, 2, 2, 2, 1, 1, 1, 1], 2, 1));
     }
 }

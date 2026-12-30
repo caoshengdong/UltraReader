@@ -37,6 +37,11 @@ export const WEIGHTS = [0, 0.012, 0.024, 0.04];
 export const typeset = signal<TypesetSettings>(TYPESET_DEFAULT);
 /** What has to follow a new layout of the open book, such as the places of what a search found. */
 export const afterLayout: (() => void)[] = [];
+/** What is finished before another document is opened or this one is closed: what is being typed into it. */
+export const beforeLeaving: (() => Promise<unknown>)[] = [];
+const settle = () => Promise.all(beforeLeaving.map((finish) => finish().catch(() => undefined)));
+/** What is put away once another document is shown, or none: what belonged to the pages of the last one. */
+export const afterLeaving: (() => void)[] = [];
 /** A book is being laid out anew. */
 export const typesetting = signal(false);
 /** Whether pdfium-rs draws PDFs instead of PDFium. */
@@ -438,6 +443,7 @@ export function reloadDocument(tell = true) {
 /** `before` is the id of the document whose file was written anew. */
 async function openInTurn(source: DocumentSource, password: string, generation: number, before = "", tell = true) {
   try {
+    await settle();
     const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
     const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
     if (before !== "" && !("locked" in metadata)) {
@@ -448,7 +454,8 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
       renameNotes(from + AS_TEXT, to + AS_TEXT);
       renameAnswers(from, to);
     }
-    const answers = "locked" in metadata || !metadata.form ? [] : answersOf(metadata.id);
+    // The text of a form is printed and saved with what was filled in, too.
+    const answers = "locked" in metadata || !metadata.form && !metadata.id.endsWith(AS_TEXT) ? [] : answersOf(plainId(metadata.id));
     if (answers.length > 0)
       await Pdf.fill(JSON.stringify(answers)).catch(() => undefined);
     const located = "locked" in metadata || metadata.kind !== "book" ? null
@@ -544,11 +551,36 @@ export function closeDocument(id = documentId()) {
   openDocuments.set(rest);
   if (id !== documentId())
     return;
-  const next = rest[Math.min(at, rest.length - 1)];
-  if (next) {
-    void openPdfPath(next.path);
-    return;
+  void showInstead(id, rest[Math.min(at, rest.length - 1)]);
+}
+
+/** Shows another tab in place of a closed one. One that cannot be opened goes too, and the next is tried. */
+async function showInstead(closed: string, next: OpenDocument | undefined) {
+  while (next) {
+    const { id } = next;
+    await openPdfPath(next.path);
+    // It is shown, or the reader is asked for its password, or opened something else meanwhile.
+    if (documentId() !== closed || passwordRequest() !== null || loading())
+      return;
+    openDocuments.update((list) => list.filter((item) => item.id !== id));
+    next = openDocuments()[0];
   }
+  closeLast();
+}
+
+/** The reader gives no password. The tab that was to be shown in place of a closed one is given up as well. */
+export function refusePassword() {
+  const path = passwordRequest()?.source.path;
+  passwordRequest.set(null);
+  const id = documentId();
+  if (id === "" || openDocuments().some((item) => item.id === id))
+    return;
+  openDocuments.update((list) => list.filter((item) => item.path !== path));
+  void showInstead(id, openDocuments()[0]);
+}
+
+function closeLast() {
+  const left = settle();
   ++openGeneration;
   batch(() => {
     pages.set([]);
@@ -568,7 +600,10 @@ export function closeDocument(id = documentId()) {
     cropBox.set(null);
     documentVersion.update((version) => version + 1);
   });
-  void inTurn(() => Pdf.close()).catch(() => undefined);
+  void inTurn(async () => {
+    await left;
+    await Pdf.close();
+  }).catch(() => undefined);
 }
 
 /**

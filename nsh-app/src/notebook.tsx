@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { Clipboard, computed, effect, keymap, List, signal, Text, View } from "nsh";
+import { batch, Clipboard, computed, effect, keymap, List, signal, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, ListItem, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
@@ -8,7 +8,7 @@ import {
 } from "./notes";
 import type { Bookmark, ExportFormat, Highlight, HighlightColor } from "./notes";
 import { activeHighlight } from "./reader";
-import { currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage } from "./store";
+import { afterLeaving, currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage } from "./store";
 
 /** From this many notes on, they can be filtered. */
 const MANY = 6;
@@ -17,6 +17,14 @@ const text = signal("");
 const colors = signal<HighlightColor[]>([]);
 /** The bookmark that is being renamed, by its key, or an empty text. */
 const renaming = signal("");
+
+afterLeaving.push(() => {
+  batch(() => {
+    text.set("");
+    colors.set([]);
+    renaming.set("");
+  });
+});
 
 /** Writes the notes to a file of the reader's choice. */
 export async function exportNotes(format: ExportFormat) {
@@ -119,15 +127,6 @@ function BookmarkName(props: { bookmark: string; title: string }) {
 
 /** The reader's bookmarks and highlights. */
 export function NotesList() {
-  let lastId = documentId();
-  effect(() => {
-    if (documentId() === lastId)
-      return;
-    lastId = documentId();
-    text.set("");
-    colors.set([]);
-    renaming.set("");
-  });
   const many = () => notes().bookmarks.length + notes().highlights.length >= MANY;
   const rows = () => {
     const found = many() ? findNotes(notes(), text(), colors()) : findNotes(notes(), "", []);

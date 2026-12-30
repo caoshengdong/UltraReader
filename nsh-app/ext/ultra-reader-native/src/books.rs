@@ -111,7 +111,7 @@ impl ultra_book::model::Pictures for Figures {
         let scale = SCALE.min(5000.0 / size.width.max(size.height));
         let image = self.document.render_page(page, (size.width * scale) as i32, (size.height * scale) as i32, 0, 1.0, 0).ok()?;
         let area = [part.x, part.y, part.width, part.height].map(f64::from);
-        crate::part_as_png(image.pixels.as_slice(), image.width, image.height, area).ok()
+        crate::part_as_png(image.pixels.as_slice(), image.width, image.height, area, 0).ok()
     }
 
     fn name(&self, index: usize) -> String {
@@ -326,7 +326,7 @@ impl OpenBook {
 }
 
 /// The picture turned clockwise by a multiple of 90 degrees, with its new size.
-fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u32, u32) {
+pub fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u32, u32) {
     let (w, h) = (width as usize, height as usize);
     let quarter = rotation / 90 % 4;
     if quarter == 0 || pixels.len() != w * h * 4 {

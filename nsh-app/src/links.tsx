@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { effect, keymap, signal, Text, untracked, View } from "nsh";
 import { Caption } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
-import { currentSpread, documentVersion, pageVersion, jumpToPage, linkRequest, pages } from "./store";
+import { afterLeaving, currentSpread, documentVersion, pageVersion, jumpToPage, linkRequest, pages } from "./store";
 import type { PageRect } from "./types";
 
 /** A link on a page: it leads to a page of the document, from 0, or to an address and then `page` is -1. */
@@ -75,15 +75,16 @@ export interface PointedLink {
 
 export interface PreviewPlace { left: number; top: number; width: number; height: number }
 
-/** Where the card goes: below the pointer, or above it where there is more room, and always on the page. */
-export function previewPlace(at: { x: number; y: number }, page: { width: number; height: number }, card: { width: number; height: number }): PreviewPlace {
+/** Where the card goes: below the pointer, or above it where there is more room, and always on the part of the page that is shown. */
+export function previewPlace(at: { x: number; y: number }, page: PreviewPlace, card: { width: number; height: number }): PreviewPlace {
+  const [right, bottom] = [page.left + page.width, page.top + page.height];
   const width = Math.min(card.width, page.width - 16);
-  const below = page.height - at.y - AWAY - 8;
-  const above = at.y - AWAY - 8;
+  const below = bottom - at.y - AWAY - 8;
+  const above = at.y - page.top - AWAY - 8;
   const under = below >= card.height || below >= above;
   const height = Math.max(24, Math.min(card.height, under ? below : above));
   return {
-    left: Math.max(8, Math.min(page.width - width - 8, at.x - width / 3)),
+    left: Math.max(page.left + 8, Math.min(right - width - 8, at.x - width / 3)),
     top: under ? at.y + AWAY : at.y - AWAY - height,
     width, height,
   };
@@ -91,7 +92,7 @@ export function previewPlace(at: { x: number; y: number }, page: { width: number
 
 /** Shows what a link leads to while the pointer rests on it: a note, an entry of a bibliography, a figure. */
 export function LinkPreview(props: {
-  pointed: () => PointedLink | null; index: () => number; size: () => { width: number; height: number };
+  pointed: () => PointedLink | null; index: () => number; shown: () => PreviewPlace;
   pixelRatio: () => number; colors: () => number; paper: () => string;
 }) {
   const shown = signal<{ pointed: PointedLink; y: number } | null>(null);
@@ -114,7 +115,7 @@ export function LinkPreview(props: {
     return () => clearTimeout(timer);
   });
   const target = () => shown()?.pointed.link.page ?? -1;
-  const place = () => previewPlace(shown()?.pointed.at ?? { x: 0, y: 0 }, props.size(), target() < 0 ? { width: 420, height: 30 } : { width: 520, height: 230 });
+  const place = () => previewPlace(shown()?.pointed.at ?? { x: 0, y: 0 }, props.shown(), target() < 0 ? { width: 420, height: 30 } : { width: 520, height: 230 });
   /** The target page is as wide as the card. */
   const height = () => {
     const page = pages()[target()];
@@ -194,8 +195,19 @@ function typeHint(letter: string) {
   follow(left[0].link);
 }
 
+afterLeaving.push(closeHints);
+
 /** Hears the letters while links are named. */
 export function HintKeys() {
+  // Other pages have other links.
+  let first = true;
+  effect(() => {
+    currentSpread();
+    documentVersion();
+    if (!first)
+      queueMicrotask(closeHints);
+    first = false;
+  });
   for (const letter of HINT_LETTERS)
     keymap.bind(letter, () => typeHint(letter));
   keymap.bind("backspace", () => hintTyped.update((typed) => typed.slice(0, -1)));

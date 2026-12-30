@@ -2,8 +2,7 @@ import { t } from "./i18n";
 import { effect, keymap, signal, Storage, Text, View } from "nsh";
 import { Caption, IconButton } from "nsh-omarchy";
 import { GlyphButton } from "./icons";
-import {
-  autoRead, changePage, currentPage, documentId, goToPage, pages, presenting, readerSize, readerWindow, readOn, scrollDocument, scrollOffset,
+import { afterLeaving, autoRead, changePage, currentPage, documentId, goToPage, pages, presenting, readerSize, readerWindow, readOn, scrollDocument, scrollOffset,
   setViewMode, spreadIndexOf, spreads, viewMode,
 } from "./store";
 import { stopSpeech } from "./speech";
@@ -103,11 +102,6 @@ export function AutoReadBar() {
   keymap.bind("space", toggleAutoRead);
   keymap.bind("plus", () => changePace(1));
   keymap.bind("minus", () => changePace(-1));
-  const opened = documentId();
-  effect(() => {
-    if (documentId() !== opened)
-      stopAutoRead();
-  });
   effect(() => {
     currentPage();
     left = pace();
@@ -171,6 +165,21 @@ export function ReadingRuler() {
 }
 
 let before: { mode: "normal" | "maximized" | "fullScreen"; view: ViewMode } | null = null;
+
+afterLeaving.push(() => {
+  if (autoRead() !== "off")
+    stopAutoRead();
+  if (!presenting())
+    return;
+  if (pages().length === 0) {
+    togglePresentation();
+    return;
+  }
+  // The next document has a view of its own to come back to.
+  if (before)
+    before = { ...before, view: viewMode() };
+  setViewMode("single");
+});
 
 /** Shows nothing but the pages, over the whole screen. */
 export function togglePresentation() {

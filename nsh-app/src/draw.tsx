@@ -5,7 +5,7 @@ import { captureFrame, capturing } from "./capture";
 import { activeHighlight, toShown } from "./reader";
 import { addMark, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, highlightsOn, notes, updateHighlight, removeHighlight } from "./notes";
 import type { Highlight, HighlightColor } from "./notes";
-import { documentKind, ownColors, pageColors, pages, rotation, selection } from "./store";
+import { afterLeaving, documentKind, ownColors, pageColors, pages, rotation, selection } from "./store";
 import type { PageRect } from "./types";
 
 /** What the pointer does on a page instead of selecting text: puts a note there, or draws. */
@@ -20,6 +20,8 @@ const inkNow = signal<{ page: number; line: number[] } | null>(null);
 /** Lines drawn soon after one another are one mark: a word, not its letters. */
 const PAUSE = 1500;
 let latest = { id: "", at: 0 };
+/** The marks of the lines drawn since the pen was taken up, a mark once for each. */
+const drawnNow = signal<string[]>([]);
 /** Closer together than this, two places of a line are one. */
 const STEP = 0.0012;
 
@@ -39,7 +41,15 @@ export function toggleDrawing(what: "note" | "ink") {
     activeHighlight.set("");
   });
   latest = { id: "", at: 0 };
+  drawnNow.set([]);
 }
+
+afterLeaving.push(() => {
+  batch(() => {
+    drawing.set("off");
+    inkNow.set(null);
+  });
+});
 
 const rounded = (value: number) => Math.round(value * 10000) / 10000;
 
@@ -97,14 +107,19 @@ export function finishLine() {
     const lines = [...before.lines, now.line];
     updateHighlight(before.id, { lines, rects: [boundsOf(lines)] });
     latest.at = Date.now();
+    drawnNow.update((ids) => [...ids, before.id]);
     return;
   }
   latest = { id: addMark({ page: now.page, rects: [boundsOf([now.line])], color: inkColor(), style: "ink", lines: [now.line], width: inkWidth() }), at: Date.now() };
+  drawnNow.update((ids) => [...ids, latest.id]);
 }
 
-/** Takes the line back that was drawn last on this computer's page. */
+/** Takes the line back that was drawn last, back to when the pen was taken up. */
 function takeBack() {
-  const last = notes().highlights.filter(({ style }) => style === "ink").reduce<Highlight | undefined>((a, b) => a && a.createdAt >= b.createdAt ? a : b, undefined);
+  // One that was rubbed out since has nothing to take back.
+  const ids = drawnNow().filter((id) => notes().highlights.some((item) => item.id === id));
+  const last = notes().highlights.find(({ id }) => id === ids.at(-1));
+  drawnNow.set(ids.slice(0, -1));
   if (!last?.lines)
     return;
   const lines = last.lines.slice(0, -1);

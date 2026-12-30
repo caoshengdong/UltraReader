@@ -6,7 +6,7 @@ import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { answersOf, forgetAnswers, keepAnswer } from "./answers";
 import type { Answer } from "./answers";
-import { currentSpread, documentId, documentPath, documentTitle, errorText, formEdits, hasForm, pageVersion, reloadDocument } from "./store";
+import { beforeLeaving, plainId, currentSpread, documentId, documentPath, documentTitle, errorText, formEdits, hasForm, pageVersion, reloadDocument } from "./store";
 import type { PageRect } from "./types";
 
 /** A field of a form on its page. */
@@ -38,7 +38,7 @@ let told = false;
 
 export const filledIn = () => {
   formEdits();
-  return answersOf(documentId()).length > 0;
+  return answersOf(plainId()).length > 0;
 };
 
 const inside = (rect: PageRect, point: { x: number; y: number }) =>
@@ -84,6 +84,8 @@ export async function finishField() {
   if (typed() !== now.field.value && now.id === documentId())
     await fill(now.page, now.field, { text: typed() });
 }
+
+beforeLeaving.push(() => finishField());
 
 /** Goes on to the text field after this one on its page, or before it. */
 function nextField(step: 1 | -1) {
@@ -145,7 +147,7 @@ export async function saveFilledCopy() {
 
 /** Takes away what was filled in. It can be brought back for a moment. */
 export async function clearForm() {
-  const id = documentId();
+  const id = plainId();
   const before = answersOf(id);
   editing.set(null);
   forgetAnswers(id);
@@ -156,7 +158,7 @@ export async function clearForm() {
       label: t("撤销"),
       onAction: () => {
         before.forEach(({ page, field, answer }) => keepAnswer(id, page, field, answer));
-        if (id === documentId())
+        if (id === plainId())
           void reloadDocument(false);
       },
     },

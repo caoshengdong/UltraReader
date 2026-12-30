@@ -1,7 +1,8 @@
 import { Pdf } from "ultra-reader-native";
 import { renameMarks } from "./marks";
 import { renameStats } from "./stats";
-import { AS_TEXT, documentId, documentPath, plainId, reloadDocument } from "./store";
+import { effect, untracked } from "nsh";
+import { afterLeaving, AS_TEXT, documentId, documentPath, plainId, reloadDocument } from "./store";
 
 const INTERVAL = 2000;
 
@@ -47,4 +48,15 @@ export function watchDocument() {
     }
   }, INTERVAL);
   return () => clearInterval(timer);
+}
+
+/** Puts away what belonged to the last document when another one is shown, or none. */
+export function watchLeaving() {
+  let id = untracked(documentId);
+  effect(() => {
+    const now = documentId();
+    if (now !== id)
+      queueMicrotask(() => afterLeaving.forEach((put) => put()));
+    id = now;
+  });
 }

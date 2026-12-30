@@ -261,6 +261,12 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   /** The page as it lies, however it is turned on the screen. */
   const lying = () => rotation() % 180 === 0 ? props.size() : { width: props.size().height, height: props.size().width };
   const selected = () => selection()?.parts.find((part) => part.page === props.index())?.rects ?? [];
+  /** What is seen of the page where its margins are cut off, in points. */
+  const seen = () => {
+    const box = shownBox();
+    const { width, height } = props.size();
+    return { left: box.x * width, top: box.y * height, width: box.width * width, height: box.height * height };
+  };
   return (
     <View
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
@@ -274,7 +280,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           pointed.set(link && { link, point, at: position });
         linkBelow = link;
         linkPlace = point;
-        const over = fieldUnder(props.index(), point) !== undefined;
+        const over = drawing() === "off" && !capturing() && fieldUnder(props.index(), point) !== undefined;
         if (over !== onField())
           onField.set(over);
       }}
@@ -293,7 +299,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           drawTo(props.index(), x, y);
           return;
         }
-        if (start && fieldUnder(props.index(), place(start)))
+        if (start && drawing() === "off" && !capturing() && fieldUnder(props.index(), place(start)))
           start = null;
         const under = start && drawing() === "off" && !capturing() ? drawnUnder(props.index(), place(start), lying()) : undefined;
         taken = under?.style === "note" ? under.id : "";
@@ -415,7 +421,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       <FormFields index={props.index} place={(rect) => toShown(rect, rotation())} size={props.size} />
       <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
       <LinkPreview
-        pointed={pointed} index={props.index} size={props.size} pixelRatio={pixelRatio}
+        pointed={pointed} index={props.index} shown={seen} pixelRatio={pixelRatio}
         colors={() => drawnColors()} paper={() => paperColor()}
       />
     </View>

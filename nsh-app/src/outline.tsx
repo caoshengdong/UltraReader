@@ -1,8 +1,8 @@
 import { t } from "./i18n";
-import { computed, effect, List, signal, Text, untracked, View } from "nsh";
+import { batch, computed, effect, List, signal, Text, untracked, View } from "nsh";
 import type { ListRef } from "nsh";
 import { Caption, Icon, IconButton, Input, ListItem } from "nsh-omarchy";
-import { currentPage, documentId, documentVersion, jumpToPage, outline, outlineMade } from "./store";
+import { afterLeaving, currentPage, documentId, documentVersion, jumpToPage, outline, outlineMade } from "./store";
 import type { OutlineItem } from "./types";
 
 /** From this many headings on, the outline can be filtered. */
@@ -11,6 +11,13 @@ const MANY = 12;
 /** The headings folded together, by their place in the outline. */
 const folded = signal<ReadonlySet<number>>(new Set());
 const filter = signal("");
+
+afterLeaving.push(() => {
+  batch(() => {
+    folded.set(new Set());
+    filter.set("");
+  });
+});
 
 const hasChildren = (items: OutlineItem[], index: number) => (items[index + 1]?.depth ?? -1) > items[index].depth;
 
@@ -47,14 +54,6 @@ const foldable = computed(() => outline().flatMap((_, index) => hasChildren(outl
 
 export function Outline() {
   let list: ListRef | null = null;
-  let lastId = documentId();
-  effect(() => {
-    if (documentId() === lastId)
-      return;
-    lastId = documentId();
-    folded.set(new Set());
-    filter.set("");
-  });
   const rows = computed(() => shownHeadings(outline(), folded(), filter()));
   /** The heading the reader is under, or the folded one that has it inside. */
   const here = computed(() => {

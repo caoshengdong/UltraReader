@@ -4,7 +4,7 @@ import { Caption, Select, toast } from "nsh-omarchy";
 import { Pdf, Speech } from "ultra-reader-native";
 import { chapterAt } from "./chapters";
 import { GlyphButton } from "./icons";
-import { autoRead, currentPage, currentSpread, documentId, errorText, goToPage, pages, selection, speech } from "./store";
+import { afterLeaving, afterLayout, autoRead, currentPage, currentSpread, documentId, errorText, goToPage, pages, selection, speech } from "./store";
 import type { PageRect } from "./types";
 
 const STORAGE_KEY = "speech";
@@ -175,13 +175,14 @@ export async function startSpeech() {
     return;
   autoRead.set("off");
   const mine = ++turn;
+  const id = documentId();
   const part = selection()?.parts[0];
   const page = part?.page ?? currentSpread()[0] ?? currentPage() - 1;
   const [found] = await Promise.all([
     sentencesOf(page).catch((): Sentence[] => []),
     voices().length > 0 ? undefined : Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[])).catch(() => undefined),
   ]);
-  if (mine !== turn)
+  if (mine !== turn || id !== documentId())
     return;
   let index = 0;
   if (part?.rects[0]) {
@@ -196,6 +197,28 @@ export async function startSpeech() {
   said.set({ page, index });
   await play();
 }
+
+/** Its voice does not read on after the document is gone. */
+afterLeaving.push(() => {
+  if (speech() !== "off")
+    stopSpeech();
+});
+
+// The sentences are on other pages once a book is set in another size: they are read from the shown page on.
+afterLayout.push(() => {
+  if (speech() === "off")
+    return;
+  const playing = speech() === "playing";
+  const mine = ++turn;
+  void Speech.stop().catch(() => undefined).then(() => {
+    if (mine !== turn)
+      return;
+    if (playing)
+      void startSpeech();
+    else
+      stopSpeech();
+  });
+});
 
 /** The key: reads aloud, rests, goes on. */
 export function toggleSpeech() {
@@ -275,11 +298,6 @@ export function SpeechBar() {
   keymap.bind("space", toggleSpeech);
   keymap.bind("alt+down", () => void step(1));
   keymap.bind("alt+up", () => void step(-1));
-  const opened = documentId();
-  effect(() => {
-    if (documentId() !== opened)
-      stopSpeech();
-  });
   return (
     <View testID="speech-bar" class="flex-row items-center gap-2 border-t border-border bg-background px-3" style={{ height: 40 }}>
       <GlyphButton name="back" label={t("上一句")} onPress={() => void step(-1)} />
