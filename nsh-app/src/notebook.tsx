@@ -34,18 +34,22 @@ export async function exportNotes(format: ExportFormat) {
   }
 }
 
-/** Writes a copy of the PDF in which the marks are annotations, as every other reader shows them. */
-export async function saveMarkedCopy() {
-  const marks = notes().highlights.map(({ page, rects, style, color, note }) => {
+/** The marks as the native side writes them into a PDF. */
+export function marksForPdf() {
+  return JSON.stringify(notes().highlights.map(({ page, rects, style, color, note }) => {
     const swatch = HIGHLIGHT_PAINT[color].swatch;
     return { page, rects, style, note, color: [1, 3, 5].map((at) => parseInt(swatch.slice(at, at + 2), 16)) };
-  });
+  }));
+}
+
+/** Writes a copy of the PDF in which the marks are annotations, as every other reader shows them. */
+export async function saveMarkedCopy() {
   try {
     const name = documentPath().split(/[\\/]/).at(-1)?.replace(/\.pdf$/i, "") ?? documentTitle();
     const path = await Pdf.pickTarget(t("另存为带批注的 PDF"), `${t("{0}（带批注）", name)}.pdf`, "PDF", "pdf");
     if (path === "")
       return;
-    await Pdf.saveWithMarks(path, JSON.stringify(marks));
+    await Pdf.saveWithMarks(path, marksForPdf());
     toast({ id: "exported", title: t("已保存带批注的 PDF"), description: path, kind: "success", timeout: 2500 });
   } catch (error) {
     toast({ id: "exported", title: t("无法保存带批注的 PDF"), description: errorText(error), kind: "error" });

@@ -16,6 +16,7 @@ import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
+import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
@@ -98,6 +99,7 @@ function App() {
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("x", toggleCapture);
   keymap.bind("o", toggleOverview);
+  keymap.bind("mod+p", () => void openPrint());
   keymap.bind("t", () => void toggleText());
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
@@ -106,8 +108,8 @@ function App() {
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
-    else if (infoOpen() || statsOpen() || shortcutsOpen())
-      [infoOpen, statsOpen, shortcutsOpen].forEach((dialog) => dialog.set(false));
+    else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen())
+      [infoOpen, statsOpen, shortcutsOpen, printOpen].forEach((dialog) => dialog.set(false));
     else if (capturing())
       toggleCapture();
     else if (marking() !== "off")
@@ -228,6 +230,7 @@ function App() {
       <PasswordDialog />
       <LinkDialog />
       <StatsDialog />
+        <PrintDialog />
         <InfoDialog />
       <Palette />
       <If when={hints().length > 0}><HintKeys /></If>

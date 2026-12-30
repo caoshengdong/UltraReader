@@ -272,3 +272,36 @@ headless("the text of a PDF is set anew, and its pages come back at the same pla
   await app.keyboard.press("t");
   await app.waitFor("第 4 页，共 6 页");
 });
+
+headless("a PDF is given to the printer as it is wanted", async () => {
+  const jobs: { path: string; wanted: Record<string, unknown>; marks: string }[] = [];
+  let refused = true;
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", { "ultra-reader-native": {
+    "Pdf.printers": () => JSON.stringify([{ name: "Home", default: false }, { name: "Front_Office", default: true }]),
+    // A test never prints.
+    "Pdf.print": (path: string, _title: string, wanted: string, marks: string) => {
+      if (refused)
+        throw new Error("页码范围不对，例如 1-3,8");
+      jobs.push({ path, wanted: JSON.parse(wanted) as Record<string, unknown>, marks });
+    },
+  } }) });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+p");
+  await app.waitFor("text:Front Office");
+  await app.press("指定");
+  await app.press("id:print >> 多一份");
+  await app.press("开始打印");
+  await app.waitFor("id:print-problem");
+  expect(jobs.length).toBe(0);
+  await app.type("要打印的页码", "2-3，5");
+  await app.press("双面，长边翻页");
+  await app.press("开始打印");
+  await app.waitFor("text:页码范围不对，例如 1-3,8");
+  refused = false;
+  await app.press("开始打印");
+  await app.waitFor("text:已交给打印机");
+  expect(jobs[0]?.wanted).toEqual({ printer: "Front_Office", copies: 2, sides: "long", gray: false, pages: "2-3,5" });
+  expect(jobs[0]?.marks).toBe("");
+  expect(app.count("id:print")).toBe(0);
+});

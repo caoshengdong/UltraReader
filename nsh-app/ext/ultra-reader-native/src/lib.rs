@@ -11,6 +11,7 @@ use nsh_core::prelude::*;
 use ultra_pdf::{OpenFailure, shared as pdf};
 
 mod books;
+mod print;
 mod shelf;
 mod speech;
 mod words;
@@ -531,6 +532,28 @@ impl Pdf {
     /// Makes an outline from the headings of the open PDF, as `open` gives one. `[]` where none are told.
     pub async fn headings() -> Result<String, String> {
         blocking(|| pdf::headings_json(std::time::Duration::from_secs(30))).await.map_err(|error| error.to_string())
+    }
+
+    /// Returns the printers of this system as JSON: `[{name, default}]`.
+    pub async fn printers() -> Result<String, String> {
+        blocking(print::printers).await.map_err(|error| error.to_string())?
+    }
+
+    /// Prints a PDF. `wanted` is JSON: `{printer, pages, copies, sides: "one" | "long" | "short", gray}`,
+    /// `pages` as in `1-3,8` or empty for all. With `marks`, as `save_with_marks` takes them, they are printed too.
+    pub async fn print(path: String, title: String, wanted: String, marks: String) -> Result<(), String> {
+        blocking(move || {
+            let wanted = serde_json::from_str(&wanted).map_err(|error| error.to_string())?;
+            if marks.is_empty() {
+                return print::print(&path, &title, &wanted);
+            }
+            let copy = std::env::temp_dir().join(format!("ultrareader-print-{}.pdf", std::process::id()));
+            let document = pdf::document().ok_or("没有打开的 PDF")?;
+            let printed = document.save_with_marks(&marks_of(&marks)?, &copy)
+                .and_then(|()| print::print(&copy.to_string_lossy(), &title, &wanted));
+            let _ = std::fs::remove_file(&copy);
+            printed
+        }).await.map_err(|error| error.to_string())?
     }
 
     /// Shows a file in the file manager, or opens it with the program the system has for it.
