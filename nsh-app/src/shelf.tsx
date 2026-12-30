@@ -216,6 +216,17 @@ async function makeCovers() {
 
 const COVER_COLORS = ["#3b5b8c", "#5b4b8a", "#2f6f6a", "#8a4b5b", "#6b6a3a", "#4a5568"];
 
+/** As large as fits, in the shape the picture has: a PNG says it in its first bytes. */
+function coverSize(cover: string) {
+  const head = atob(cover.slice(cover.indexOf(",") + 1).slice(0, 32));
+  const side = (from: number) => [0, 1, 2, 3].reduce((sum, at) => sum * 256 + (head.codePointAt(from + at) ?? 0), 0);
+  const [width, height] = [side(16), side(20)];
+  if (!(width > 0 && height > 0))
+    return { width: COVER_WIDTH, height: COVER_HEIGHT };
+  const scale = Math.min(COVER_WIDTH / width, COVER_HEIGHT / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
 function Cover(props: { book: ShelfBook }) {
   const { path } = props.book;
   const about = signal<About | null>(covers.get(path) ?? null);
@@ -232,7 +243,9 @@ function Cover(props: { book: ShelfBook }) {
           <Text class="text-sm font-semibold" style={{ color: "#ffffff", numberOfLines: 6 }}>{props.book.title}</Text>
         </View>
       }>
-        <Image src={about()?.cover ?? undefined} style={{ width: COVER_WIDTH, height: COVER_HEIGHT, objectFit: "contain", objectPosition: "bottom" }} />
+        <View class="border border-border" style={coverSize(about()?.cover ?? "")}>
+          <Image src={about()?.cover ?? undefined} class="flex-1" style={{ minHeight: 0 }} />
+        </View>
       </If>
     </View>
   );
@@ -254,7 +267,10 @@ function Tile(props: { book: () => ShelfBook }) {
     >
       {book().path === "" ? null : <Cover book={book()} />}
       <View class="self-stretch gap-1">
-        <Text class="text-xs text-foreground" style={{ numberOfLines: 2 }}>{`${book().favorite ? "★ " : ""}${book().title}`}</Text>
+        <View class="flex-row items-start">
+          <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 2 }}>{`${book().favorite ? "★ " : ""}${book().title}`}</Text>
+          <IconButton icon="ellipsis" size="small" label={t("更多：{0}", book().title)} style={{ marginTop: -6, marginRight: -8 }} onPress={() => showMenu()} />
+        </View>
         <If when={book().pageCount > 0} else={<Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{book().author || t("未读")}</Text>}>
           <View class="flex-row items-center gap-2">
             <View class="flex-1 bg-accent" style={{ height: 2 }}>
@@ -264,16 +280,13 @@ function Tile(props: { book: () => ShelfBook }) {
           </View>
         </If>
       </View>
-      <View class="absolute" style={{ right: 4, top: 4 }}>
-        <IconButton icon="ellipsis" size="small" label={t("更多：{0}", book().title)} onPress={() => showMenu()} />
-      </View>
     </View>
   );
 }
 
 /** What the reader has: every book that was read or lies in one of the folders, with its cover. */
 export function Shelf() {
-  void rescan();
+  queueMicrotask(() => void rescan());
   const columns = () => Math.max(2, Math.floor((interfaceWidth() - 48) / (TILE_WIDTH + 8)));
   const shown = computed(() => arrange(books(), query(), filter(), shelf().sort));
   const rows = computed(() => {
@@ -295,7 +308,7 @@ export function Shelf() {
         <View style={{ width: 200 }}>
           <Input placeholder={t("搜索书名、作者")} accessibilityLabel={t("搜索书架")} value={query()} onChange={({ value }) => query.set(value)} />
         </View>
-        <View style={{ width: 130 }}>
+        <View style={{ width: 176 }}>
           <Select
             accessibilityLabel={t("排序")} value={shelf().sort} items={SORTS.map((value) => ({ value, label: t(SORT_NAMES[value]) }))}
             onChange={({ value }) => change({ sort: value as Sort })}

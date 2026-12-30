@@ -15,11 +15,11 @@ import { loadNotes } from "./src/notes";
 import { changeChapter } from "./src/chapters";
 import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
-import { keepStats, loadStats } from "./src/stats";
+import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
 import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
-import { InfoDialog, openInfo } from "./src/info";
+import { InfoDialog, infoOpen, openInfo } from "./src/info";
 import { watchDocument } from "./src/watch";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
@@ -86,6 +86,7 @@ function App() {
   keymap.bind("h", () => highlightSelection());
   keymap.bind("g", toggleGestures);
   keymap.bind("mod+.", () => settingsOpen.update((open) => !open));
+  keymap.bind("mod+,", () => settingsOpen.update((open) => !open));
   keymap.bind("l", () => void openHints());
   keymap.bind("s", toggleSpeech);
   keymap.bind("d", toggleDictionary);
@@ -99,6 +100,8 @@ function App() {
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
+    else if (infoOpen() || statsOpen() || shortcutsOpen())
+      [infoOpen, statsOpen, shortcutsOpen].forEach((dialog) => dialog.set(false));
     else if (marking() !== "off")
       marking.set("off");
     else if (shownPicture())

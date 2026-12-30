@@ -118,9 +118,9 @@ export function AutoReadBar() {
       <View class="absolute bg-primary" style={{ left: 0, top: 0, height: 1, width: `${waited() * 100}%` }} />
       <GlyphButton name={playing() ? "pause" : "play"} label={playing() ? t("暂停自动阅读") : t("继续自动阅读")} onPress={toggleAutoRead} />
       <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{t("自动滚动，到页尾时翻页")}</Text>
-      <IconButton icon="minus" label={t("慢一点")} onPress={() => changePace(-1)} />
+      <IconButton icon="minus" size="small" label={t("慢一点")} onPress={() => changePace(-1)} />
       <Caption>{t("每屏 {0} 秒", pace())}</Caption>
-      <IconButton icon="plus" label={t("快一点")} onPress={() => changePace(1)} />
+      <IconButton icon="plus" size="small" label={t("快一点")} onPress={() => changePace(1)} />
       <GlyphButton name="close" label={t("停止自动阅读")} onPress={stopAutoRead} />
     </View>
   );
