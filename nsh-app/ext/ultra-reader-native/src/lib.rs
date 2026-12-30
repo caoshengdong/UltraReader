@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use nsh_core::file_dialog::{FileFilter, OpenDialog};
+use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
@@ -365,6 +365,17 @@ impl Pdf {
             .map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
+    /// Shows the system's save dialog and writes `text` to the chosen file. Returns its path, or an
+    /// empty text when the reader chose none. `name` is suggested; `kind` names the file type.
+    pub async fn save(title: String, name: String, kind: String, extension: String, text: String) -> Result<String, String> {
+        let dialog = SaveDialog::new().title(title).file_name(name).filter(FileFilter::new(kind, [extension]));
+        let Some(path) = pick_save_path(dialog).await? else { return Ok(String::new()) };
+        blocking(move || {
+            std::fs::write(&path, text).map_err(|error| error.to_string())?;
+            Ok(path.to_string_lossy().into_owned())
+        }).await.map_err(|error| error.to_string())?
+    }
+
     /// Whether there is still a file at `path`.
     pub async fn exists(path: String) -> Result<bool, String> {
         blocking(move || PathBuf::from(path).is_file()).await.map_err(|error| error.to_string())
@@ -445,7 +456,13 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())
     }
 
-    /// Sets how books are laid out, from `{"fontSize", "lineHeight", "margin", "family", "justify"}`
+    /// Returns the font families a book can be set in as JSON: `[{name, native, east}]`.
+    pub async fn fonts() -> Result<String, String> {
+        blocking(books::fonts).await.map_err(|error| error.to_string())
+    }
+
+    /// Sets how books are laid out, from `{"fontSize", "lineHeight", "margin", "family", "font",
+    /// "justify", "paragraphGap", "indent", "letterSpacing", "weight"}`
     /// as JSON (sizes in points, `family` is `serif` or `sans`), and lays the open book out anew.
     /// Returns its new page sizes, outline and `places` as JSON, or an empty text when no book changed.
     pub async fn typeset(settings: String) -> Result<String, String> {

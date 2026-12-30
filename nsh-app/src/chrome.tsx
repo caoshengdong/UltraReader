@@ -20,6 +20,7 @@ import {
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
 import { closeSearch, openSearch, searchOpen } from "./search";
+import { TypesetSection } from "./typesetting";
 import { ProgressLine } from "./status";
 import { statsOpen } from "./stats";
 import { Logo } from "./logo";
@@ -222,7 +223,7 @@ export function DocumentTabs() {
   );
 }
 
-function Section(props: { title: string; children?: ViewProps["children"] }) {
+export function Section(props: { title: string; children?: ViewProps["children"] }) {
   return (
     <View class="gap-2 border-b border-border px-4 py-4">
       <Caption>{props.title}</Caption>
@@ -232,58 +233,6 @@ function Section(props: { title: string; children?: ViewProps["children"] }) {
 }
 
 /** The reading settings, beside the document so that every change shows at once. */
-/** How the open book is set: its pages are made anew whenever one of these changes. */
-function TypesetSection() {
-  const size = () => typeset().fontSize;
-  const step = (by: number) => {
-    const next = FONT_SIZES[FONT_SIZES.indexOf(size()) + by];
-    if (next !== undefined)
-      void setTypeset({ fontSize: next });
-  };
-  return (
-    <Section title={t("排版")}>
-      <View class="flex-row items-center justify-between">
-        <Text class="text-sm text-foreground">{t("字号 {0}", size())}</Text>
-        <View class="flex-row gap-2">
-          <Button label="A−" accessibilityLabel={t("减小字号")} size="small" disabled={size() === FONT_SIZES[0]} onPress={() => step(-1)} />
-          <Button label="A+" accessibilityLabel={t("增大字号")} size="small" disabled={size() === FONT_SIZES.at(-1)} onPress={() => step(1)} />
-        </View>
-      </View>
-      <Sideways>
-        <Tabs
-          variant="segmented" accessibilityLabel={t("行距")} value={`${typeset().lineHeight}`}
-          onChange={({ value }) => void setTypeset({ lineHeight: Number(value) })}
-        >
-          <Tab value={`${LINE_HEIGHTS[0]}`} label={t("行距：紧凑")} />
-          <Tab value={`${LINE_HEIGHTS[1]}`} label={t("适中")} />
-          <Tab value={`${LINE_HEIGHTS[2]}`} label={t("宽松")} />
-        </Tabs>
-      </Sideways>
-      <Sideways>
-        <Tabs
-          variant="segmented" accessibilityLabel={t("页边距")} value={`${typeset().margin}`}
-          onChange={({ value }) => void setTypeset({ margin: Number(value) })}
-        >
-          <Tab value={`${MARGINS[0]}`} label={t("页边距：窄")} />
-          <Tab value={`${MARGINS[1]}`} label={t("中")} />
-          <Tab value={`${MARGINS[2]}`} label={t("宽")} />
-        </Tabs>
-      </Sideways>
-      <Sideways>
-        <Tabs
-          variant="segmented" accessibilityLabel={t("字体")} value={typeset().family}
-          onChange={({ value }) => void setTypeset({ family: value === "sans" ? "sans" : "serif" })}
-        >
-          <Tab value="serif" label={t("衬线字体")} />
-          <Tab value="sans" label={t("无衬线字体")} />
-        </Tabs>
-      </Sideways>
-      <Switch label={t("两端对齐")} checked={typeset().justify} onChange={({ checked }) => void setTypeset({ justify: checked })} />
-      <Caption>{typesetting() ? t("正在重新排版…") : t("对所有电子书生效；书签和高亮会跟着文字移动。")}</Caption>
-    </Section>
-  );
-}
-
 export function SettingsPanel() {
   const win = currentWindow();
   const fullScreen = () => win.state()?.mode === "fullScreen";

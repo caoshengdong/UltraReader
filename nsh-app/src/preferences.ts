@@ -1,8 +1,8 @@
 import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, remember, VIEW_MODES } from "./library";
 import {
-  currentPage, documentId, documentPath, documentTitle, fitMode, FONT_SIZES, LINE_HEIGHTS, MARGINS, pageColors, pageLayout,
-  pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, zoom,
+  currentPage, documentId, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
+  pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
@@ -19,6 +19,11 @@ function knownTypeset(saved: Partial<TypesetSettings> | null): TypesetSettings {
     lineHeight: one(saved?.lineHeight, LINE_HEIGHTS, TYPESET_DEFAULT.lineHeight),
     margin: one(saved?.margin, MARGINS, TYPESET_DEFAULT.margin),
     family: one(saved?.family, ["serif", "sans"], TYPESET_DEFAULT.family),
+    font: typeof saved?.font === "string" ? saved.font.slice(0, 200) : "",
+    paragraphGap: one(saved?.paragraphGap, PARAGRAPH_GAPS, TYPESET_DEFAULT.paragraphGap),
+    indent: one(saved?.indent, INDENTS, TYPESET_DEFAULT.indent),
+    letterSpacing: one(saved?.letterSpacing, LETTER_SPACINGS, TYPESET_DEFAULT.letterSpacing),
+    weight: one(saved?.weight, WEIGHTS, TYPESET_DEFAULT.weight),
     justify: one(saved?.justify, [true, false], TYPESET_DEFAULT.justify),
   };
 }

@@ -254,8 +254,9 @@ fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u3
 }
 
 /// Sets how books are laid out from now on, from
-/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "justify"}`, and lays the open
-/// book out anew. Returns whether the layout of the open book changed.
+/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
+/// "indent", "letterSpacing", "weight"}`, and lays the open book out anew. `null` for the room between
+/// paragraphs and before them is what the language of the book has. Returns whether the layout of the open book changed.
 pub fn typeset(wanted: &Value) -> bool {
     let mut next = Settings::default();
     let number = |name: &str, low: f32, high: f32, default: f32| {
@@ -266,6 +267,11 @@ pub fn typeset(wanted: &Value) -> bool {
     next.margin = number("margin", 8.0, 120.0, next.margin);
     next.family = if wanted["family"] == "sans" { Family::Sans } else { Family::Serif };
     next.justify = wanted["justify"].as_bool().unwrap_or(next.justify);
+    next.font = wanted["font"].as_str().unwrap_or_default().to_owned();
+    next.paragraph_gap = wanted["paragraphGap"].as_f64().map(|gap| (gap as f32).clamp(0.0, 3.0));
+    next.indent = wanted["indent"].as_f64().map(|indent| (indent as f32).clamp(0.0, 6.0));
+    next.letter_spacing = number("letterSpacing", 0.0, 0.5, next.letter_spacing);
+    next.weight = number("weight", 0.0, 0.08, next.weight);
     let changed = settings() != next;
     *SETTINGS.lock().unwrap() = Some(next.clone());
     let Some(open) = current().filter(|_| changed) else {
@@ -282,6 +288,14 @@ pub fn typeset(wanted: &Value) -> bool {
     remember(&again);
     *OPEN.lock().unwrap() = Some(again);
     true
+}
+
+/// `[{"name", "native", "east"}]`: the families of this system a book can be set in.
+pub fn fonts() -> String {
+    let fonts: Vec<Value> = ultra_typeset::installed_fonts().iter()
+        .map(|font| json!({"name": font.name, "native": font.native, "east": font.east}))
+        .collect();
+    Value::from(fonts).to_string()
 }
 
 #[cfg(test)]

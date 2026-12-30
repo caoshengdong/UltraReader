@@ -883,3 +883,70 @@ fn a_typeset_is_shared_between_threads() {
     }
     let _ = NoPictures;
 }
+
+#[test]
+fn the_type_follows_the_settings() {
+    let text = "A line of words that is long enough to be broken into a few lines on a page of this width, and then some.";
+    let book = || Arc::new(one_section(vec![Block::paragraph(text), Block::paragraph(text), Block::paragraph(text)]));
+    let set = |change: &dyn Fn(&mut Settings)| {
+        let mut settings = Settings { justify: false, ..Settings::default() };
+        change(&mut settings);
+        Typeset::new(book(), settings)
+    };
+    // The left edge of the line at a place, and its top.
+    let first = |typeset: &Typeset, block: u32| {
+        let from = Place { section: 0, block, offset: 0 };
+        typeset.rects_between(from, Place { offset: 1, ..from })[0].1[0]
+    };
+    let usual = set(&|_| ());
+    let apart = set(&|settings| settings.paragraph_gap = Some(1.0));
+    assert_eq!(first(&usual, 0).y, first(&apart, 0).y);
+    assert!(first(&apart, 1).y > first(&usual, 1).y + 0.02);
+    let indented = set(&|settings| settings.indent = Some(2.0));
+    assert!((first(&indented, 0).x - first(&usual, 0).x - 2.0 * 11.5 / 420.0).abs() < 0.001);
+    let flush = set(&|settings| settings.indent = Some(0.0));
+    assert_eq!(first(&flush, 1).x, first(&usual, 0).x);
+    assert!(first(&usual, 1).x > first(&flush, 1).x);
+
+    // Letters apart: the same text, and its first word is wider.
+    let word = |typeset: &Typeset| {
+        let from = Place { section: 0, block: 0, offset: 2 };
+        typeset.rects_between(from, Place { offset: 6, ..from })[0].1[0].width
+    };
+    let spaced = set(&|settings| settings.letter_spacing = 0.1);
+    assert!((word(&spaced) - word(&usual) - 4.0 * 1.15 / 420.0).abs() < 0.002, "{} {}", word(&spaced), word(&usual));
+    assert_eq!(squeezed(&spaced.page_text(0)), squeezed(&usual.page_text(0)));
+
+    // Heavier type is darker, on the same lines.
+    let ink = |typeset: &Typeset| {
+        typeset.render(0, 420, 595, &Colors::LIGHT).chunks(4).map(|pixel| 255 - pixel[0] as u64).sum::<u64>()
+    };
+    let heavy = set(&|settings| settings.weight = 0.03);
+    assert_eq!(first(&heavy, 2), first(&usual, 2));
+    assert!(ink(&heavy) > ink(&usual) * 110 / 100, "{} {}", ink(&heavy), ink(&usual));
+}
+
+#[test]
+fn a_font_is_chosen_by_its_name() {
+    let fonts = ultra_typeset::installed_fonts();
+    assert!(fonts.windows(2).all(|pair| pair[0].name < pair[1].name));
+    assert!(fonts.iter().all(|font| !font.name.starts_with('.')));
+    let book = || Arc::new(one_section(vec![Block::paragraph("Words set in one font or another, and 中文。")]));
+    let drawn = |font: &str| {
+        let typeset = Typeset::new(book(), Settings { font: font.into(), ..Settings::default() });
+        assert!(typeset.page_text(0).contains("Words set"));
+        typeset.render(0, 420, 595, &Colors::LIGHT)
+    };
+    let usual = drawn("");
+    // A font that is not there leaves everything as it is.
+    assert_eq!(drawn("No Such Font At All"), usual);
+    let mut looks: Vec<Vec<u8>> = Vec::new();
+    for font in fonts.iter().filter(|font| !font.east).take(6) {
+        let look = drawn(&font.name);
+        if !looks.contains(&look) {
+            looks.push(look);
+        }
+    }
+    println!("{} fonts, {} looks", fonts.len(), looks.len());
+    assert!(fonts.iter().filter(|font| !font.east).count() < 6 || looks.len() > 1);
+}

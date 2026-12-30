@@ -22,7 +22,7 @@ mod render;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub use fonts::Family;
+pub use fonts::{Family, InstalledFont};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -36,13 +36,37 @@ pub struct Settings {
     /// Line height as a multiple of the type size. Default 1.55.
     pub line_height: f32,
     pub family: Family,
+    /// A family installed on this system, for every writing it has letters of; `family` sets the
+    /// rest. Default empty: `family` sets everything. [`installed_fonts`] tells the names.
+    pub font: String,
     /// Lines end flush on both sides. Default true.
     pub justify: bool,
+    /// Room between paragraphs, as a multiple of the line height. Default: as the language has it.
+    pub paragraph_gap: Option<f32>,
+    /// How far the first line of a paragraph stands in, in ems. Default: as the language has it.
+    pub indent: Option<f32>,
+    /// Added after every letter, in ems. Default 0.
+    pub letter_spacing: f32,
+    /// How much thicker the strokes are drawn, in ems. The lines stay as they are. Default 0.
+    pub weight: f32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { page_width: 420.0, page_height: 595.0, margin: 42.0, font_size: 11.5, line_height: 1.55, family: Family::Serif, justify: true }
+        Self {
+            page_width: 420.0,
+            page_height: 595.0,
+            margin: 42.0,
+            font_size: 11.5,
+            line_height: 1.55,
+            family: Family::Serif,
+            font: String::new(),
+            justify: true,
+            paragraph_gap: None,
+            indent: None,
+            letter_spacing: 0.0,
+            weight: 0.0,
+        }
     }
 }
 
@@ -148,6 +172,12 @@ enum Content {
 /// `simplified chinese`, `traditional chinese`, `japanese`, `korean` and `mono`.
 pub fn font_families(family: Family) -> Vec<(&'static str, String)> {
     fonts::fonts().report(family)
+}
+
+/// The families of this system that text can be set in, by name. It reads every font: ask from a
+/// thread that may wait. The answer is kept.
+pub fn installed_fonts() -> &'static [InstalledFont] {
+    fonts::fonts().installed()
 }
 
 impl Typeset {

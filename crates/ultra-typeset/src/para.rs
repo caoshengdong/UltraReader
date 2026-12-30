@@ -55,6 +55,8 @@ pub(crate) struct Spec<'a> {
     pub square: bool,
     /// Preformatted: spaces and line breaks are kept, and a line holds as much as fits.
     pub keep_spaces: bool,
+    /// Added after every letter.
+    pub letter_spacing: f32,
     pub language: Option<&'a rustybuzz::Language>,
     pub language_key: u64,
 }
@@ -98,7 +100,7 @@ struct Run {
 
 struct Shaper {
     buffer: Option<rustybuzz::UnicodeBuffer>,
-    plans: HashMap<(u32, u32, bool, u64), rustybuzz::ShapePlan>,
+    plans: HashMap<(u32, u32, bool, u64, bool), rustybuzz::ShapePlan>,
 }
 
 thread_local! {
@@ -319,6 +321,7 @@ impl Para<'_> {
         });
         let hb_script = tag.and_then(rustybuzz::Script::from_iso15924_tag);
         let direction = if rtl { rustybuzz::Direction::RightToLeft } else { rustybuzz::Direction::LeftToRight };
+        let spaced = self.spec.letter_spacing > 0.0;
         let scale = size / face.upem;
         let first_unit = self.units.len();
         SHAPER.with(|shaper| {
@@ -332,17 +335,20 @@ impl Para<'_> {
             if let Some(language) = self.spec.language {
                 buffer.set_language(language.clone());
             }
-            let key = (font.face, hb_script.map_or(0, |s| s.tag().as_u32()), rtl, self.spec.language_key);
+            let key = (font.face, hb_script.map_or(0, |s| s.tag().as_u32()), rtl, self.spec.language_key, spaced);
             let language = self.spec.language;
+            // Letters that stand apart are not drawn as one.
+            let apart = [b"liga", b"clig"].map(|tag| rustybuzz::Feature::new(ttf_parser::Tag::from_bytes(tag), 0, ..));
+            let features: &[rustybuzz::Feature] = if spaced { &apart } else { &[] };
             let plan = shaper
                 .plans
                 .entry(key)
-                .or_insert_with(|| rustybuzz::ShapePlan::new(&face.hb, direction, hb_script, language, &[]));
+                .or_insert_with(|| rustybuzz::ShapePlan::new(&face.hb, direction, hb_script, language, features));
             // A buffer whose script is not set guesses one, and the plan must be for that one.
             let output = if hb_script.is_some() {
                 rustybuzz::shape_with_plan(&face.hb, plan, buffer)
             } else {
-                rustybuzz::shape(&face.hb, &[], buffer)
+                rustybuzz::shape(&face.hb, features, buffer)
             };
             let infos = output.glyph_infos();
             let positions = output.glyph_positions();
@@ -591,6 +597,15 @@ impl Para<'_> {
         self.space_widths = Vec::with_capacity(count + 1);
         self.gaps = Vec::with_capacity(count + 1);
         self.visible = Vec::with_capacity(count + 1);
+        if self.spec.letter_spacing > 0.0 && !self.bidi {
+            for unit in &mut self.units {
+                if unit.flags & (BLANK | PICTURE) == 0 && unit.width > 0.0 {
+                    unit.width += self.spec.letter_spacing;
+                    // Not after the last letter of a line.
+                    unit.trim_end += self.spec.letter_spacing;
+                }
+            }
+        }
         let (mut width, mut spaces, mut space_width, mut gaps, mut visible) = (0.0f32, 0u32, 0.0f32, 0u32, 0u32);
         for index in 0..=count {
             self.widths.push(width);

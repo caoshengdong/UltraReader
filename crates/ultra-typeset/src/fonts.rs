@@ -39,6 +39,31 @@ impl Region {
     }
 }
 
+/// What the reader chose to set text in: a family of the stacks below, and before it one by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Choice {
+    pub family: Family,
+    /// 0 for none, else one more than its place among the names that were asked for.
+    font: u32,
+}
+
+impl From<Family> for Choice {
+    fn from(family: Family) -> Self {
+        Self { family, font: 0 }
+    }
+}
+
+/// A family of the system that text can be set in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstalledFont {
+    /// What [`crate::Settings::font`] names it by.
+    pub name: String,
+    /// Its name in its own language, or empty.
+    pub native: String,
+    /// It has Chinese, Japanese or Korean letters.
+    pub east: bool,
+}
+
 const SERIF_LATIN: &[&str] = &["Georgia", "Times New Roman", "Noto Serif", "DejaVu Serif", "Liberation Serif"];
 const SERIF_SC: &[&str] = &["Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "AR PL UMing CN"];
 const SERIF_TC: &[&str] = &["Songti TC", "Noto Serif CJK TC", "Source Han Serif TC", "AR PL UMing TW"];
@@ -301,7 +326,7 @@ impl Chosen {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct StackKey {
-    family: Family,
+    choice: Choice,
     mono: bool,
     bold: bool,
     italic: bool,
@@ -320,6 +345,8 @@ pub(crate) struct Fonts {
     /// For every face of `order`, which runs of 256 characters it has any of: made when a
     /// character is first looked for outside the stacks.
     coverage: OnceLock<Vec<[u64; BLOCKS]>>,
+    names: Mutex<Vec<String>>,
+    installed: OnceLock<Vec<InstalledFont>>,
 }
 
 /// By face and whether its bold is asked for: the face and whether it is that bold.
@@ -398,6 +425,8 @@ impl Fonts {
             fallback: RwLock::default(),
             order: order.into_iter().map(|(_, id)| id).collect(),
             coverage: OnceLock::new(),
+            names: Mutex::default(),
+            installed: OnceLock::new(),
         }
     }
 
@@ -473,8 +502,57 @@ impl Fonts {
         found
     }
 
-    pub(crate) fn stack(&self, family: Family, mono: bool, bold: bool, italic: bool) -> Arc<Stack> {
-        let key = StackKey { family, mono, bold, italic };
+    pub(crate) fn choice(&self, family: Family, font: &str) -> Choice {
+        let font = font.trim();
+        if font.is_empty() {
+            return family.into();
+        }
+        let mut names = self.names.lock().unwrap_or_else(|e| e.into_inner());
+        let index = names.iter().position(|name| name == font).unwrap_or_else(|| {
+            names.push(font.to_owned());
+            names.len() - 1
+        });
+        Choice { family, font: index as u32 + 1 }
+    }
+
+    pub(crate) fn installed(&self) -> &[InstalledFont] {
+        self.installed.get_or_init(|| {
+            // One face speaks for its family. The database is not held while the fonts are read.
+            let mut found = std::collections::BTreeMap::new();
+            {
+                let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+                for face in db.faces() {
+                    let Some((name, _)) = face.families.first() else { continue };
+                    // A name with a point is the system's own, not for others to use.
+                    if name.starts_with('.') || name.contains("LastResort") || name.contains("Emoji") || found.contains_key(name) {
+                        continue;
+                    }
+                    let native = face.families.iter().map(|(name, _)| name).find(|name| !name.is_ascii()).cloned().unwrap_or_default();
+                    found.insert(name.clone(), (face.id, native));
+                }
+            }
+            let read: Vec<_> = found.into_iter().collect();
+            use rayon::prelude::*;
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            read.into_par_iter()
+                .filter_map(|(name, (id, native))| {
+                    let (latin, east) = db.with_face_data(id, |data, index| {
+                        let face = ttf_parser::Face::parse(data, index).ok()?;
+                        let has = |c| face.glyph_index(c).is_some();
+                        // A font of signs may keep them where the letters are.
+                        let letters = !face.tables().cmap.is_some_and(|cmap| cmap.subtables.into_iter().all(|table| !table.is_unicode()));
+                        Some((letters && has('a') && has('e'), has('一') || has('あ') || has('가')))
+                    })??;
+                    (latin || east).then_some(InstalledFont { name, native, east })
+                })
+                .collect()
+        })
+    }
+
+    pub(crate) fn stack(&self, choice: impl Into<Choice>, mono: bool, bold: bool, italic: bool) -> Arc<Stack> {
+        let choice = choice.into();
+        let family = choice.family;
+        let key = StackKey { choice, mono, bold, italic };
         if let Some(stack) = self.stacks.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return stack.clone();
         }
@@ -500,12 +578,24 @@ impl Fonts {
             fonts.extend(self.family(if serif { b } else { a }, bold, italic, false));
             fonts
         };
+        // The font chosen by name goes before the others, for the writings it has: the marks that
+        // Latin and Chinese share come from one of the font around them.
+        let named = choice.font.checked_sub(1).filter(|_| !mono).and_then(|index| {
+            self.names.lock().unwrap_or_else(|e| e.into_inner()).get(index as usize).cloned()
+        });
+        let named = |letter: char, slant: bool, others: Vec<Font>| {
+            let Some(name) = named.as_deref() else { return others };
+            let mut fonts = self.family(&[name], bold, italic, slant);
+            fonts.retain(|font| self.face(font.face).is_some_and(|face| face.has(letter)));
+            fonts.extend(others);
+            fonts
+        };
         let stack = Arc::new(Stack {
-            latin,
-            simplified: pick(SERIF_SC, SANS_SC),
-            traditional: pick(SERIF_TC, SANS_TC),
-            japanese: pick(SERIF_JP, SANS_JP),
-            korean: pick(SERIF_KR, SANS_KR),
+            latin: named('a', true, latin),
+            simplified: named('这', false, pick(SERIF_SC, SANS_SC)),
+            traditional: named('這', false, pick(SERIF_TC, SANS_TC)),
+            japanese: named('の', false, pick(SERIF_JP, SANS_JP)),
+            korean: named('한', false, pick(SERIF_KR, SANS_KR)),
             bold,
             italic,
             chosen: Chosen::new(),

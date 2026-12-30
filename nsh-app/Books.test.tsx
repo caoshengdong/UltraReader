@@ -3,6 +3,8 @@ import type { App } from "nsh/test";
 import { headless, openFixture } from "./src/test-support";
 import type { KnownDocument } from "./src/library";
 import type { DocumentNotes } from "./src/notes";
+import type { TypesetSettings } from "./src/types";
+import { Pdf } from "ultra-reader-native";
 
 /** What the reader keeps of the open book. How many pages a book has depends on the fonts of the computer. */
 const kept = (app: App, title: string) =>
@@ -93,4 +95,28 @@ headless("a broken book says so and leaves the open document alone", async () =>
   expect(app.count("第 1 页，共 2 页")).toBe(1);
   await app.dropFiles("id:app", ["file:///nowhere/picture.png"]);
   await app.waitFor("text:请拖入电子书或 PDF 文件");
+});
+
+headless("a book is set in any installed font, with spacing to taste", async () => {
+  const app = await openFixture("books/sample.epub", { width: 1100, height: 800 });
+  await app.waitFor("第 1 页");
+  const set = () => JSON.parse(app.storage().reading ?? "{}").typeset as TypesetSettings;
+  await app.press("阅读设置");
+  await app.waitFor("text:排版");
+  await app.press("更多排版选项");
+  const pages = await pageCount(app, BOOK);
+  await app.press("一行");
+  await app.press("两字");
+  await app.press("稍粗");
+  await app.press("特宽");
+  await app.waitUntil(() => set()?.letterSpacing === 0.1);
+  expect([set().paragraphGap, set().indent, set().weight]).toEqual([1, 2, 0.012]);
+  await app.waitUntil(() => (kept(app, BOOK)?.pageCount ?? 0) >= pages);
+  const fonts = JSON.parse(await Pdf.fonts()) as { name: string }[];
+  const font = fonts.find(({ name }) => /^(Georgia|DejaVu Sans|Noto Sans)$/.test(name)) ?? fonts[0];
+  await app.type("已安装的字体", font.name);
+  await app.press(`text:${font.name} >> nth=0`);
+  await app.waitUntil(() => set().font === font.name);
+  await app.press("恢复默认排版");
+  await app.waitUntil(() => set().font === "" && set().indent === null && set().weight === 0);
 });

@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use rayon::prelude::*;
 
 use crate::chars;
-use crate::fonts::{Family, Region, fonts};
+use crate::fonts::{Choice, Region, fonts};
 use crate::model::{Align, Block, BlockKind, Book, Script};
 use crate::page::{Fill, Line, Page, PlacedPicture, Tone};
 use crate::para::{self, Flow, Piece, Spec};
@@ -27,8 +27,11 @@ pub(crate) struct Geometry {
     pub size: f32,
     /// From one base line of the body to the next.
     pub leading: f32,
-    pub family: Family,
+    pub choice: Choice,
     pub justify: bool,
+    pub paragraph_gap: Option<f32>,
+    pub indent: Option<f32>,
+    pub letter_spacing: f32,
 }
 
 impl Geometry {
@@ -50,8 +53,11 @@ impl Geometry {
             text_height: page_height - 2.0 * top,
             size,
             leading: size * sane(settings.line_height, 1.55, 0.8, 5.0),
-            family: settings.family,
+            choice: fonts().choice(settings.family, &settings.font),
             justify: settings.justify,
+            paragraph_gap: settings.paragraph_gap.map(|gap| sane(gap, 0.0, 0.0, 5.0)),
+            indent: settings.indent.map(|indent| sane(indent, 0.0, 0.0, 10.0)),
+            letter_spacing: sane(settings.letter_spacing, 0.0, 0.0, 1.0),
         }
     }
 }
@@ -285,14 +291,14 @@ impl Setter<'_> {
 
     /// Where the base line is in a line of this height, for type of this size.
     fn baseline(&self, mono: bool, size: f32, line_height: f32) -> f32 {
-        let stack = fonts().stack(self.geometry.family, mono, false, false);
+        let stack = fonts().stack(self.geometry.choice, mono, false, false);
         let (ascent, descent) = stack.primary(false).map_or((0.9, 0.25), |face| (face.ascent, face.descent));
         (line_height - (ascent + descent) * size) / 2.0 + ascent * size
     }
 
     /// The pieces a block's spans make, in type of `size`.
     fn pieces(&self, block: &Block, size: f32, bold: bool, mono: bool, line_height: f32) -> Vec<Piece> {
-        let family = self.geometry.family;
+        let choice = self.geometry.choice;
         let mut pieces = Vec::with_capacity(block.spans.len());
         let mut at = 0;
         for (index, span) in block.spans.iter().enumerate() {
@@ -300,7 +306,7 @@ impl Setter<'_> {
             at = range.end;
             let code = mono || span.code;
             let bold = bold || span.bold;
-            let stack = fonts().stack(family, code, bold, span.italic);
+            let stack = fonts().stack(choice, code, bold, span.italic);
             let mut piece_size = if span.code && !mono { size * 0.88 } else { size };
             let mut rise = 0.0;
             match span.script {
@@ -397,7 +403,7 @@ impl Setter<'_> {
             inset: 0.0,
         };
         let step = em * 1.5;
-        let paragraph_gap = if east { leading * 0.25 } else { 0.0 };
+        let paragraph_gap = g.paragraph_gap.map_or(if east { leading * 0.25 } else { 0.0 }, |gap| leading * gap);
         // The room between this block and its neighbours of another kind.
         let apart = |group: Group| match group {
             Group::Paragraph | Group::Heading | Group::Break => 0.0,
@@ -516,7 +522,9 @@ impl Setter<'_> {
         };
         let mut indent = 0.0;
         if plain && block.align == Align::Auto {
-            if east {
+            if let Some(chosen) = g.indent {
+                indent = size * chosen;
+            } else if east {
                 indent = size * 2.0;
             } else {
                 let opens = match before {
@@ -534,7 +542,7 @@ impl Setter<'_> {
         // What stands before a list item hangs to the left of its text.
         let mut marker = Vec::new();
         if listed {
-            let stack = fonts().stack(g.family, false, false, false);
+            let stack = fonts().stack(g.choice, false, false, false);
             let piece = Piece { range: 0..block.marker.len(), stack, size, rise: 0.0, underline: None, strike: None, link: None, picture: None };
             let spec = Spec {
                 left: 0.0,
@@ -547,6 +555,7 @@ impl Setter<'_> {
                 region: self.region,
                 square,
                 keep_spaces: true,
+                letter_spacing: 0.0,
                 language: self.language.as_ref(),
                 language_key: self.language_key,
             };
@@ -575,6 +584,7 @@ impl Setter<'_> {
             region: self.region,
             square,
             keep_spaces: code,
+            letter_spacing: if code { 0.0 } else { g.letter_spacing * size },
             language: self.language.as_ref(),
             language_key: self.language_key,
         };

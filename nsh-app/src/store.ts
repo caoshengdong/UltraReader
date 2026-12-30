@@ -21,11 +21,15 @@ export const documentPath = signal("");
 export const documentKind = signal<DocumentKind>("pdf");
 /** For a book: the place in its text that each page starts with. */
 export const pagePlaces = signal<string[]>([]);
-export const TYPESET_DEFAULT: TypesetSettings = { fontSize: 11.5, lineHeight: 1.55, margin: 42, family: "serif", justify: true };
+export const TYPESET_DEFAULT: TypesetSettings = { fontSize: 11.5, lineHeight: 1.55, margin: 42, family: "serif", font: "", justify: true, paragraphGap: null, indent: null, letterSpacing: 0, weight: 0 };
 /** What the reader chooses among. */
 export const FONT_SIZES = [8, 9, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28];
 export const LINE_HEIGHTS = [1.35, 1.55, 1.8];
 export const MARGINS = [28, 42, 60];
+export const PARAGRAPH_GAPS = [null, 0, 0.5, 1];
+export const INDENTS = [null, 0, 1, 2];
+export const LETTER_SPACINGS = [0, 0.03, 0.06, 0.1];
+export const WEIGHTS = [0, 0.012, 0.024, 0.04];
 /** How books are laid out. */
 export const typeset = signal<TypesetSettings>(TYPESET_DEFAULT);
 /** What has to follow a new layout of the open book, such as the places of what a search found. */

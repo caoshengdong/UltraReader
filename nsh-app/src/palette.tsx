@@ -8,6 +8,7 @@ import { settingsOpen } from "./chrome";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import { recentDocuments } from "./library";
 import { openHints } from "./links";
+import { exportNotes } from "./notebook";
 import { notes } from "./notes";
 import { copySelection, highlightSelection, selectShownPages } from "./reader";
 import { openSearch, setQuery } from "./search";
@@ -28,6 +29,7 @@ export interface Command {
 }
 
 const reading = () => pages().length > 0;
+const hasNotes = () => notes().bookmarks.length + notes().highlights.length > 0;
 
 function toggleFullScreen() {
   const win = currentWindow();
@@ -74,12 +76,15 @@ export const COMMANDS: Command[] = [
     }),
   },
   {
-    title: tr("查看笔记"), when: () => notes().bookmarks.length + notes().highlights.length > 0,
+    title: tr("查看笔记"), when: hasNotes,
     run: () => batch(() => {
       showSidebar.set(true);
       sidebarTab.set("notes");
     }),
   },
+  { title: tr("导出笔记为 Markdown…"), run: () => void exportNotes("md"), when: hasNotes },
+  { title: tr("导出笔记为 HTML…"), run: () => void exportNotes("html"), when: hasNotes },
+  { title: tr("导出笔记为 CSV…"), run: () => void exportNotes("csv"), when: hasNotes },
   { title: tr("切换全屏"), shortcut: "mod-shift-f", run: toggleFullScreen },
   { title: tr("PDF 顺时针旋转"), shortcut: "r", run: rotateClockwise, when: reading },
   { title: tr("PDF 逆时针旋转"), shortcut: "shift-r", run: rotateCounterclockwise, when: reading },

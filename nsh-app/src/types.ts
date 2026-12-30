@@ -30,7 +30,15 @@ export interface TypesetSettings {
   lineHeight: number;
   margin: number;
   family: "serif" | "sans";
+  /** An installed font by its name, or an empty text for the ones `family` stands for. */
+  font: string;
   justify: boolean;
+  /** Room between paragraphs in lines, and before them in ems; `null` as the language of the book has it. */
+  paragraphGap: number | null;
+  indent: number | null;
+  /** Room after every letter, and how much thicker the strokes are, in ems. */
+  letterSpacing: number;
+  weight: number;
 }
 
 /** Where the notes of a book are once it is laid out anew. Pages count from 0. */

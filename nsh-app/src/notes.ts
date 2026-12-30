@@ -15,6 +15,11 @@ export const HIGHLIGHT_PAINT: Record<HighlightColor, { mark: string; swatch: str
   blue: { mark: "#0a84ff55", swatch: "#0a84ff" },
 };
 
+/** How text is marked: with a color over it, a line under it or one through it. */
+export const HIGHLIGHT_STYLES = ["mark", "underline", "strike"] as const;
+export type HighlightStyle = typeof HIGHLIGHT_STYLES[number];
+export const STYLE_NAMES: Record<HighlightStyle, string> = { mark: tr("底色"), underline: tr("下划线"), strike: tr("删除线") };
+
 export interface Bookmark {
   /** From 0. */
   page: number;
@@ -32,6 +37,7 @@ export interface Highlight {
   rects: PageRect[];
   text: string;
   color: HighlightColor;
+  style: HighlightStyle;
   /** What the reader wrote about it, or an empty text. */
   note: string;
   createdAt: number;
@@ -57,6 +63,8 @@ let openId = "";
 export const notes = signal<DocumentNotes>(EMPTY);
 /** The color of the next highlight: the one used last. */
 export const highlightColor = signal<HighlightColor>("yellow");
+/** Likewise how the next text is marked. */
+export const highlightStyle = signal<HighlightStyle>("mark");
 
 const isRect = (rect: PageRect | null) => typeof rect === "object" && rect !== null &&
   [rect.x, rect.y, rect.width, rect.height].every((value) => Number.isFinite(value));
@@ -75,6 +83,7 @@ function complete(value: Partial<DocumentNotes> | null): DocumentNotes {
       .map((item) => ({
         id: item.id, page: item.page, rects: item.rects, text: item.text,
         color: HIGHLIGHT_COLORS.includes(item.color) ? item.color : "yellow",
+        style: HIGHLIGHT_STYLES.includes(item.style) ? item.style : "mark",
         note: typeof item.note === "string" ? item.note : "", createdAt: Number(item.createdAt) || 0,
         ...(typeof item.from === "string" && typeof item.to === "string" ? { from: item.from, to: item.to } : {}),
       })),
@@ -133,17 +142,18 @@ export function renameBookmark(page: number, title: string) {
 export const highlightsOn = (page: number) => notes().highlights.filter((item) => item.page === page);
 
 /** Marks text. `parts` are its rectangles on each of its pages. Returns the first highlight. */
-export function addHighlight(parts: SelectedPart[], text: string, color: HighlightColor) {
+export function addHighlight(parts: SelectedPart[], text: string, color: HighlightColor, style: HighlightStyle = highlightStyle()) {
   const now = Date.now();
   const added = parts.filter(({ rects }) => rects.length > 0).map(({ page, rects, from, to }, index): Highlight => ({
     id: `${now.toString(36)}-${index}-${Math.random().toString(36).slice(2, 8)}`,
     // The text is told once, with the first part.
-    page, rects, text: index === 0 ? text : "", color, note: "", createdAt: now,
+    page, rects, text: index === 0 ? text : "", color, style, note: "", createdAt: now,
     ...(from !== undefined && to !== undefined ? { from, to } : {}),
   }));
   if (added.length === 0)
     return undefined;
   highlightColor.set(color);
+  highlightStyle.set(style);
   change({
     ...notes(),
     highlights: [...notes().highlights, ...added].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y),
@@ -151,9 +161,11 @@ export function addHighlight(parts: SelectedPart[], text: string, color: Highlig
   return added[0];
 }
 
-export function updateHighlight(id: string, changes: Partial<Pick<Highlight, "color" | "note">>) {
+export function updateHighlight(id: string, changes: Partial<Pick<Highlight, "color" | "note" | "style">>) {
   if (changes.color)
     highlightColor.set(changes.color);
+  if (changes.style)
+    highlightStyle.set(changes.style);
   change({ ...notes(), highlights: notes().highlights.map((item) => item.id === id ? { ...item, ...changes } : item) });
 }
 
@@ -211,6 +223,31 @@ export function setCrop(crop: boolean) {
   change({ ...notes(), crop });
 }
 
+/** The part of a rectangle that a mark covers: all of it, or a line at its foot or through its middle. */
+export function markedPart(rect: PageRect, style: HighlightStyle): PageRect {
+  if (style === "mark")
+    return rect;
+  const height = Math.min(rect.height, Math.max(0.0012, rect.height * 0.09));
+  return { ...rect, y: rect.y + rect.height * (style === "underline" ? 0.95 : 0.55) - height / 2, height };
+}
+
+/** The highlights that have the words, in their text or in what was written about them, and one of the colors. */
+export function findNotes(items: DocumentNotes, text: string, colors: readonly HighlightColor[]) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const has = (...texts: string[]) => words.every((word) => texts.some((inside) => inside.toLowerCase().includes(word)));
+  return {
+    bookmarks: colors.length > 0 ? [] : items.bookmarks.filter((item) => has(item.title)),
+    highlights: items.highlights.filter((item) => item.text !== "" && (colors.length === 0 || colors.includes(item.color)) && has(item.text, item.note)),
+  };
+}
+
+export const EXPORT_FORMATS = [
+  { extension: "md", name: "Markdown" }, { extension: "html", name: "HTML" }, { extension: "csv", name: "CSV" }, { extension: "txt", name: tr("纯文本") },
+] as const;
+export type ExportFormat = typeof EXPORT_FORMATS[number]["extension"];
+
+const plain = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /** The bookmarks and highlights as Markdown, to paste somewhere else. */
 export function notesAsMarkdown(title: string) {
   const { bookmarks, highlights } = notes();
@@ -221,10 +258,64 @@ export function notesAsMarkdown(title: string) {
   if (marked.length > 0) {
     lines.push("", t("## 高亮"));
     for (const item of marked) {
-      lines.push("", `> ${item.text.replace(/\s+/g, " ").trim()}`, "", t("— 第 {0} 页", item.page + 1));
+      lines.push("", `> ${plain(item.text)}`, "", t("— 第 {0} 页", item.page + 1));
       if (item.note !== "")
         lines.push("", item.note);
     }
   }
   return `${lines.join("\n")}\n`;
+}
+
+const escaped = (text: string) => text.replace(/[&<>"]/g, (sign) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[sign] ?? sign);
+
+function notesAsHtml(title: string) {
+  const { bookmarks, highlights } = notes();
+  const style = (item: Highlight) => item.style === "mark" ? `background:${HIGHLIGHT_PAINT[item.color].mark}`
+    : `text-decoration:${item.style === "underline" ? "underline" : "line-through"} ${HIGHLIGHT_PAINT[item.color].swatch}`;
+  const parts = [`<h1>${escaped(title)}</h1>`];
+  if (bookmarks.length > 0) {
+    parts.push(`<h2>${escaped(t("书签"))}</h2>`, "<ul>",
+      ...bookmarks.map((item) => `<li>${escaped(item.title)} <small>${escaped(t("第 {0} 页", item.page + 1))}</small></li>`), "</ul>");
+  }
+  for (const item of highlights.filter(({ text }) => text !== "")) {
+    parts.push(`<blockquote><span style="${style(item)}">${escaped(plain(item.text))}</span> <small>${escaped(t("第 {0} 页", item.page + 1))}</small></blockquote>`);
+    if (item.note !== "")
+      parts.push(`<p>${escaped(item.note)}</p>`);
+  }
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${escaped(title)}</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:42em;margin:2em auto;padding:0 1em}blockquote{margin:1.2em 0 .4em;padding-left:1em;border-left:3px solid #ccc}small{color:#777}</style>
+</head><body>
+${parts.join("\n")}
+</body></html>
+`;
+}
+
+/** A cell of a table. A program for tables would take one that starts with = + - or @ for a formula. */
+const cell = (text: string) => `"${(/^[=+\-@\t]/.test(text) ? `'${text}` : text).replace(/"/g, "\"\"")}"`;
+
+function notesAsCsv() {
+  const { bookmarks, highlights } = notes();
+  const rows = [
+    [t("类型"), t("页码"), t("内容"), t("批注"), t("颜色"), t("日期")],
+    ...bookmarks.map((item) => [t("书签"), `${item.page + 1}`, item.title, "", "", new Date(item.createdAt).toISOString()]),
+    ...highlights.filter(({ text }) => text !== "").map((item) =>
+      [t(STYLE_NAMES[item.style]), `${item.page + 1}`, plain(item.text), item.note, t(HIGHLIGHT_NAMES[item.color]), new Date(item.createdAt).toISOString()]),
+  ];
+  // The mark at the start tells such a program that this is UTF-8.
+  return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+function notesAsText(title: string) {
+  const { bookmarks, highlights } = notes();
+  return `${[
+    title, "",
+    ...bookmarks.map((item) => `★ ${item.title} (${item.page + 1})`),
+    ...highlights.filter(({ text }) => text !== "").flatMap((item) => ["", `${plain(item.text)} (${item.page + 1})`, ...(item.note === "" ? [] : [`  — ${item.note}`])]),
+  ].join("\n")}\n`;
+}
+
+/** The bookmarks and highlights as a file of that kind. */
+export function notesAs(format: ExportFormat, title: string) {
+  return format === "md" ? notesAsMarkdown(title) : format === "html" ? notesAsHtml(title) : format === "csv" ? notesAsCsv() : notesAsText(title);
 }

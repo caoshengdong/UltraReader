@@ -14,12 +14,13 @@ import {
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
 import {
-  addHighlight, bookmarkOn, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, highlightColor, highlightsOn, notes,
-  notesAsMarkdown, removeHighlight, toggleBookmark, updateHighlight,
+  addHighlight, bookmarkOn, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, HIGHLIGHT_STYLES, highlightColor, highlightStyle,
+  highlightsOn, markedPart, notes, removeHighlight, STYLE_NAMES, updateHighlight,
 } from "./notes";
-import type { HighlightColor } from "./notes";
+import type { HighlightColor, HighlightStyle } from "./notes";
 import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PointedLink } from "./links";
+import { NotesList } from "./notebook";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
@@ -294,8 +295,8 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
     >
       {highlightsOn(props.index()).flatMap((item) => item.rects.map((rect) => (
         <Mark
-          rect={rect} testID={item.id === activeHighlight() ? "active-highlight" : "highlight"}
-          color={HIGHLIGHT_PAINT[item.color].mark}
+          rect={markedPart(rect, item.style)} testID={item.id === activeHighlight() ? "active-highlight" : "highlight"}
+          color={item.style === "mark" ? HIGHLIGHT_PAINT[item.color].mark : HIGHLIGHT_PAINT[item.color].swatch}
         />
       )))}
       {matchesOn(props.index()).flatMap(({ match, index }) => match.rects.map((rect, part) => (
@@ -321,6 +322,26 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   );
 }
 
+/** How the text is marked: over it, under it or through it. */
+function Styles(props: { chosen: () => HighlightStyle; onPick: (style: HighlightStyle) => void }) {
+  return (
+    <View class="flex-row items-center gap-1">
+      {HIGHLIGHT_STYLES.map((style) => (
+        <View
+          role="button" accessibilityLabel={t(STYLE_NAMES[style])} accessibilityState={{ selected: props.chosen() === style }}
+          class={`items-center justify-center hover:bg-accent ${props.chosen() === style ? "bg-accent" : ""}`}
+          style={{ width: 24, height: 24 }} onPress={() => props.onPick(style)}
+        >
+          <Text class="text-sm text-foreground" style={{
+            textDecorationLine: style === "underline" ? "underline" : style === "strike" ? "line-through" : "none",
+            backgroundColor: style === "mark" ? HIGHLIGHT_PAINT.yellow.mark : undefined, paddingHorizontal: 3,
+          }}>A</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Swatches(props: { chosen?: () => HighlightColor | undefined; label: (name: string) => string; onPick: (color: HighlightColor) => void }) {
   return (
     <View class="flex-row items-center gap-1">
@@ -341,6 +362,12 @@ function Swatches(props: { chosen?: () => HighlightColor | undefined; label: (na
 /** What can be done with the selected text or the pressed highlight, below the page. */
 function SelectionBar() {
   const highlight = () => notes().highlights.find((item) => item.id === activeHighlight());
+  /** A highlight over several pages is one to the reader. */
+  const changeAll = (changes: { color?: HighlightColor; style?: HighlightStyle }) => {
+    const createdAt = highlight()?.createdAt;
+    for (const item of notes().highlights.filter((other) => other.createdAt === createdAt))
+      updateHighlight(item.id, changes);
+  };
   /** The first part of a highlight over several pages has its text and its note. */
   const whole = () => notes().highlights.find((item) => item.createdAt === highlight()?.createdAt) ?? highlight();
   return (
@@ -349,6 +376,7 @@ function SelectionBar() {
         <If when={highlight() !== undefined} else={
           <View testID="selection-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
             <Button label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
+            <Styles chosen={highlightStyle} onPick={(style) => highlightStyle.set(style)} />
             <Swatches label={(name) => t("用{0}高亮", name)} onPick={highlightSelection} />
           </View>
         }>
@@ -357,14 +385,8 @@ function SelectionBar() {
             style={{ width: Math.min(420, readerSize().width - 32) }}
           >
             <View class="flex-row items-center gap-2">
-              <Swatches
-                chosen={() => highlight()?.color} label={(name) => t("改为{0}", name)}
-                onPick={(color) => {
-                  const createdAt = highlight()?.createdAt;
-                  for (const item of notes().highlights.filter((other) => other.createdAt === createdAt))
-                    updateHighlight(item.id, { color });
-                }}
-              />
+              <Swatches chosen={() => highlight()?.color} label={(name) => t("改为{0}", name)} onPick={(color) => changeAll({ color })} />
+              <Styles chosen={() => highlight()?.style ?? "mark"} onPick={(style) => changeAll({ style })} />
               <View class="flex-1" />
               <Button
                 label={t("复制")} icon="copy" variant="ghost" size="small"
@@ -539,66 +561,6 @@ function Thumbnails() {
   );
 }
 
-/** The reader's bookmarks and highlights. */
-function Notes() {
-  const rows = () => [
-    ...notes().bookmarks.map((bookmark) => ({ bookmark, highlight: undefined })),
-    ...notes().highlights.filter((item) => item.text !== "").map((highlight) => ({ bookmark: undefined, highlight })),
-  ];
-  return (
-    <View class="flex-1" style={{ minHeight: 0 }}>
-      <List
-        each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={44} contentClass="p-2 gap-1"
-        keyExtractor={(row) => row.bookmark ? `bookmark:${row.bookmark.page}` : `highlight:${row.highlight?.id}`}
-      >
-        {(row) => (
-          <If when={row().bookmark} else={
-            <ListItem
-              accessibilityLabel={t("高亮：{0}", row().highlight?.text ?? "")}
-              selected={row().highlight?.id === activeHighlight()}
-              onPress={() => {
-                jumpToPage((row().highlight?.page ?? 0) + 1);
-                activeHighlight.set(row().highlight?.id ?? "");
-              }}
-            >
-              <View class="self-stretch rounded-full" style={{ width: 3, backgroundColor: HIGHLIGHT_PAINT[row().highlight?.color ?? "yellow"].swatch }} />
-              <View class="flex-1 gap-1" style={{ minWidth: 0 }}>
-                <Text class="text-xs text-foreground" style={{ numberOfLines: 2 }}>{row().highlight?.text.replace(/\s+/g, " ") ?? ""}</Text>
-                <If when={(row().highlight?.note ?? "") !== ""}>
-                  <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 2 }}>{row().highlight?.note ?? ""}</Text>
-                </If>
-              </View>
-              <Caption>{`${(row().highlight?.page ?? 0) + 1}`}</Caption>
-            </ListItem>
-          }>
-            <ListItem
-              accessibilityLabel={t("书签：{0}", row().bookmark?.title ?? "")}
-              selected={currentSpread().includes(row().bookmark?.page ?? -1)}
-              onPress={() => jumpToPage((row().bookmark?.page ?? 0) + 1)}
-            >
-              <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 1 }}>{`★ ${row().bookmark?.title ?? ""}`}</Text>
-              <Caption>{`${(row().bookmark?.page ?? 0) + 1}`}</Caption>
-              <IconButton
-                icon="x" label={t("移除第 {0} 页的书签", (row().bookmark?.page ?? 0) + 1)}
-                onPress={() => toggleBookmark(row().bookmark?.page ?? -1, "")}
-              />
-            </ListItem>
-          </If>
-        )}
-      </List>
-      <View class="border-t border-border p-2">
-        <Button
-          label={t("复制全部笔记")} icon="copy" variant="ghost" size="small"
-          onPress={() => {
-            void Clipboard.writeText(notesAsMarkdown(documentTitle()));
-            toast({ id: "copied", title: t("笔记已复制"), description: t("Markdown 格式，可以粘贴到别处。"), kind: "success", timeout: 2000 });
-          }}
-        />
-      </View>
-    </View>
-  );
-}
-
 const hasNotes = () => notes().bookmarks.length > 0 || notes().highlights.length > 0;
 
 function Sidebar() {
@@ -624,7 +586,7 @@ function Sidebar() {
         </View>
       </If>
       <If when={shown() === "outline"}><Outline /></If>
-      <If when={shown() === "notes"}><Notes /></If>
+      <If when={shown() === "notes"}><NotesList /></If>
       <If when={shown() === "search"}><SearchResults /></If>
       <If when={shown() === "pages"}><Thumbnails /></If>
     </View>
