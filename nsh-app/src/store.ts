@@ -1,3 +1,4 @@
+import { answersOf } from "./answers";
 import { t, tn } from "./i18n";
 import { batch, computed, createAnimatedValue, reduceMotion, signal } from "nsh";
 import { windowState } from "nsh/desktop";
@@ -119,6 +120,11 @@ export const reopenLast = signal(false);
 export const pagePosition = signal(0);
 export const readerSize = signal({ width: 900, height: 700 });
 export const documentVersion = signal(0);
+/** The open PDF has fields to fill in. */
+export const hasForm = signal(false);
+/** Goes up each time something was filled in: the pages are drawn anew, and the document stays. */
+export const formEdits = signal(0);
+export const pageVersion = computed(() => documentVersion() + formEdits());
 export const loading = signal(false);
 export const documentError = signal("");
 export const shortcutsOpen = signal(false);
@@ -294,6 +300,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
   batch(() => {
     documentId.set(metadata.id);
     documentKind.set(metadata.kind ?? "pdf");
+    hasForm.set(metadata.form === true);
     pagePlaces.set(metadata.places ?? []);
     textOrigins.set(metadata.origins ?? []);
     documentPath.set(source.path);
@@ -410,18 +417,18 @@ export function openDocument(source: DocumentSource, password = "") {
 }
 
 /** Shows the open document anew, as its file is now. While the file cannot be read, it stays as it is. */
-export function reloadDocument() {
+export function reloadDocument(tell = true) {
   const path = documentPath();
   const id = documentId();
   if (id === "" || loading())
     return Promise.resolve();
   const generation = ++openGeneration;
   const open = (password: string) => showsText() ? Pdf.openText(path, password) : Pdf.open(path, password);
-  return inTurn(() => openInTurn({ path, open }, "", generation, id));
+  return inTurn(() => openInTurn({ path, open }, "", generation, id, tell));
 }
 
 /** `before` is the id of the document whose file was written anew. */
-async function openInTurn(source: DocumentSource, password: string, generation: number, before = "") {
+async function openInTurn(source: DocumentSource, password: string, generation: number, before = "", tell = true) {
   try {
     const remembered = password === "" ? sessionPasswords.get(source.path) ?? "" : "";
     const metadata = JSON.parse(await source.open(password || remembered)) as DocumentInfo | { locked: "missing" | "wrong" };
@@ -429,6 +436,9 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
       renameKnown(plainId(before), plainId(metadata.id));
       renameNotes(before, metadata.id);
     }
+    const answers = "locked" in metadata || !metadata.form ? [] : answersOf(metadata.id);
+    if (answers.length > 0)
+      await Pdf.fill(JSON.stringify(answers)).catch(() => undefined);
     const located = "locked" in metadata || metadata.kind !== "book" ? null
       : await locate(metadata.id, recall(metadata.id)?.place ?? "");
     if (generation !== openGeneration)
@@ -442,7 +452,7 @@ async function openInTurn(source: DocumentSource, password: string, generation: 
       sessionPasswords.set(source.path, password);
     passwordRequest.set(null);
     applyMetadata(metadata, source, located, before !== "");
-    if (before !== "")
+    if (before !== "" && tell)
       toast({ id: "reloaded", title: t("文件有更新，已重新载入"), timeout: 2000 });
   } catch (error) {
     if (generation !== openGeneration || before !== "")

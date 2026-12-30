@@ -17,6 +17,7 @@ import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
+import { loadAnswers } from "./src/answers";
 import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
@@ -160,7 +161,7 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync(), loadAnswers()]).then(() => {
     const keeping = [keepPreferences(), keepStats()];
     savePending = async () => {
       await Promise.all(keeping.map((save) => save()));

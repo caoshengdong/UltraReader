@@ -13,7 +13,7 @@ import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
 import {
   besideSpace, canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
-  goBack, goToPage, jumpToPage, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
+  goBack, goToPage, pageVersion, jumpToPage, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
 } from "./store";
@@ -24,6 +24,7 @@ import {
 import type { HighlightColor, HighlightStyle } from "./notes";
 import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PageLink, PointedLink } from "./links";
+import { clearForm, fieldUnder, filledIn, finishField, FormFields, pressField, saveFilledCopy } from "./forms";
 import { NotesList } from "./notebook";
 import { saidOn } from "./speech";
 import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
@@ -245,6 +246,8 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   let start: { x: number; y: number } | null = null;
   let dragged = false;
   const pointed = signal<PointedLink | null>(null);
+  /** The pointer is over a field of a form. */
+  const onField = signal(false);
   const place = (position: { x: number; y: number }): PagePlace => {
     const share = (value: number, size: number) => Math.max(0, Math.min(1, value / Math.max(1, size)));
     return { page: props.index(), ...toPage(share(position.x, props.size().width), share(position.y, props.size().height), rotation()) };
@@ -253,7 +256,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   return (
     <View
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
-      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() ? "crosshair" : pointed() ? "pointer" : "text" }}
+      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() ? "crosshair" : pointed() || onField() ? "pointer" : "text" }}
       onMouseEnter={() => void linksOf(props.index())}
       onMouseMove={({ position, pressedButton }) => {
         const point = place(position);
@@ -262,8 +265,12 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         if (link !== (pointed()?.link ?? null))
           pointed.set(link && { link, point, at: position });
         linkBelow = link;
+        const over = fieldUnder(props.index(), point) !== undefined;
+        if (over !== onField())
+          onField.set(over);
       }}
       onMouseLeave={() => {
+        onField.set(false);
         pointed.set(null);
         linkBelow = null;
       }}
@@ -271,6 +278,8 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         // A finger scrolls; only the mouse and the pen select.
         dragged = false;
         start = event.pointerType === "touch" ? null : { x: event.locationX, y: event.locationY };
+        if (start && fieldUnder(props.index(), place(start)))
+          start = null;
       }}
       onTouchMove={(event) => {
         if (!start)
@@ -297,6 +306,9 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       onPressDown={(event) => {
         if (capturing())
           return;
+        finishField();
+        if (fieldUnder(props.index(), place(event.position)))
+          return;
         if (event.clickCount === 2) {
           const point = place(event.position);
           void (documentKind() === "book" ? openPicture(props.index(), point) : Promise.resolve(false)).then((opened) => {
@@ -308,9 +320,16 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           selection.set(null);
       }}
       onPress={(event) => {
-        if (dragged || capturing() || event.clickCount !== 1)
+        if (dragged || capturing())
           return;
         const point = place(event.position);
+        const field = fieldUnder(props.index(), point);
+        if (field) {
+          pressField(props.index(), field);
+          return;
+        }
+        if (event.clickCount !== 1)
+          return;
         const highlight = highlightsOn(props.index()).find((item) => item.rects.some((rect) => inside(rect, point)));
         activeHighlight.set(highlight?.id ?? "");
         if (!highlight) {
@@ -350,6 +369,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           {selected().map((rect) => <Mark rect={rect} testID="selected-text" color="#3b82f659" />)}
         </View>
       </If>
+      <FormFields index={props.index} place={(rect) => toShown(rect, rotation())} size={props.size} />
       <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
       <LinkPreview
         pointed={pointed} index={props.index} size={props.size} pixelRatio={pixelRatio}
@@ -481,6 +501,8 @@ function showPageMenu(at: { x: number; y: number }) {
     target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
     { label: t("全选本页文字"), onSelect: selectShownPages },
+    filledIn() && { label: t("另存为填好的 PDF…"), onSelect: () => void saveFilledCopy() },
+    filledIn() && { label: t("清空填写的内容"), onSelect: () => void clearForm() },
     canGoBack() && { label: t("回到跳转前的页面"), onSelect: goBack },
   ], at);
 }
@@ -501,7 +523,7 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
       <PageImage
         testID={`page-image-${props.index() + 1}`}
         page={props.index()} width={frame().width} height={frame().height} rotation={rotation()}
-        pixelRatio={pixelRatio()} colors={drawnColors()} version={documentVersion()}
+        pixelRatio={pixelRatio()} colors={drawnColors()} version={pageVersion()}
         // The page before stays while this one is drawn at another size, but not another page.
         style={{
           position: "absolute", left: frame().left, top: frame().top, width: frame().width, height: frame().height,
@@ -577,7 +599,7 @@ function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
         <View class="h-[140px] w-[108px] items-center justify-center">
           <PageImage
             page={props.index()} width={108} height={140} rotation={rotation()} pixelRatio={pixelRatio()}
-            colors={drawnColors()} version={documentVersion()}
+            colors={drawnColors()} version={pageVersion()}
             style={{ width: size().width, height: size().height, backgroundColor: paperColor() }}
           />
         </View>

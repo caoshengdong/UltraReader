@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { effect, keymap, signal, Text, untracked, View } from "nsh";
 import { Caption } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
-import { currentSpread, documentVersion, jumpToPage, linkRequest, pages } from "./store";
+import { currentSpread, documentVersion, pageVersion, jumpToPage, linkRequest, pages } from "./store";
 import type { PageRect } from "./types";
 
 /** A link on a page: it leads to a page of the document, from 0, or to an address and then `page` is -1. */
@@ -134,7 +134,7 @@ export function LinkPreview(props: {
         }>
           <PageImage
             testID="link-preview-page" page={Math.max(0, target())} width={place().width} height={height()} rotation={0}
-            pixelRatio={props.pixelRatio()} colors={props.colors()} version={documentVersion()}
+            pixelRatio={props.pixelRatio()} colors={props.colors()} version={pageVersion()}
             style={{ position: "absolute", left: 0, top: top(), width: place().width, height: height(), backgroundColor: props.paper() }}
           />
           <View class="absolute border border-border bg-background px-2 py-1" style={{ right: 6, bottom: 6 }}>

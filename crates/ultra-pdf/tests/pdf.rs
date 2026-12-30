@@ -483,3 +483,55 @@ fn marks_are_written_into_a_copy() {
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "nothing is left over");
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn a_form_is_filled_in_and_saved_as_a_copy() {
+    use ultra_pdf::{Answer, FieldKind};
+
+    let source = fixture("fields.pdf");
+    let folder = std::env::temp_dir().join(format!("ultrareader-form-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let document = Document::open(&source, "").unwrap();
+    assert!(document.has_form());
+    let fields = document.fields(0);
+    let kinds: Vec<_> = fields.iter().map(|field| (field.kind, field.label.as_str())).collect();
+    assert_eq!(kinds, [(FieldKind::Text, "Full name"), (FieldKind::Text, "remarks"), (FieldKind::Check, "member"), (FieldKind::Radio, "size"),
+        (FieldKind::Radio, "size"), (FieldKind::Choice, "country"), (FieldKind::List, "days")], "the one that is not to change is left out");
+    assert!(fields[1].multiline && !fields[0].multiline && fields[6].several && !fields[5].editable);
+    assert_eq!((fields[0].most, fields[5].chosen.as_slice(), fields[5].options.len()), (12, &[0][..], 3));
+    let name = fields[0].rect;
+    assert!((name.x - 0.25).abs() < 0.01 && (name.y - 14.0 / 400.0).abs() < 0.01 && (name.width - 0.5).abs() < 0.01, "{name:?}");
+
+    let look = |document: &Document| document.render(0, 400, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels;
+    let empty = look(&document);
+    let fill = |at: usize, answer: Answer| document.fill(0, fields[at].index, &answer).unwrap();
+    fill(0, Answer::Text("Ada".to_owned()));
+    fill(0, Answer::Text("Ada Löwe".to_owned()));
+    fill(1, Answer::Text("First line\nsecond line".to_owned()));
+    fill(2, Answer::Checked(true));
+    fill(3, Answer::Checked(true));
+    fill(4, Answer::Checked(true));
+    fill(5, Answer::Chosen(vec![2]));
+    fill(6, Answer::Chosen(vec![0, 2]));
+    assert!(document.fill(0, 99, &Answer::Checked(true)).is_err() && document.fill(0, fields[0].index, &Answer::Checked(true)).is_err());
+    assert_ne!(look(&document), empty);
+
+    let filled = |document: &Document| {
+        let fields = document.fields(0);
+        assert_eq!((fields[0].value.as_str(), fields[1].value.as_str()), ("Ada Löwe", "First line\nsecond line"));
+        assert_eq!([2, 3, 4].map(|at: usize| fields[at].checked), [true, false, true]);
+        assert_eq!((fields[5].value.as_str(), fields[5].chosen.as_slice(), fields[6].chosen.as_slice()), ("Peru", &[2][..], &[0, 2][..]));
+    };
+    filled(&document);
+    let target = folder.join("filled.pdf");
+    document.save_with_marks(&[], &target).unwrap();
+    filled(&Document::open(&target, "").unwrap());
+    let bytes = std::fs::read(&target).unwrap();
+    assert!(bytes.windows(4).any(|part| part == b"/XF_") && !bytes.windows(4).any(|part| part == b"/XFA"));
+    // The file itself is as it was.
+    assert_eq!(Document::open(&source, "").unwrap().fields(0)[0].value, "");
+    fill(2, Answer::Checked(false));
+    fill(0, Answer::Text(String::new()));
+    assert!(!document.fields(0)[2].checked && document.fields(0)[0].value.is_empty());
+    std::fs::remove_dir_all(&folder).unwrap();
+}

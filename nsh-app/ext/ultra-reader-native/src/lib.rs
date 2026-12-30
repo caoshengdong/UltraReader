@@ -155,7 +155,34 @@ fn open_file(source: &str, password: &str) -> Result<String, String> {
     forget_pages();
     let id = fingerprint(source);
     Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf",
-        "labels": pdf::labels(), "rightToLeft": pdf::right_to_left()}).to_string())
+        "labels": pdf::labels(), "rightToLeft": pdf::right_to_left(),
+        "form": pdf::document().is_some_and(|document| document.has_form())}).to_string())
+}
+
+fn fields_json(fields: &[ultra_pdf::Field]) -> serde_json::Value {
+    use ultra_pdf::FieldKind;
+    fields.iter().map(|field| serde_json::json!({
+        "index": field.index,
+        "kind": match field.kind {
+            FieldKind::Text => "text", FieldKind::Check => "check", FieldKind::Radio => "radio", FieldKind::Choice => "choice", FieldKind::List => "list",
+        },
+        "rect": {"x": field.rect.x, "y": field.rect.y, "width": field.rect.width, "height": field.rect.height},
+        "label": field.label, "value": field.value, "options": field.options, "chosen": field.chosen, "checked": field.checked,
+        "multiline": field.multiline, "secret": field.secret, "editable": field.editable, "several": field.several, "most": field.most,
+    })).collect()
+}
+
+/// What to fill in, as `Pdf::fill` takes it.
+fn answers_of(json: &str) -> Result<Vec<(i32, i32, ultra_pdf::Answer)>, String> {
+    use ultra_pdf::Answer;
+    let answers: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|error| error.to_string())?;
+    Ok(answers.iter().filter_map(|item| {
+        let answer = &item["answer"];
+        let answer = answer["text"].as_str().map(|text| Answer::Text(text.to_owned()))
+            .or_else(|| answer["checked"].as_bool().map(Answer::Checked))
+            .or_else(|| Some(Answer::Chosen(answer["chosen"].as_array()?.iter().filter_map(|at| Some(at.as_u64()? as usize)).collect())))?;
+        Some((item["page"].as_i64()? as i32, item["field"].as_i64()? as i32, answer))
+    }).collect())
 }
 
 /// The camera preview as a PNG data URI, from its RGB pixels.
@@ -463,6 +490,24 @@ impl Pdf {
         blocking(move || {
             let document = pdf::document().ok_or("没有打开的 PDF")?;
             document.save_with_marks(&marks_of(&marks)?, std::path::Path::new(&path))
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the fields of a page of the open PDF that can be filled in, as JSON: `[{index, kind, rect,
+    /// label, value, options, chosen, checked, multiline, secret, editable, several, most}]`.
+    pub async fn fields(page: u32) -> Result<String, String> {
+        blocking(move || pdf::document().map_or_else(Vec::new, |document| document.fields(page as i32)))
+            .await.map(|fields| fields_json(&fields).to_string()).map_err(|error| error.to_string())
+    }
+
+    /// Fills fields of the open PDF in, whose file stays as it is; `saveWithMarks` writes a copy. `answers` is
+    /// JSON: `[{page, field, answer}]` with an answer `{text}`, `{checked}` or `{chosen}`.
+    pub async fn fill(answers: String) -> Result<(), String> {
+        blocking(move || {
+            let document = pdf::document().ok_or("没有打开的 PDF")?;
+            let filled = answers_of(&answers)?.iter().try_for_each(|(page, field, answer)| document.fill(*page, *field, answer));
+            forget_pages();
+            filled
         }).await.map_err(|error| error.to_string())?
     }
 
@@ -1152,6 +1197,17 @@ mod tests {
         assert!(page.width > page.height);
         assert_eq!(page.bytes, page.width as usize * page.height as usize * 4);
         check_parts_of_pages();
+        // A field that is filled in is drawn so.
+        assert!(!pdf::document().unwrap().has_form());
+        assert!(pdf::open(fixture("fields.pdf"), "").is_ok_and(|()| pdf::document().unwrap().has_form()));
+        let fields = |document: &ultra_pdf::Document| fields_json(&document.fields(0));
+        let form = pdf::document().unwrap();
+        assert_eq!(fields(&form)[5]["options"], serde_json::json!(["Norway", "Japan", "Peru"]));
+        for (page, field, answer) in answers_of(r#"[{"page": 0, "field": 0, "answer": {"text": "Ada"}}, {"page": 0, "field": 5, "answer": {"chosen": [1]}}]"#).unwrap() {
+            form.fill(page, field, &answer).unwrap();
+        }
+        assert_eq!((&fields(&form)[0]["value"], &fields(&form)[5]["chosen"]), (&serde_json::json!("Ada"), &serde_json::json!([1])));
+        assert!(pdf::open(fixture("two-pages.pdf"), "").is_ok());
         // Set anew, its pages are others, and each knows where it comes from.
         assert!(pdf::open(fixture("book.pdf"), "").is_ok());
         let text = books::open_text(&fixture("book.pdf")).unwrap();

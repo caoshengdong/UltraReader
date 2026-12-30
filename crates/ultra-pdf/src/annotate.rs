@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::document::{Document, Page, pdfium};
+use crate::forms::Answer;
 use crate::sys;
 use crate::{PagePoint, PageRect};
 
@@ -43,9 +44,9 @@ unsafe extern "C" fn write_block(writer: *mut sys::FileWrite, data: *const c_voi
     1
 }
 
-/// Writes a copy of the PDF at `source` with `marks` to `target`, which must be another file. The
-/// copy holds the source as it is, and after it what was added.
-pub fn save_with_marks(source: &Path, password: &str, marks: &[Mark], target: &Path) -> Result<(), String> {
+/// Writes a copy of the PDF at `source` with `marks`, and with the `answers` in its form, to `target`,
+/// which must be another file. The copy holds the source as it is, and after it what was added.
+pub fn save_with_marks(source: &Path, password: &str, marks: &[Mark], answers: &[(i32, i32, Answer)], target: &Path) -> Result<(), String> {
     if let (Ok(source), Ok(target)) = (source.canonicalize(), target.canonicalize()) && source == target {
         return Err("请换一个文件名，原文件保持不变".to_owned());
     }
@@ -59,12 +60,21 @@ pub fn save_with_marks(source: &Path, password: &str, marks: &[Mark], target: &P
             let page = Page::load(&pdfium, &document, mark.page).ok_or_else(failed)?;
             add(&page, mark).ok_or_else(failed)?;
         }
+        for (page, index, answer) in answers {
+            document.fill_locked(&pdfium, *page, *index, answer)?;
+        }
+        // A form with a second one beside it is written as a whole, so that the second can be taken away.
+        // SAFETY: the lock is held and the document is open.
+        let whole = !answers.is_empty() && unsafe { sys::FPDF_GetFormType(document.handle()) } > sys::FORMTYPE_ACRO_FORM;
         // SAFETY: the lock is held and the document is open. The writer outlives the call.
         let saved = unsafe {
-            sys::FPDF_SaveAsCopy(document.handle(), (&raw mut writer).cast(), sys::FPDF_INCREMENTAL)
+            sys::FPDF_SaveAsCopy(document.handle(), (&raw mut writer).cast(), if whole { sys::FPDF_NO_INCREMENTAL } else { sys::FPDF_INCREMENTAL })
         };
         if saved == 0 {
             return Err(failed());
+        }
+        if whole {
+            crate::forms::hide_xfa(&mut writer.bytes);
         }
     }
     // Written beside the target first: a disk that is full leaves no half file under its name.

@@ -33,6 +33,7 @@ pub const FPDFBitmap_BGRx: c_int = 3;
 pub const PDFACTION_GOTO: c_ulong = 1;
 pub const PDFACTION_URI: c_ulong = 3;
 pub const FORMTYPE_NONE: c_int = 0;
+pub const FORMTYPE_ACRO_FORM: c_int = 1;
 
 /// `FPDF_LIBRARY_CONFIG`
 #[repr(C)]
@@ -90,8 +91,10 @@ pub struct FileWrite {
 pub const FPDF_ANNOT_HIGHLIGHT: c_int = 9;
 pub const FPDF_ANNOT_UNDERLINE: c_int = 10;
 pub const FPDF_ANNOT_STRIKEOUT: c_int = 12;
+pub const FPDF_ANNOT_WIDGET: c_int = 20;
 pub const FPDFANNOT_COLORTYPE_COLOR: c_int = 0;
 pub const FPDF_INCREMENTAL: c_ulong = 1;
+pub const FPDF_NO_INCREMENTAL: c_ulong = 2;
 
 type Callback = Option<unsafe extern "C" fn()>;
 
@@ -219,6 +222,31 @@ unsafe extern "C" {
     pub fn FPDFDOC_ExitFormFillEnvironment(handle: *mut FormHandle);
     pub fn FORM_OnAfterLoadPage(page: *mut Page, handle: *mut FormHandle);
     pub fn FORM_OnBeforeClosePage(page: *mut Page, handle: *mut FormHandle);
+    pub fn FPDFPage_GetAnnotCount(page: *mut Page) -> c_int;
+    pub fn FPDFPage_GetAnnot(page: *mut Page, index: c_int) -> *mut Annotation;
+    pub fn FPDFAnnot_GetSubtype(annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetRect(annotation: *mut Annotation, rect: *mut RectF) -> c_int;
+    pub fn FPDFAnnot_GetFlags(annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetNumberValue(annotation: *mut Annotation, key: *const c_char, value: *mut f32) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldType(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldFlags(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldName(handle: *mut FormHandle, annotation: *mut Annotation, buffer: *mut c_ushort,
+                                      length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetFormFieldAlternateName(handle: *mut FormHandle, annotation: *mut Annotation,
+                                               buffer: *mut c_ushort, length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetFormFieldValue(handle: *mut FormHandle, annotation: *mut Annotation, buffer: *mut c_ushort,
+                                       length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetOptionCount(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetOptionLabel(handle: *mut FormHandle, annotation: *mut Annotation, index: c_int,
+                                    buffer: *mut c_ushort, length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_IsOptionSelected(handle: *mut FormHandle, annotation: *mut Annotation, index: c_int) -> c_int;
+    pub fn FPDFAnnot_IsChecked(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FORM_SetFocusedAnnot(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FORM_ForceToKillFocus(handle: *mut FormHandle) -> c_int;
+    pub fn FORM_SelectAllText(handle: *mut FormHandle, page: *mut Page) -> c_int;
+    pub fn FORM_ReplaceSelection(handle: *mut FormHandle, page: *mut Page, text: *const c_ushort);
+    pub fn FORM_OnChar(handle: *mut FormHandle, page: *mut Page, letter: c_int, modifier: c_int) -> c_int;
+    pub fn FORM_SetIndexSelected(handle: *mut FormHandle, page: *mut Page, index: c_int, selected: c_int) -> c_int;
     pub fn FPDF_FFLDraw(handle: *mut FormHandle, bitmap: *mut Bitmap, page: *mut Page, start_x: c_int,
                         start_y: c_int, size_x: c_int, size_y: c_int, rotate: c_int, flags: c_int);
 }

@@ -28,6 +28,8 @@ export interface DocumentInfo {
   labels?: string[];
   /** The pages follow each other from right to left. */
   rightToLeft?: boolean;
+  /** It has a form with fields to fill in. */
+  form?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */

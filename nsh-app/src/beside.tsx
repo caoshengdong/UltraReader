@@ -8,7 +8,7 @@ import { linksOf, linkUnder } from "./links";
 import type { PageLink } from "./links";
 import { HIGHLIGHT_PAINT, highlightsOn, markedPart } from "./notes";
 import {
-  besideSpace, currentPage, documentId, documentVersion, drawnColors, jumpToPage, linkRequest, paperColor, pages, rotation,
+  besideSpace, currentPage, documentId, documentVersion, pageVersion, drawnColors, jumpToPage, linkRequest, paperColor, pages, rotation,
 } from "./store";
 import { interfaceWidth } from "./parts";
 import type { PageInfo } from "./types";
@@ -97,7 +97,7 @@ function BesidePage(props: { index: () => number; width: () => number }) {
     >
       <PageImage
         page={props.index()} width={size().width} height={size().height} rotation={rotation()} pixelRatio={windowState()?.scaleFactor ?? 1}
-        colors={drawnColors()} version={documentVersion()} style={size()}
+        colors={drawnColors()} version={pageVersion()} style={size()}
       />
       <If when={upright()}>
         <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>

@@ -5,7 +5,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_ulong, c_void};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null, null_mut};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -516,7 +516,7 @@ impl std::fmt::Display for OpenError {
 impl std::error::Error for OpenError {}
 
 // The fields of a form are no part of the page's content: PDFium draws them apart, and needs
-// this to do so. Nothing is filled in here, so no callback is set.
+// this to do so. A page is drawn anew after it was filled in, so no callback is set.
 struct Forms {
     handle: NonNull<sys::FormHandle>,
     // PDFium keeps the address of this for as long as the handle lives.
@@ -536,6 +536,9 @@ pub struct Document {
     second: OnceLock<Option<RustDocument>>,
     // Where what the text names is. Read when it is first asked for.
     pub(crate) places: OnceLock<crate::refs::Places>,
+    // What was filled into the form, by page and field.
+    pub(crate) filled: Mutex<Vec<(i32, i32, crate::forms::Answer)>>,
+    pub(crate) changed: AtomicBool,
 }
 
 // SAFETY: the handles are only ever passed to PDFium while the process-wide lock is held, by
@@ -597,6 +600,8 @@ impl Document {
             engine: AtomicU8::new(Engine::default() as u8),
             second: OnceLock::new(),
             places: OnceLock::new(),
+            filled: Mutex::new(Vec::new()),
+            changed: AtomicBool::new(false),
         };
         if document.count(&pdfium) <= 0 {
             drop(pdfium);
@@ -615,6 +620,10 @@ impl Document {
         Ok(document)
     }
 
+    pub(crate) fn forms_handle(&self) -> Option<*mut sys::FormHandle> {
+        self.forms.as_ref().map(|forms| forms.handle.as_ptr())
+    }
+
     /// The engine that is asked first.
     pub fn engine(&self) -> Engine {
         Engine::from_index(self.engine.load(Ordering::Relaxed).into())
@@ -628,7 +637,8 @@ impl Document {
 
     /// The second engine for a page, where it is chosen and able to do it.
     fn second(&self, page: i32) -> Option<&RustDocument> {
-        if self.engine() != Engine::PdfiumRs {
+        // It reads the file, which knows nothing of what was filled in.
+        if self.engine() != Engine::PdfiumRs || self.changed.load(Ordering::Relaxed) {
             return None;
         }
         self.second
@@ -657,7 +667,7 @@ impl Document {
     /// Writes a copy of this PDF with `marks` as annotations to `target`, which must be another
     /// file. The copy holds the file as it is, and after it what was added.
     pub fn save_with_marks(&self, marks: &[crate::Mark], target: &Path) -> Result<(), String> {
-        crate::annotate::save_with_marks(&self.path, &self.password, marks, target)
+        crate::annotate::save_with_marks(&self.path, &self.password, marks, &self.answers(), target)
     }
 
     fn count(&self, _pdfium: &Pdfium) -> i32 {

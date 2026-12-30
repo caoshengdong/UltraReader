@@ -2,6 +2,7 @@ import { t, tn } from "./i18n";
 import { batch, signal, Text, View } from "nsh";
 import { Button, Caption, Dialog, Input, Select, Switch, Tab, Tabs, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { filledIn } from "./forms";
 import { marksForPdf } from "./notebook";
 import { notes } from "./notes";
 import { currentPage, currentSpread, documentKind, documentPath, documentTitle, errorText, pages, showsText, textOrigins } from "./store";
@@ -72,7 +73,7 @@ async function start() {
     pages: which() === "all" ? "" : which() === "shown" ? shownPages() : range().replace(/[，、]/g, ",").replace(/[–—－]/g, "-"),
   };
   try {
-    await Pdf.print(documentPath(), documentTitle(), JSON.stringify(wanted), withNotes() && hasMarks() ? marksForPdf() : "");
+    await Pdf.print(documentPath(), documentTitle(), JSON.stringify(wanted), withNotes() && hasMarks() ? marksForPdf() : filledIn() ? "[]" : "");
     printOpen.set(false);
     toast({ id: "print", title: t("已交给打印机"), description: printer().replace(/_/g, " "), kind: "success", timeout: 3000 });
   } catch (error) {
