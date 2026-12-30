@@ -133,3 +133,22 @@ headless("a picture of a book is shown by itself, larger and dragged about", asy
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count("id:picture") === 0);
 });
+
+headless("the marks are written into a copy of the PDF, which shows them", async () => {
+  // There is no way to take a file away here: the same one is written each time.
+  const target = "/tmp/ultrareader-test-marked.pdf";
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", { "ultra-reader-native": { "Pdf.pickTarget": () => target } }) });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+a");
+  await app.waitFor("id:selection-bar");
+  await app.press("用绿色高亮");
+  await app.waitFor("id:highlight");
+  await app.press("笔记");
+  await app.press("导出笔记…");
+  await app.chooseMenuItem("另存为带批注的 PDF…");
+  await app.waitFor("text:已保存带批注的 PDF");
+  const size = async (path: string) => (JSON.parse(await Pdf.stamp(path)) as [number, number])[1];
+  expect(await size(target)).toBeGreaterThan(await size(fixturePath("book.pdf")));
+  expect(JSON.parse(await Pdf.open(target, "")).pages.length).toBe(6);
+});

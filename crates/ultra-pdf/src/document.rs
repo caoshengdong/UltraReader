@@ -119,14 +119,14 @@ fn read_utf16(read: impl Fn(*mut c_void, c_ulong) -> c_ulong) -> String {
 }
 
 /// A loaded page, closed when it is dropped. It lives no longer than the lock and its document.
-struct Page<'a> {
+pub(crate) struct Page<'a> {
     handle: NonNull<sys::Page>,
     _held: PhantomData<(&'a Pdfium, &'a Document)>,
 }
 
 impl<'a> Page<'a> {
     /// The page, or none where the document has no such page.
-    fn load(pdfium: &'a Pdfium, document: &'a Document, index: i32) -> Option<Self> {
+    pub(crate) fn load(pdfium: &'a Pdfium, document: &'a Document, index: i32) -> Option<Self> {
         if index < 0 || index >= document.count(pdfium) {
             return None;
         }
@@ -139,7 +139,7 @@ impl<'a> Page<'a> {
         Some(Self { handle, _held: PhantomData })
     }
 
-    fn get(&self) -> *mut sys::Page {
+    pub(crate) fn get(&self) -> *mut sys::Page {
         self.handle.as_ptr()
     }
 
@@ -160,7 +160,7 @@ impl<'a> Page<'a> {
     }
 
     /// A point of the shown page in the page's own measure.
-    fn position(&self, point: PagePoint) -> (f64, f64) {
+    pub(crate) fn position(&self, point: PagePoint) -> (f64, f64) {
         let (mut x, mut y) = (0.0, 0.0);
         // SAFETY: the page is loaded, and the results are written to the numbers given.
         unsafe {
@@ -645,6 +645,16 @@ impl Document {
             Some(second) if second.can_draw(page) => Engine::PdfiumRs,
             _ => Engine::Pdfium,
         }
+    }
+
+    pub(crate) fn handle(&self) -> *mut sys::Document {
+        self.handle.as_ptr()
+    }
+
+    /// Writes a copy of this PDF with `marks` as annotations to `target`, which must be another
+    /// file. The copy holds the file as it is, and after it what was added.
+    pub fn save_with_marks(&self, marks: &[crate::Mark], target: &Path) -> Result<(), String> {
+        crate::annotate::save_with_marks(&self.path, &self.password, marks, target)
     }
 
     fn count(&self, _pdfium: &Pdfium) -> i32 {

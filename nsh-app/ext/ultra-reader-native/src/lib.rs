@@ -380,6 +380,22 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Shows the system's save dialog and returns the chosen path, or an empty text. Nothing is
+    /// written. `name` is suggested; `kind` names the file type.
+    pub async fn pick_target(title: String, name: String, kind: String, extension: String) -> Result<String, String> {
+        let dialog = SaveDialog::new().title(title).file_name(name).filter(FileFilter::new(kind, [extension]));
+        Ok(pick_save_path(dialog).await?.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
+    }
+
+    /// Writes a copy of the open PDF to `path` with the reader's marks as annotations, which other
+    /// readers show. `marks` is JSON: `[{page, rects, style, color: [red, green, blue], note}]`.
+    pub async fn save_with_marks(path: String, marks: String) -> Result<(), String> {
+        blocking(move || {
+            let document = pdf::document().ok_or("没有打开的 PDF")?;
+            document.save_with_marks(&marks_of(&marks)?, std::path::Path::new(&path))
+        }).await.map_err(|error| error.to_string())?
+    }
+
     /// Shows the system's folder dialog. Returns the chosen path, or an empty text.
     pub async fn pick_folder(title: String) -> Result<String, String> {
         let picked = pick_paths(OpenDialog::folders().title(title)).await?;
@@ -640,6 +656,30 @@ impl Speech {
 /// Local camera hand tracking and gesture recognition.
 #[module]
 pub struct Gestures;
+
+/// The marks the interface wants written. What is no mark is an error: nothing is left out unseen.
+fn marks_of(text: &str) -> Result<Vec<ultra_pdf::Mark>, String> {
+    let marks: Vec<serde_json::Value> = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let read = |mark: &serde_json::Value| {
+        let color: Vec<u8> = mark["color"].as_array()?.iter().filter_map(|part| part.as_u64()?.try_into().ok()).collect();
+        let rects = mark["rects"].as_array()?.iter().map(|rect| {
+            let side = |name: &str| rect[name].as_f64().map(|value| value as f32);
+            Some(ultra_pdf::PageRect { x: side("x")?, y: side("y")?, width: side("width")?, height: side("height")? })
+        }).collect::<Option<Vec<_>>>()?;
+        Some(ultra_pdf::Mark {
+            page: mark["page"].as_i64()?.try_into().ok()?,
+            rects,
+            kind: match mark["style"].as_str()? {
+                "underline" => ultra_pdf::MarkKind::Underline,
+                "strike" => ultra_pdf::MarkKind::Strikeout,
+                _ => ultra_pdf::MarkKind::Highlight,
+            },
+            color: color.try_into().ok()?,
+            note: mark["note"].as_str()?.to_owned(),
+        })
+    };
+    marks.iter().map(read).collect::<Option<_>>().ok_or_else(|| "批注的内容无法识别".to_owned())
+}
 
 /// Where applications keep their data on this system.
 fn data_home() -> PathBuf {

@@ -10,6 +10,7 @@
 //! [`shared`] holds one document for the whole process, as an application with one open
 //! document wants it, and [`json`] writes the answers as the text the interface reads.
 
+mod annotate;
 mod colors;
 mod document;
 mod rust_engine;
@@ -19,6 +20,7 @@ pub mod shared;
 mod sys;
 pub mod unicode;
 
+pub use annotate::{Mark, MarkKind};
 pub use colors::{PageColors, apply_page_colors, recolor};
 pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};

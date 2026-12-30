@@ -15,7 +15,7 @@ macro_rules! handles {
 }
 
 // What the handles of the header point to.
-handles!(Action Bitmap Bookmark Dest Document FormHandle Link Page PageLink SchHandle TextPage);
+handles!(Action Annotation Bitmap Bookmark Dest Document FormHandle Link Page PageLink SchHandle TextPage);
 
 pub const FPDF_ERR_SUCCESS: c_ulong = 0;
 pub const FPDF_ERR_FILE: c_ulong = 2;
@@ -65,6 +65,33 @@ pub struct RectF {
     pub right: f32,
     pub bottom: f32,
 }
+
+/// `FS_QUADPOINTSF`: the upper left, upper right, lower left and lower right corner.
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+pub struct QuadPoints {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub x3: f32,
+    pub y3: f32,
+    pub x4: f32,
+    pub y4: f32,
+}
+
+/// `FPDF_FILEWRITE`
+#[repr(C)]
+pub struct FileWrite {
+    pub version: c_int,
+    pub write_block: Option<unsafe extern "C" fn(*mut FileWrite, *const c_void, c_ulong) -> c_int>,
+}
+
+pub const FPDF_ANNOT_HIGHLIGHT: c_int = 9;
+pub const FPDF_ANNOT_UNDERLINE: c_int = 10;
+pub const FPDF_ANNOT_STRIKEOUT: c_int = 12;
+pub const FPDFANNOT_COLORTYPE_COLOR: c_int = 0;
+pub const FPDF_INCREMENTAL: c_ulong = 1;
 
 type Callback = Option<unsafe extern "C" fn()>;
 
@@ -120,6 +147,15 @@ unsafe extern "C" {
     pub fn FPDF_RenderPageBitmap(bitmap: *mut Bitmap, page: *mut Page, start_x: c_int, start_y: c_int,
                                  size_x: c_int, size_y: c_int, rotate: c_int, flags: c_int);
 
+    pub fn FPDFPage_CreateAnnot(page: *mut Page, subtype: c_int) -> *mut Annotation;
+    pub fn FPDFPage_CloseAnnot(annotation: *mut Annotation);
+    pub fn FPDFAnnot_AppendAttachmentPoints(annotation: *mut Annotation, points: *const QuadPoints) -> c_int;
+    pub fn FPDFAnnot_SetColor(annotation: *mut Annotation, kind: c_int, red: c_uint, green: c_uint, blue: c_uint,
+                              alpha: c_uint) -> c_int;
+    pub fn FPDFAnnot_SetRect(annotation: *mut Annotation, rect: *const RectF) -> c_int;
+    pub fn FPDFAnnot_SetFlags(annotation: *mut Annotation, flags: c_int) -> c_int;
+    pub fn FPDFAnnot_SetStringValue(annotation: *mut Annotation, key: *const c_char, value: *const u16) -> c_int;
+    pub fn FPDF_SaveAsCopy(document: *mut Document, writer: *mut FileWrite, flags: c_ulong) -> c_int;
     pub fn FPDF_GetFileVersion(document: *mut Document, version: *mut c_int) -> c_int;
     pub fn FPDF_VIEWERREF_GetName(document: *mut Document, key: *const c_char, buffer: *mut c_char,
                                   length: c_ulong) -> c_ulong;

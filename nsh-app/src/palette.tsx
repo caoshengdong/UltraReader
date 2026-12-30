@@ -7,7 +7,7 @@ import { settingsOpen } from "./chrome";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import { recentDocuments } from "./library";
 import { openHints } from "./links";
-import { exportNotes } from "./notebook";
+import { exportNotes, saveMarkedCopy } from "./notebook";
 import { notes } from "./notes";
 import { reload } from "./watch";
 import { startMark } from "./marks";
@@ -24,7 +24,7 @@ import {
   canGoBack, canGoForward, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
   rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
-  showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom,
+  showStatus, sidebarTab, switchDocument, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind,
 } from "./store";
 
 export interface Command {
@@ -87,6 +87,7 @@ export const COMMANDS: Command[] = [
   { title: tr("导出笔记为 Markdown…"), run: () => void exportNotes("md"), when: hasNotes },
   { title: tr("导出笔记为 HTML…"), run: () => void exportNotes("html"), when: hasNotes },
   { title: tr("导出笔记为 CSV…"), run: () => void exportNotes("csv"), when: hasNotes },
+  { title: tr("另存为带批注的 PDF…"), run: () => void saveMarkedCopy(), when: () => documentKind() === "pdf" && notes().highlights.length > 0 },
   { title: tr("查词"), shortcut: "d", run: openDictionary, when: reading },
   { title: tr("朗读"), shortcut: "s", run: toggleSpeech, when: () => reading() && speech() === "off" },
   { title: tr("停止朗读"), run: stopSpeech, when: () => speech() !== "off" },

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ultra_pdf::{
-    Document, Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
+    Document, Engine, Image, Mark, MarkKind, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
     apply_page_colors, shared, unicode, warm_up_renderer,
 };
 
@@ -415,4 +415,42 @@ fn what_a_document_says_of_itself() {
 
     let plain = Document::open(fixture("book.pdf"), "").unwrap();
     assert!(plain.labels().is_empty() && !plain.right_to_left());
+}
+
+#[test]
+fn marks_are_written_into_a_copy() {
+    let folder = std::env::temp_dir().join(format!("ultrareader-marks-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (source, target) = (fixture("book.pdf"), folder.join("带批注.pdf"));
+    let document = Document::open(&source, "").unwrap();
+    let line = document.select(1, point(0.1, 0.1), point(0.9, 0.2), false).rects;
+    assert!(!line.is_empty());
+    let mark = |kind, color, note: &str| Mark { page: 1, rects: line.clone(), kind, color, note: note.to_owned() };
+    let before = document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    document.save_with_marks(&[mark(MarkKind::Highlight, [255, 214, 10], "重要 & true"), mark(MarkKind::Underline, [255, 0, 0], "")], &target).unwrap();
+    assert!(document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == before.pixels, "the open document stays as it is");
+
+    // The copy begins with the file as it was, so nothing of it is lost.
+    let (old, new) = (std::fs::read(&source).unwrap(), std::fs::read(&target).unwrap());
+    assert!(new.len() > old.len() && new.starts_with(&old));
+    let copy = Document::open(&target, "").unwrap();
+    assert_eq!(copy.page_count(), document.page_count());
+    let after = copy.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    let rect = &line[0];
+    let (x, y) = (((rect.x + rect.width / 2.0) * after.width as f32) as usize, ((rect.y + rect.height / 2.0) * after.height as f32) as usize);
+    let yellow = |image: &Image| (0..image.width as usize).filter(|column| {
+        let at = (y * image.width as usize + column) * 4;
+        image.pixels[at] > 200 && image.pixels[at + 1] > 180 && image.pixels[at + 2] < 170
+    }).count();
+    assert!(yellow(&before) == 0 && yellow(&after) > 20, "the line is yellow at {x}, {y}: {}", yellow(&after));
+    let same = |page| document.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == copy.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels;
+    assert!(same(0) && same(2), "the other pages are the same");
+
+    // Never over the file itself, and not for a page there is none of.
+    let onto = Document::open(&target, "").unwrap();
+    assert!(onto.save_with_marks(&[mark(MarkKind::Strikeout, [0, 0, 255], "")], &target).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), new);
+    assert!(document.save_with_marks(&[Mark { page: 99, ..mark(MarkKind::Highlight, [0; 3], "") }], &folder.join("no.pdf")).is_err());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "nothing is left over");
+    std::fs::remove_dir_all(&folder).unwrap();
 }
