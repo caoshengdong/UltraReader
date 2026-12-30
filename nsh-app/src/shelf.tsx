@@ -1,7 +1,7 @@
 import { t, tr } from "./i18n";
-import { computed, Image, List, signal, Storage, Text, View } from "nsh";
+import { computed, effect, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
-import { Button, Caption, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
+import { Button, Caption, Dialog, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { AllNotes, allNotesOpen } from "./allnotes";
 import { Catalogs, catalogsOpen } from "./catalogs";
@@ -25,7 +25,9 @@ const FILTER_NAMES: Record<Filter, string> = { all: tr("全部"), reading: tr("�
 
 /** A file in one of the reader's folders. */
 interface ShelfFile { path: string; title: string; author: string; added: number }
-interface Shelf { folders: string[]; files: ShelfFile[]; favorites: string[]; hidden: string[]; sort: Sort }
+/** Books the reader keeps together, by their paths. A book can be in several. */
+export interface BookList { name: string; books: string[] }
+interface Shelf { folders: string[]; files: ShelfFile[]; favorites: string[]; hidden: string[]; lists: BookList[]; sort: Sort }
 
 /** A book on the shelf: one that was read, or one of a folder. */
 export interface ShelfBook {
@@ -41,13 +43,17 @@ export interface ShelfBook {
   favorite: boolean;
 }
 
-const EMPTY: Shelf = { folders: [], files: [], favorites: [], hidden: [], sort: "recent" };
+const EMPTY: Shelf = { folders: [], files: [], favorites: [], hidden: [], lists: [], sort: "recent" };
 const shelf = signal<Shelf>(EMPTY);
 export const shelfOpen = signal(false);
 export const toggleShelf = () => shelfOpen.update((open) => !open);
 const query = signal("");
 const filter = signal<Filter>("all");
 const scanning = signal(false);
+/** The list that is looked at, or an empty text for all books. */
+const shownList = signal("");
+/** What is asked for a name now: a new list, with the book it is made for, or one to be renamed. */
+const naming = signal<{ list: string; book: string } | null>(null);
 
 const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item !== "") : [];
 
@@ -57,9 +63,28 @@ function read(value: unknown): Shelf {
   return {
     folders: texts(saved?.folders), favorites: texts(saved?.favorites), hidden: texts(saved?.hidden),
     sort: SORTS.find((sort) => sort === saved?.sort) ?? "recent",
+    lists: (Array.isArray(saved?.lists) ? saved.lists : []).filter((list) => typeof list?.name === "string" && list.name !== "")
+      .map((list) => ({ name: list.name, books: texts(list.books) })),
     files: files.filter((file) => typeof file?.path === "string" && file.path !== "" && typeof file.title === "string")
       .map((file) => ({ path: file.path, title: file.title, author: typeof file.author === "string" ? file.author : "", added: Number(file.added) || 0 })),
   };
+}
+
+/** The lists with these books in the one of that name, which is made if there is none. */
+export function withList(lists: BookList[], name: string, books: string[]): BookList[] {
+  return lists.some((list) => list.name === name)
+    ? lists.map((list) => list.name === name ? { name, books: [...new Set([...list.books, ...books])] } : list)
+    : [...lists, { name, books: [...books] }];
+}
+
+/** The lists after one is renamed. A name that is there already joins the two. */
+export function renamed(lists: BookList[], from: string, to: string): BookList[] {
+  const old = lists.find(({ name }) => name === from);
+  if (!old || from === to || to === "")
+    return lists;
+  return lists.some(({ name }) => name === to)
+    ? withList(lists.filter((list) => list !== old), to, old.books)
+    : lists.map((list) => list === old ? { ...list, name: to } : list);
 }
 
 /** Joins the folders and favorites of a backup to those there are. */
@@ -69,6 +94,7 @@ export function joinShelf(saved: unknown) {
   change({
     folders: join(own.folders, other.folders), favorites: join(own.favorites, other.favorites), hidden: join(own.hidden, other.hidden),
     files: [...own.files, ...other.files.filter(({ path }) => !own.files.some((file) => file.path === path))],
+    lists: other.lists.reduce((lists, list) => withList(lists, list.name, list.books), own.lists),
   });
 }
 
@@ -191,6 +217,63 @@ const toggleFavorite = ({ path }: ShelfBook) => change({
   favorites: shelf().favorites.includes(path) ? shelf().favorites.filter((other) => other !== path) : [...shelf().favorites, path],
 });
 
+function toggleInList(book: ShelfBook, name: string) {
+  const list = shelf().lists.find((other) => other.name === name);
+  change({
+    lists: list?.books.includes(book.path)
+      ? shelf().lists.map((other) => other === list ? { ...other, books: other.books.filter((path) => path !== book.path) } : other)
+      : withList(shelf().lists, name, [book.path]),
+  });
+}
+
+function removeList(name: string) {
+  const before = shelf().lists;
+  change({ lists: before.filter((list) => list.name !== name) });
+  shownList.set("");
+  toast({ id: "shelf", title: t("已删除书单“{0}”，书还在书架上", name), action: { label: t("撤销"), onAction: () => change({ lists: before }) } });
+}
+
+/** The books of the list that is looked at. */
+function listed(all: ShelfBook[]) {
+  const list = shelf().lists.find(({ name }) => name === shownList());
+  if (!list)
+    return all;
+  const inside = new Set(list.books);
+  return all.filter(({ path }) => inside.has(path));
+}
+
+function NameDialog() {
+  const name = signal("");
+  effect(() => {
+    const list = naming()?.list ?? "";
+    queueMicrotask(() => name.set(list));
+  });
+  const done = () => {
+    const [asked, wanted] = [naming(), name().trim().slice(0, 60)];
+    if (!asked || wanted === "")
+      return;
+    if (asked.list === "")
+      change({ lists: withList(shelf().lists, wanted, asked.book === "" ? [] : [asked.book]) });
+    else {
+      change({ lists: renamed(shelf().lists, asked.list, wanted) });
+      shownList.set(wanted);
+    }
+    naming.set(null);
+  };
+  return (
+    <Dialog
+      title={(naming()?.list ?? "") === "" ? t("新建书单") : t("重命名书单")} open={naming() !== null}
+      onOpenChange={({ open }) => !open && naming.set(null)}
+      footer={[
+        <Button label={t("取消")} variant="ghost" onPress={() => naming.set(null)} />,
+        <Button label={t("好")} accessibilityLabel={t("确定书单名称")} variant="primary" disabled={name().trim() === ""} onPress={done} />,
+      ]}
+    >
+      <Input autoFocus accessibilityLabel={t("书单名称")} placeholder={t("例如：想读、论文、给孩子的")} value={name()} onChange={({ value }) => name.set(value)} onSubmit={done} />
+    </Dialog>
+  );
+}
+
 export function openBook(book: ShelfBook) {
   shelfOpen.set(false);
   void openKnown({ path: book.path, title: book.title });
@@ -266,6 +349,13 @@ function Tile(props: { book: () => ShelfBook }) {
   const showMenu = (at?: { x: number; y: number }) => void Menu.popup([
     { label: t("打开"), onSelect: () => openBook(book()) },
     { label: book().favorite ? t("取消收藏") : t("收藏"), onSelect: () => toggleFavorite(book()) },
+    {
+      label: t("放进书单"), submenu: [
+        ...shelf().lists.map(({ name, books: inside }) => ({ label: name, checked: inside.includes(book().path), onSelect: () => toggleInList(book(), name) })),
+        ...(shelf().lists.length > 0 ? [{ type: "separator" as const }] : []),
+        { label: t("新建书单…"), onSelect: () => naming.set({ list: "", book: book().path }) },
+      ],
+    },
     { type: "separator" as const },
     { label: t("从书架移除"), onSelect: () => putAway(book()) },
   ], at);
@@ -305,7 +395,7 @@ export function Shelf() {
 function Books() {
   queueMicrotask(() => void rescan());
   const columns = () => Math.max(2, Math.floor((interfaceWidth() - 48) / (TILE_WIDTH + 8)));
-  const shown = computed(() => arrange(books(), query(), filter(), shelf().sort));
+  const shown = computed(() => arrange(listed(books()), query(), filter(), shelf().sort));
   const rows = computed(() => {
     const count = columns();
     return Array.from({ length: Math.ceil(shown().length / count) }, (_, row) => shown().slice(row * count, (row + 1) * count));
@@ -318,7 +408,7 @@ function Books() {
   ]);
   const searchInside = () => {
     if (query().trim() !== "")
-      void findInAll(query().trim(), arrange(books(), "", filter(), shelf().sort));
+      void findInAll(query().trim(), arrange(listed(books()), "", filter(), shelf().sort));
   };
   return (
     <View testID="shelf" class="flex-1 self-stretch" style={{ minHeight: 0 }}>
@@ -348,6 +438,23 @@ function Books() {
           <Tabs variant="segmented" size="small" accessibilityLabel={t("筛选书架")} value={filter()} onChange={({ value }) => filter.set(value as Filter)}>
             {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
           </Tabs>
+          <If when={shelf().lists.length > 0}>
+            <View class="flex-row items-center gap-1 pl-3">
+              <View style={{ width: 168 }}>
+                <Select
+                  size="small" accessibilityLabel={t("书单")} value={shownList() === "" ? ALL_LISTS : shownList()}
+                  items={[{ value: ALL_LISTS, label: t("所有书单") }, ...shelf().lists.map(({ name, books: inside }) => ({ value: name, label: `${name} · ${inside.length}` }))]}
+                  onChange={({ value }) => shownList.set(value === ALL_LISTS ? "" : value ?? "")}
+                />
+              </View>
+              <If when={shownList() !== ""}>
+                <IconButton icon="ellipsis" size="small" label={t("管理书单")} onPress={() => void Menu.popup([
+                  { label: t("重命名书单…"), onSelect: () => naming.set({ list: shownList(), book: "" }) },
+                  { label: t("删除书单"), onSelect: () => removeList(shownList()) },
+                ])} />
+              </If>
+            </View>
+          </If>
           <View class="flex-1" />
           <If when={query().trim() !== ""}>
             <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
@@ -374,8 +481,10 @@ function Books() {
           {(row) => <View class="flex-row gap-2">{row().map((_, index) => <Tile book={() => row()[index] ?? NO_BOOK} />)}</View>}
         </List>
       </If>
+      <NameDialog />
     </View>
   );
 }
 
+const ALL_LISTS = "\n";
 const NO_BOOK: ShelfBook = { path: "", title: "", author: "", id: "", page: 0, pageCount: 0, readAt: 0, added: 0, favorite: false };
