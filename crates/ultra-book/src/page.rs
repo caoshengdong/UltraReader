@@ -1,6 +1,7 @@
 //! A single page of HTML, and Markdown, which is read as the HTML it stands for. The pictures and
 //! style sheets it names are read where they lie beside it or in folders there.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -88,14 +89,28 @@ pub(crate) fn open_html(data: &[u8], stem: &str, folder: Option<&Path>) -> Book 
     book_of(&decode_markup(data), stem, folder)
 }
 
+/// Whether the text begins with facts about it between two fences. A line `---` alone is only a rule,
+/// which the parser takes for facts without an end, and then fails at the first list.
+fn has_frontmatter(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim_end);
+    match lines.next() {
+        Some(fence @ ("---" | "+++")) => lines.any(|line| line == fence),
+        _ => false,
+    }
+}
+
 pub(crate) fn open_markdown(data: &[u8], stem: &str, folder: Option<&Path>) -> Result<Book, Error> {
     let text = txt::decode(data)?;
     let options = Options {
-        parse: ParseOptions { constructs: Constructs { frontmatter: true, ..Constructs::gfm() }, ..ParseOptions::gfm() },
+        parse: ParseOptions { constructs: Constructs { frontmatter: has_frontmatter(&text), ..Constructs::gfm() }, ..ParseOptions::gfm() },
         // What HTML is in it is only read: nothing in a book is ever run.
         compile: CompileOptions { allow_dangerous_html: true, gfm_tagfilter: false, ..CompileOptions::gfm() },
     };
-    let html = markdown::to_html_with_options(&text, &options).map_err(|error| Error::Damaged(error.to_string()))?;
+    // The parser gives up on some odd texts. They are still texts.
+    let html = catch_unwind(AssertUnwindSafe(|| markdown::to_html_with_options(&text, &options)));
+    let Ok(Ok(html)) = html else {
+        return txt::open(data, stem);
+    };
     let html = html.replace("<input type=\"checkbox\" disabled=\"\" checked=\"\" />", "\u{2611}").replace("<input type=\"checkbox\" disabled=\"\" />", "\u{2610}");
     let mut book = book_of(&html, stem, folder);
     // The first heading is what the text is called.

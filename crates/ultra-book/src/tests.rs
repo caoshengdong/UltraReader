@@ -1368,6 +1368,16 @@ mod pages_and_right_to_left {
         assert!(!lines.iter().any(|line| line.contains("title: x")), "{lines:?}");
     }
 
+    /// The parser of Markdown took such a rule for facts about the text, and failed at the list.
+    #[test]
+    fn markdown_may_begin_with_a_rule() {
+        for text in ["---\n\n- [ ] later\n", "---\n\nToday\n\n- one\n- two\n", "+++\n\n1. later"] {
+            let book = open_bytes("notes.md", text.as_bytes().to_vec()).unwrap();
+            let lines = plain(&book.sections[0].blocks);
+            assert!(lines.iter().any(|line| line.contains("later") || line.contains("two")), "{lines:?}");
+        }
+    }
+
     fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut entry = |name: &str, kind: u8, data: &[u8]| {
