@@ -58,9 +58,11 @@ headless("a document whose file is written anew is shown anew, with its place an
   await app.keyboard.press("mod+d");
   await app.clock?.runFor(2100);
   written = true;
-  await app.clock?.runFor(6500);
+  // Looked at every two seconds, and read when it stays as it is.
+  for (let step = 0; step < 16 && app.count("text:文件有更新，已重新载入") === 0; ++step)
+    await app.clock?.runFor(500);
+  expect(app.count("text:文件有更新，已重新载入")).toBe(1);
   await app.waitFor("第 2 页，共 2 页");
-  await app.waitFor("text:文件有更新，已重新载入");
   await app.clock?.runFor(1000);
   const library = storage(app, "library") as { id: string }[];
   expect(library.length).toBe(1);
@@ -89,4 +91,45 @@ headless("a text in Markdown is read as a book", async () => {
   await app.waitFor("text:The Guide");
   await app.press("目录");
   await app.waitFor("Second part");
+});
+
+headless("a letter marks a place and leads back to it", async () => {
+  const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf") });
+  await app.press("选择文件");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("pagedown");
+  await app.waitFor("第 2 页，共 6 页");
+  await app.keyboard.press("m");
+  await app.waitFor("id:mark-prompt");
+  await app.keyboard.press("n");
+  await app.waitFor("text:已记下位置 n");
+  expect(app.count("id:mark-prompt")).toBe(0);
+  await app.keyboard.press("end");
+  await app.waitFor("第 6 页，共 6 页");
+  await app.keyboard.press("'");
+  await app.keyboard.press("n");
+  await app.waitFor("第 2 页，共 6 页");
+  // A message is closed before the question is.
+  await app.waitUntil(() => app.count("text:已记下位置 n") === 0);
+  await app.keyboard.press("'");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:mark-prompt") === 0);
+  await app.waitUntil(() => Object.values(storage(app, "marks") ?? {}).length === 1);
+});
+
+headless("a picture of a book is shown by itself, larger and dragged about", async () => {
+  const app = await open("./App.tsx", { ...reading, modules: picking("books/sample.epub") });
+  await app.press("选择文件");
+  await app.waitFor("id:page-text-1");
+  await app.press("id:page-text-1");
+  await app.press("id:page-text-1");
+  await app.waitFor("id:picture");
+  await app.press("放大图片");
+  await app.waitFor("text:125%");
+  await app.keyboard.press("plus");
+  await app.waitFor("text:156%");
+  await app.keyboard.press("0");
+  await app.waitFor("text:100%");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:picture") === 0);
 });

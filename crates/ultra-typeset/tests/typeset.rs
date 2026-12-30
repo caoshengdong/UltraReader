@@ -671,6 +671,7 @@ fn large_pictures_of_one_paragraph_stand_below_one_another() {
     let first = pages.render(0, 420, 595, &Colors::LIGHT);
     let color = |y: u32| pixel(&first, 420, 210, y);
     assert_eq!((color(50), color(180), color(200), color(330)), ([200, 0, 0, 255], [200, 0, 0, 255], [0, 200, 0, 255], [0, 200, 0, 255]));
+    assert_eq!((pages.picture(0, 0.5, 50.0 / 595.0), pages.picture(0, 0.5, 330.0 / 595.0), pages.picture(0, 0.01, 0.01)), (Some(0), Some(1), None));
     assert_eq!(pages.page_text(0).trim(), "[p] [p] [p]");
     assert_eq!(pages.page_text(1), "");
     // Each page knows its own place, and the way back leads to it.

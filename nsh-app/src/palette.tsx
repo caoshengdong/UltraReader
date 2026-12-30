@@ -10,6 +10,7 @@ import { openHints } from "./links";
 import { exportNotes } from "./notebook";
 import { notes } from "./notes";
 import { reload } from "./watch";
+import { startMark } from "./marks";
 import { openInfo } from "./info";
 import { openDictionary } from "./dictionary";
 import { addFolder, toggleShelf } from "./shelf";
@@ -108,6 +109,8 @@ export const COMMANDS: Command[] = [
   { title: tr("手势设置…"), run: () => void openGestureSetup() },
   { title: tr("从右往左翻页"), run: () => rightToLeft.set(true), when: () => reading() && !rightToLeft() },
   { title: tr("从左往右翻页"), run: () => rightToLeft.set(false), when: () => reading() && rightToLeft() },
+  { title: tr("记下位置"), shortcut: "m", run: () => startMark("set"), when: reading },
+  { title: tr("回到记下的位置"), run: () => startMark("go"), when: reading },
   { title: tr("文档信息"), shortcut: "i", run: () => void openInfo(), when: reading },
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },

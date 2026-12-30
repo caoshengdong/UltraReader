@@ -19,12 +19,12 @@ struct Picture {
     height: u32,
 }
 
-fn encoded(picture: &Picture) -> Result<Vec<u8>, String> {
+fn encoded(picture: &Picture, compression: png::Compression) -> Result<Vec<u8>, String> {
     let mut encoded = Vec::new();
     let mut encoder = png::Encoder::new(&mut encoded, picture.width, picture.height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Balanced);
+    encoder.set_compression(compression);
     let mut writer = encoder.write_header().map_err(|error| error.to_string())?;
     writer.write_image_data(&picture.pixels).map_err(|error| error.to_string())?;
     writer.finish().map_err(|error| error.to_string())?;
@@ -35,31 +35,44 @@ fn white() -> Colors {
     Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false }
 }
 
-/// The cover the book names, or else its first page.
-fn book_cover(book: &Book) -> Option<Picture> {
-    let part = |kind: Kind, sections: Vec<Section>| Book {
-        title: String::new(), author: String::new(), language: book.language.clone(), kind, sections,
+/// The first page of a part of a book, as large as fits.
+fn part_drawn(book: &Book, kind: Kind, section: Section, most: (u32, u32)) -> Option<Picture> {
+    let part = Book {
+        title: String::new(), author: String::new(), language: book.language.clone(), kind, sections: vec![section],
         outline: Vec::new(), pictures: book.pictures.clone(), cover: None, right_to_left: false,
     };
-    let drawn = |book: Book| {
-        let typeset = Typeset::new(Arc::new(book), Settings::default());
-        if typeset.page_count() == 0 {
-            return None;
-        }
-        let (width, height) = typeset.page_size(0);
-        let scale = (WIDTH as f32 / width).min(HEIGHT as f32 / height);
-        let (width, height) = ((width * scale).round().max(1.0) as u32, (height * scale).round().max(1.0) as u32);
-        Some(Picture { pixels: typeset.render(0, width, height, &white()), width, height })
-    };
-    let picture = book.cover.map(|cover| Block { kind: BlockKind::Picture(cover), ..Block::default() })
-        .and_then(|block| drawn(part(Kind::Pictures, vec![Section { name: String::new(), blocks: vec![block] }])));
+    let typeset = Typeset::new(Arc::new(part), Settings::default());
+    if typeset.page_count() == 0 {
+        return None;
+    }
+    let (width, height) = typeset.page_size(0);
+    let scale = (most.0 as f32 / width).min(most.1 as f32 / height);
+    let (width, height) = ((width * scale).round().max(1.0) as u32, (height * scale).round().max(1.0) as u32);
+    Some(Picture { pixels: typeset.render(0, width, height, &white()), width, height })
+}
+
+/// A picture of a book by itself, on white.
+fn picture_drawn(book: &Book, picture: usize, most: (u32, u32)) -> Option<Picture> {
+    let block = Block { kind: BlockKind::Picture(picture), ..Block::default() };
+    part_drawn(book, Kind::Pictures, Section { name: String::new(), blocks: vec![block] }, most)
+}
+
+/// The file of a picture of a book by itself, no side longer than 2000 pixels, and its size.
+pub fn picture(book: &Book, picture: usize) -> Result<(Vec<u8>, u32, u32), String> {
+    let drawn = picture_drawn(book, picture, (2000, 2000)).ok_or("无法显示这张图片")?;
+    Ok((encoded(&drawn, png::Compression::Fast)?, drawn.width, drawn.height))
+}
+
+/// The cover the book names, or else its first page.
+fn book_cover(book: &Book) -> Option<Picture> {
+    let picture = book.cover.and_then(|cover| picture_drawn(book, cover, (WIDTH, HEIGHT)));
     if picture.is_some() {
         return picture;
     }
     let first = book.sections.iter().find(|section| !section.blocks.is_empty())?;
     // A page of it is enough: a chapter may be a whole book.
     let blocks = first.blocks.iter().take(60).cloned().collect();
-    drawn(part(book.kind, vec![Section { name: first.name.clone(), blocks }]))
+    part_drawn(book, book.kind, Section { name: first.name.clone(), blocks }, (WIDTH, HEIGHT))
 }
 
 /// What a file says of itself, and its cover.
@@ -86,7 +99,7 @@ pub fn cover(path: &str, directory: &Path) -> Result<(Value, Option<Vec<u8>>), S
     }
     let (mut about, drawn) = read(path)?;
     about["id"] = json!(id);
-    let bytes = drawn.as_ref().map(encoded).transpose()?;
+    let bytes = drawn.as_ref().map(|drawn| encoded(drawn, png::Compression::Balanced)).transpose()?;
     // Without a place to keep it, it is made again the next time.
     if std::fs::create_dir_all(directory).is_ok() {
         if let Some(bytes) = &bytes {

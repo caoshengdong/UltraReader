@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use ultra_book::model::{Book, Kind};
 use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
@@ -209,6 +210,13 @@ impl OpenBook {
             Some(Link::Page { page, y }) => json!({"page": page, "address": "", "y": y}).to_string(),
             None => "null".to_owned(),
         }
+    }
+
+    /// The picture at a point of a page: `{"uri", "width", "height"}`, or `null`.
+    pub fn picture(&self, page: u32, x: f32, y: f32) -> Result<String, String> {
+        let Some(index) = self.typeset.picture(page as usize, x, y) else { return Ok("null".to_owned()) };
+        let (bytes, width, height) = crate::shelf::picture(&self.book, index)?;
+        Ok(json!({"uri": format!("data:image/png;base64,{}", STANDARD.encode(bytes)), "width": width, "height": height}).to_string())
     }
 
     /// The text area of a page: what is left when the margins are cut off. Comics have none.

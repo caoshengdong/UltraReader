@@ -490,6 +490,13 @@ impl Pdf {
         })).await.map_err(|error| error.to_string())?
     }
 
+    /// Returns the picture at a point of a page of a book as JSON, `{uri, width, height}`, or
+    /// `null` where there is none. It is as large as it is of use on a screen.
+    pub async fn picture(page: u32, x: f32, y: f32) -> Result<String, String> {
+        blocking(move || books::current().map_or_else(|| Ok("null".to_owned()), |book| book.picture(page, x, y)))
+            .await.map_err(|error| error.to_string())?
+    }
+
     /// Returns what is printed on a page as JSON, `{x, y, width, height}` in 0..1 of the page, or
     /// `null` for an empty page: what is left when the white margins are cut off.
     pub async fn content_box(page: u32) -> Result<String, String> {

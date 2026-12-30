@@ -1,3 +1,4 @@
+import { openPicture } from "./picture";
 import { openDictionary } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Sideways } from "./parts";
@@ -9,7 +10,7 @@ import {
 } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
 import {
-  canGoBack, changePage, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
+  canGoBack, changePage, documentKind, changeZoom, cropBox, currentPage, currentSpread, documentTitle, documentVersion, errorText, fitMode,
   goBack, goToPage, jumpToPage, keepPosition, outline, pageColors, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
@@ -281,8 +282,13 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       onTouchEnd={() => { start = null; }}
       onTouchCancel={() => { start = null; }}
       onPressDown={(event) => {
-        if (event.clickCount === 2)
-          void select(place(event.position), place(event.position), true);
+        if (event.clickCount === 2) {
+          const point = place(event.position);
+          void (documentKind() === "book" ? openPicture(props.index(), point) : Promise.resolve(false)).then((opened) => {
+            if (!opened)
+              void select(point, point, true);
+          });
+        }
         else if (!dragged)
           selection.set(null);
       }}

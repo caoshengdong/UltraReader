@@ -17,6 +17,8 @@ import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats } from "./src/stats";
 import { DictionaryCard, dictionaryOpen, loadDictionaries, toggleDictionary } from "./src/dictionary";
+import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
+import { closePicture, PictureView, shownPicture } from "./src/picture";
 import { InfoDialog, openInfo } from "./src/info";
 import { watchDocument } from "./src/watch";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
@@ -87,6 +89,8 @@ function App() {
   keymap.bind("l", () => void openHints());
   keymap.bind("s", toggleSpeech);
   keymap.bind("d", toggleDictionary);
+  keymap.bind("m", () => startMark("set"));
+  keymap.bind("'", () => startMark("go"));
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("a", toggleAutoRead);
   keymap.bind("u", toggleRuler);
@@ -95,6 +99,10 @@ function App() {
   keymap.bind("escape", () => {
     if (paletteOpen())
       closePalette();
+    else if (marking() !== "off")
+      marking.set("off");
+    else if (shownPicture())
+      closePicture();
     else if (shelfOpen())
       shelfOpen.set(false);
     else if (dictionaryOpen())
@@ -129,7 +137,7 @@ function App() {
   keymap.bind("f1", () => shortcutsOpen.set(true));
 
   // A document opens at its remembered page, so what is remembered comes first.
-  const ready = Promise.all([loadLibrary(), loadDictionaries(), loadShelf(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
+  const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadPreferences(), loadNotes(), loadStats()]).then(() => {
     const keeping = [keepPreferences(), keepStats()];
     savePending = async () => {
       await Promise.all(keeping.map((save) => save()));
@@ -190,6 +198,8 @@ function App() {
           </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={settingsOpen()}><SettingsPanel /></If>
+          <If when={marking() !== "off"}><MarkPrompt /></If>
+          <If when={shownPicture() !== null}><PictureView /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>
         <If when={pages().length > 0 && autoRead() !== "off"}><AutoReadBar /></If>

@@ -416,6 +416,14 @@ impl Typeset {
         found
     }
 
+    /// The picture at a point of a page of text, by its index in the book.
+    pub fn picture(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let (width, height) = self.page_size(page);
+        let (x, y) = (x * width, y * height);
+        let placed = &self.text_page(page)?.pictures;
+        placed.iter().rev().find(|it| x >= it.x && x <= it.x + it.width && y >= it.y && y <= it.y + it.height).map(|it| it.picture)
+    }
+
     /// The table of contents, with the page every entry is on.
     pub fn outline(&self) -> Vec<OutlinePage> {
         self.book
