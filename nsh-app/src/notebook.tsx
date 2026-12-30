@@ -4,9 +4,9 @@ import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, ListItem, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import {
-  EXPORT_FORMATS, findNotes, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, notes, notesAs, notesAsMarkdown, renameBookmark, toggleBookmark,
+  EXPORT_FORMATS, findNotes, nameOf, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, notes, notesAs, notesAsMarkdown, renameBookmark, toggleBookmark,
 } from "./notes";
-import type { ExportFormat, HighlightColor } from "./notes";
+import type { ExportFormat, Highlight, HighlightColor } from "./notes";
 import { activeHighlight } from "./reader";
 import { currentSpread, documentId, documentKind, documentPath, documentTitle, errorText, jumpToPage } from "./store";
 
@@ -34,11 +34,13 @@ export async function exportNotes(format: ExportFormat) {
   }
 }
 
+const calledOf = (item: Highlight | undefined) => item ? nameOf(item) : "";
+
 /** The marks as the native side writes them into a PDF. */
 export function marksForPdf() {
-  return JSON.stringify(notes().highlights.map(({ page, rects, style, color, note }) => {
+  return JSON.stringify(notes().highlights.map(({ page, rects, style, color, note, lines, width }) => {
     const swatch = HIGHLIGHT_PAINT[color].swatch;
-    return { page, rects, style, note, color: [1, 3, 5].map((at) => parseInt(swatch.slice(at, at + 2), 16)) };
+    return { page, rects, style, note, lines, width, color: [1, 3, 5].map((at) => parseInt(swatch.slice(at, at + 2), 16)) };
   }));
 }
 
@@ -144,7 +146,7 @@ export function NotesList() {
           {(row) => (
             <If when={row().bookmark} else={
               <ListItem
-                accessibilityLabel={t("高亮：{0}", row().highlight?.text ?? "")}
+                accessibilityLabel={t("高亮：{0}", calledOf(row().highlight))}
                 selected={row().highlight?.id === activeHighlight()}
                 onPress={() => {
                   jumpToPage((row().highlight?.page ?? 0) + 1);
@@ -153,7 +155,7 @@ export function NotesList() {
               >
                 <View class="self-stretch rounded-full" style={{ width: 3, backgroundColor: HIGHLIGHT_PAINT[row().highlight?.color ?? "yellow"].swatch }} />
                 <View class="flex-1 gap-1" style={{ minWidth: 0 }}>
-                  <Text class="text-xs text-foreground" style={{ numberOfLines: 2 }}>{row().highlight?.text.replace(/\s+/g, " ") ?? ""}</Text>
+                  <Text class="text-xs text-foreground" style={{ numberOfLines: 2 }}>{calledOf(row().highlight).replace(/\s+/g, " ")}</Text>
                   <If when={(row().highlight?.note ?? "") !== ""}>
                     <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 2 }}>{row().highlight?.note ?? ""}</Text>
                   </If>

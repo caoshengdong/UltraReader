@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { computed, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh-omarchy";
 import { library } from "./library";
-import { allNotes, findNotes, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT } from "./notes";
+import { allNotes, findNotes, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, nameOf } from "./notes";
 import type { HighlightColor } from "./notes";
 import { openAt, PlaceList } from "./places";
 import type { PlaceRow } from "./places";
@@ -25,7 +25,7 @@ export function noteRows(words: string, colors: readonly HighlightColor[]): Plac
     return highlights.length === 0 ? [] : [
       { book, count: `${highlights.length}` },
       ...[...highlights].sort((a, b) => a.page - b.page).map((it): PlaceRow => ({ book, found: {
-        page: it.page, place: it.from ?? "", before: "", text: line(it.text), after: it.note === "" ? "" : `  ${line(it.note)}`, color: HIGHLIGHT_PAINT[it.color].swatch,
+        page: it.page, place: it.from ?? "", before: "", text: line(nameOf(it)), after: it.note === "" ? "" : `  ${line(it.note)}`, color: HIGHLIGHT_PAINT[it.color].swatch,
       } })),
     ];
   });

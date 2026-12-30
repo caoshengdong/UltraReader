@@ -14,9 +14,13 @@ pub enum MarkKind {
     Highlight,
     Underline,
     Strikeout,
+    /// A note at the place where its first rectangle begins.
+    Note,
+    /// The `lines` as they were drawn.
+    Ink,
 }
 
-/// Marked text on a page, from 0, and what was written about it.
+/// Marked text on a page, or a note or a drawing there, from 0, and what was written about it.
 #[derive(Clone, Debug)]
 pub struct Mark {
     pub page: i32,
@@ -26,7 +30,14 @@ pub struct Mark {
     /// Red, green and blue.
     pub color: [u8; 3],
     pub note: String,
+    /// What was drawn, in 0..1 of the page as it is shown.
+    pub lines: Vec<Vec<PagePoint>>,
+    /// How broad it was drawn, in shares of the width of the page.
+    pub width: f32,
 }
+
+/// The side of a note on the page, in points.
+const NOTE: f32 = 20.0;
 
 /// `FPDF_FILEWRITE`, and what is written goes to `bytes`.
 #[repr(C)]
@@ -104,6 +115,8 @@ fn add(page: &Page, mark: &Mark) -> Option<()> {
         MarkKind::Highlight => sys::FPDF_ANNOT_HIGHLIGHT,
         MarkKind::Underline => sys::FPDF_ANNOT_UNDERLINE,
         MarkKind::Strikeout => sys::FPDF_ANNOT_STRIKEOUT,
+        MarkKind::Note => sys::FPDF_ANNOT_TEXT,
+        MarkKind::Ink => sys::FPDF_ANNOT_INK,
     };
     // SAFETY: the lock is held and the page loaded.
     let annotation = Annotation(unsafe { sys::FPDFPage_CreateAnnot(page.get(), subtype) });
@@ -111,7 +124,41 @@ fn add(page: &Page, mark: &Mark) -> Option<()> {
         return None;
     }
     let mut bounds: Option<sys::RectF> = None;
-    for rect in &mark.rects {
+    let mut reach = |x: f32, y: f32| {
+        let all = bounds.get_or_insert(sys::RectF { left: x, top: y, right: x, bottom: y });
+        *all = sys::RectF { left: all.left.min(x), top: all.top.max(y), right: all.right.max(x), bottom: all.bottom.min(y) };
+    };
+    if mark.kind == MarkKind::Note {
+        let (x, y) = page.position(PagePoint::new(mark.rects[0].x, mark.rects[0].y));
+        for side in [-NOTE / 2.0, NOTE / 2.0] {
+            reach(x as f32 + side, y as f32 + side);
+        }
+    }
+    if mark.kind == MarkKind::Ink {
+        let (left, right) = (page.position(PagePoint::new(0.0, 0.0)), page.position(PagePoint::new(1.0, 0.0)));
+        let width = ((right.0 - left.0).hypot(right.1 - left.1) as f32 * mark.width).max(0.5);
+        for line in mark.lines.iter().filter(|line| !line.is_empty()) {
+            let mut points: Vec<sys::PointF> = line.iter().map(|point| page.position(*point)).map(|(x, y)| sys::PointF { x: x as f32, y: y as f32 }).collect();
+            // A dot is a line as long as it is broad.
+            if let [dot] = points[..] {
+                points = vec![sys::PointF { x: dot.x - width / 2.0, y: dot.y }, sys::PointF { x: dot.x + width / 2.0, y: dot.y }];
+            }
+            for point in &points {
+                reach(point.x - width, point.y - width);
+                reach(point.x + width, point.y + width);
+            }
+            // SAFETY: the annotation is open, and the points are read during the call.
+            if unsafe { sys::FPDFAnnot_AddInkStroke(annotation.0, points.as_ptr(), points.len()) } < 0 {
+                return None;
+            }
+        }
+        // SAFETY: the annotation is open.
+        if unsafe { sys::FPDFAnnot_SetBorder(annotation.0, 0.0, 0.0, width) } == 0 {
+            return None;
+        }
+    }
+    let on_text = !matches!(mark.kind, MarkKind::Note | MarkKind::Ink);
+    for rect in mark.rects.iter().filter(|_| on_text) {
         // The corners as they are read: on a turned page these are no upright box of the page's own.
         let corner = |x: f32, y: f32| {
             let (x, y) = page.position(PagePoint::new(x, y));
@@ -128,12 +175,13 @@ fn add(page: &Page, mark: &Mark) -> Option<()> {
             return None;
         }
         for (x, y) in corners {
-            let all = bounds.get_or_insert(sys::RectF { left: x, top: y, right: x, bottom: y });
-            *all = sys::RectF { left: all.left.min(x), top: all.top.max(y), right: all.right.max(x), bottom: all.bottom.min(y) };
+            reach(x, y);
         }
     }
     let [red, green, blue] = mark.color.map(u32::from);
-    let alpha = if mark.kind == MarkKind::Highlight { 128 } else { 255 };
+    // What is drawn broad is a marker.
+    let see_through = mark.kind == MarkKind::Highlight || mark.kind == MarkKind::Ink && mark.width > 0.008;
+    let alpha = if see_through { 128 } else { 255 };
     let note: Vec<u16> = mark.note.encode_utf16().filter(|unit| *unit != 0).chain([0]).map(u16::to_le).collect();
     let text = |key: &CStr, value: &[u16]| unsafe { sys::FPDFAnnot_SetStringValue(annotation.0, key.as_ptr(), value.as_ptr()) != 0 };
     // SAFETY: the annotation is open, and what the calls read is alive during them. The text ends

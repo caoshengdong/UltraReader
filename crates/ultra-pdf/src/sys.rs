@@ -17,6 +17,14 @@ macro_rules! handles {
 // What the handles of the header point to.
 handles!(Action Annotation Bitmap Bookmark Dest Document FormHandle Link Page PageLink SchHandle TextPage);
 
+/// `FS_POINTF`
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PointF {
+    pub x: f32,
+    pub y: f32,
+}
+
 pub const FPDF_ERR_SUCCESS: c_ulong = 0;
 pub const FPDF_ERR_FILE: c_ulong = 2;
 pub const FPDF_ERR_FORMAT: c_ulong = 3;
@@ -91,6 +99,9 @@ pub struct FileWrite {
 pub const FPDF_ANNOT_HIGHLIGHT: c_int = 9;
 pub const FPDF_ANNOT_UNDERLINE: c_int = 10;
 pub const FPDF_ANNOT_STRIKEOUT: c_int = 12;
+/// A note that lies on the page.
+pub const FPDF_ANNOT_TEXT: c_int = 1;
+pub const FPDF_ANNOT_INK: c_int = 15;
 pub const FPDF_ANNOT_WIDGET: c_int = 20;
 pub const FPDFANNOT_COLORTYPE_COLOR: c_int = 0;
 pub const FPDF_INCREMENTAL: c_ulong = 1;
@@ -153,6 +164,8 @@ unsafe extern "C" {
     pub fn FPDFPage_CreateAnnot(page: *mut Page, subtype: c_int) -> *mut Annotation;
     pub fn FPDFPage_CloseAnnot(annotation: *mut Annotation);
     pub fn FPDFAnnot_AppendAttachmentPoints(annotation: *mut Annotation, points: *const QuadPoints) -> c_int;
+    pub fn FPDFAnnot_AddInkStroke(annotation: *mut Annotation, points: *const PointF, count: usize) -> c_int;
+    pub fn FPDFAnnot_SetBorder(annotation: *mut Annotation, across: f32, down: f32, width: f32) -> c_int;
     pub fn FPDFAnnot_SetColor(annotation: *mut Annotation, kind: c_int, red: c_uint, green: c_uint, blue: c_uint,
                               alpha: c_uint) -> c_int;
     pub fn FPDFAnnot_SetRect(annotation: *mut Annotation, rect: *const RectF) -> c_int;

@@ -24,6 +24,7 @@ import {
 import type { HighlightColor, HighlightStyle } from "./notes";
 import { followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PageLink, PointedLink } from "./links";
+import { drawing, Drawings, drawnUnder, drawTo, finishLine, putNote, toggleDrawing } from "./draw";
 import { clearForm, fieldUnder, filledIn, finishField, FormFields, pressField, saveFilledCopy } from "./forms";
 import { NotesList } from "./notebook";
 import { saidOn } from "./speech";
@@ -245,6 +246,8 @@ export async function copySelection() {
 function PageOverlay(props: { index: () => number; size: () => { width: number; height: number } }) {
   let start: { x: number; y: number } | null = null;
   let dragged = false;
+  /** The note that the pointer takes along. */
+  let taken = "";
   const pointed = signal<PointedLink | null>(null);
   /** The pointer is over a field of a form. */
   const onField = signal(false);
@@ -252,15 +255,17 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
     const share = (value: number, size: number) => Math.max(0, Math.min(1, value / Math.max(1, size)));
     return { page: props.index(), ...toPage(share(position.x, props.size().width), share(position.y, props.size().height), rotation()) };
   };
+  /** The page as it lies, however it is turned on the screen. */
+  const lying = () => rotation() % 180 === 0 ? props.size() : { width: props.size().height, height: props.size().width };
   const selected = () => selection()?.parts.find((part) => part.page === props.index())?.rects ?? [];
   return (
     <View
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
-      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() ? "crosshair" : pointed() || onField() ? "pointer" : "text" }}
+      style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() || drawing() !== "off" ? "crosshair" : pointed() || onField() ? "pointer" : "text" }}
       onMouseEnter={() => void linksOf(props.index())}
       onMouseMove={({ position, pressedButton }) => {
         const point = place(position);
-        const link = pressedButton === null && !capturing() ? linkUnder(props.index(), point) : null;
+        const link = pressedButton === null && !capturing() && drawing() === "off" ? linkUnder(props.index(), point) : null;
         // The card stays where it opened while the pointer moves along its link.
         if (link !== (pointed()?.link ?? null))
           pointed.set(link && { link, point, at: position });
@@ -278,11 +283,26 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         // A finger scrolls; only the mouse and the pen select.
         dragged = false;
         start = event.pointerType === "touch" ? null : { x: event.locationX, y: event.locationY };
+        if (start && drawing() === "ink") {
+          const { x, y } = place(start);
+          drawTo(props.index(), x, y);
+          return;
+        }
         if (start && fieldUnder(props.index(), place(start)))
           start = null;
+        const under = start && drawing() === "off" && !capturing() ? drawnUnder(props.index(), place(start), lying()) : undefined;
+        taken = under?.style === "note" ? under.id : "";
       }}
       onTouchMove={(event) => {
         if (!start)
+          return;
+        if (drawing() === "ink") {
+          dragged = true;
+          const { x, y } = place({ x: event.locationX, y: event.locationY });
+          drawTo(props.index(), x, y);
+          return;
+        }
+        if (drawing() === "note")
           return;
         if (capturing()) {
           dragged = true;
@@ -293,18 +313,30 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         if (!dragged && Math.hypot(position.x - start.x, position.y - start.y) < 4)
           return;
         dragged = true;
+        if (taken !== "") {
+          const { x, y } = place(position);
+          updateHighlight(taken, { rects: [{ x, y, width: 0, height: 0 }] });
+          return;
+        }
         activeHighlight.set("");
         // The pointer may be over another page by now.
         void select(place(start), placeAt(props.index(), position), false);
       }}
       onTouchEnd={() => {
         start = null;
-        if (capturing())
+        taken = "";
+        if (drawing() === "ink")
+          finishLine();
+        else if (capturing())
           void finishCapture();
       }}
-      onTouchCancel={() => { start = null; }}
+      onTouchCancel={() => {
+        start = null;
+        taken = "";
+        finishLine();
+      }}
       onPressDown={(event) => {
-        if (capturing())
+        if (capturing() || drawing() !== "off")
           return;
         finishField();
         if (fieldUnder(props.index(), place(event.position)))
@@ -320,9 +352,13 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           selection.set(null);
       }}
       onPress={(event) => {
-        if (dragged || capturing())
+        if (dragged || capturing() || drawing() === "ink")
           return;
         const point = place(event.position);
+        if (drawing() === "note") {
+          putNote(props.index(), point.x, point.y);
+          return;
+        }
         const field = fieldUnder(props.index(), point);
         if (field) {
           pressField(props.index(), field);
@@ -330,7 +366,8 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         }
         if (event.clickCount !== 1)
           return;
-        const highlight = highlightsOn(props.index()).find((item) => item.rects.some((rect) => inside(rect, point)));
+        const highlight = drawnUnder(props.index(), point, lying())
+          ?? highlightsOn(props.index()).find((item) => item.style !== "note" && item.style !== "ink" && item.rects.some((rect) => inside(rect, point)));
         activeHighlight.set(highlight?.id ?? "");
         if (!highlight) {
           void followLink(props.index(), point).then((followed) => {
@@ -344,7 +381,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
       <If when={captureFrame()?.page === props.index()}>
         <Mark rect={captureFrame()?.rect ?? { x: 0, y: 0, width: 0, height: 0 }} testID="capture-frame" color="#0a84ff40" />
       </If>
-      {highlightsOn(props.index()).flatMap((item) => item.rects.map((rect) => (
+      {highlightsOn(props.index()).filter(({ style }) => style !== "note" && style !== "ink").flatMap((item) => item.rects.map((rect) => (
         <Mark
           rect={markedPart(rect, item.style)} testID={item.id === activeHighlight() ? "active-highlight" : "highlight"}
           color={item.style === "mark" ? HIGHLIGHT_PAINT[item.color].mark : HIGHLIGHT_PAINT[item.color].swatch}
@@ -369,6 +406,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           {selected().map((rect) => <Mark rect={rect} testID="selected-text" color="#3b82f659" />)}
         </View>
       </If>
+      <Drawings index={props.index} size={props.size} />
       <FormFields index={props.index} place={(rect) => toShown(rect, rotation())} size={props.size} />
       <PageHints index={props.index} place={(rect) => toShown(rect, rotation())} />
       <LinkPreview
@@ -444,17 +482,19 @@ function SelectionBar() {
           >
             <View class="flex-row items-center gap-2">
               <Swatches chosen={() => highlight()?.color} label={(name) => t("改为{0}", name)} onPick={(color) => changeAll({ color })} />
-              <Styles chosen={() => highlight()?.style ?? "mark"} onPick={(style) => changeAll({ style })} />
+              <If when={highlight()?.text !== undefined && highlight()?.style !== "note" && highlight()?.style !== "ink"}>
+                <Styles chosen={() => highlight()?.style as HighlightStyle} onPick={(style) => changeAll({ style })} />
+              </If>
               <View class="flex-1" />
               <Button
                 label={t("复制")} icon="copy" variant="ghost" size="small"
                 onPress={() => {
-                  void Clipboard.writeText(whole()?.text ?? "");
+                  void Clipboard.writeText(whole()?.text || whole()?.note || "");
                   toast({ id: "copied", title: t("已复制"), kind: "success", timeout: 1500 });
                 }}
               />
               <Button
-                label={t("删除")} icon="trash" variant="ghost" size="small" accessibilityLabel={t("删除高亮")}
+                label={t("删除")} icon="trash" variant="ghost" size="small" accessibilityLabel={highlight()?.style === "note" ? t("删除便签") : highlight()?.style === "ink" ? t("删除手写") : t("删除高亮")}
                 onPress={() => {
                   removeHighlight(activeHighlight());
                   activeHighlight.set("");
@@ -478,10 +518,10 @@ function SelectionBar() {
   );
 }
 
-/** The menu that a secondary click on the pages opens: the system's own. */
 /** The link the pointer is on, for the menu that opens there. */
 let linkBelow: PageLink | null = null;
 
+/** The menu that a secondary click on the pages opens: the system's own. */
 function showPageMenu(at: { x: number; y: number }) {
   const target = linkBelow?.page ?? -1;
   const text = selection()?.text.replace(/\s+/g, " ").trim() ?? "";
@@ -500,6 +540,8 @@ function showPageMenu(at: { x: number; y: number }) {
     target >= 0 && { label: t("在旁边打开第 {0} 页", target + 1), onSelect: () => showBeside(target + 1) },
     target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
+    documentKind() !== "book" && { label: t("在页面上贴便签"), shortcut: "e", onSelect: () => toggleDrawing("note") },
+    documentKind() !== "book" && { label: t("在页面上手写"), shortcut: "w", onSelect: () => toggleDrawing("ink") },
     { label: t("全选本页文字"), onSelect: selectShownPages },
     filledIn() && { label: t("另存为填好的 PDF…"), onSelect: () => void saveFilledCopy() },
     filledIn() && { label: t("清空填写的内容"), onSelect: () => void clearForm() },

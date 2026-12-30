@@ -22,6 +22,7 @@ import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
+import { DrawBar, drawing, toggleDrawing } from "./src/draw";
 import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
 import { DictionaryCard, dictionaryOpen, explain, loadDictionaries, lookUp, saveWords, toggleDictionary } from "./src/dictionary";
@@ -102,6 +103,8 @@ function App() {
   keymap.bind("'", () => startMark("go"));
   keymap.bind("mod+b", toggleShelf);
   keymap.bind("x", toggleCapture);
+  keymap.bind("w", () => toggleDrawing("ink"));
+  keymap.bind("e", () => toggleDrawing("note"));
   keymap.bind("o", toggleOverview);
   keymap.bind("b", toggleBeside);
   keymap.bind("mod+p", () => void openPrint());
@@ -115,6 +118,8 @@ function App() {
       closePalette();
     else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen() || wordsOpen())
       [infoOpen, statsOpen, shortcutsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
+    else if (drawing() !== "off")
+      drawing.set("off");
     else if (capturing())
       toggleCapture();
     else if (marking() !== "off")
@@ -230,6 +235,7 @@ function App() {
           <If when={settingsOpen()}><SettingsPanel /></If>
           <If when={marking() !== "off"}><MarkPrompt /></If>
           <If when={capturing()}><CapturePrompt /></If>
+          <If when={drawing() !== "off"}><DrawBar /></If>
           <If when={shownPicture() !== null}><PictureView /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>

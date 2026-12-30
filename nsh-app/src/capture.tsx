@@ -1,5 +1,6 @@
 import { t, tn } from "./i18n";
 import { batch, Clipboard, signal, Text, View } from "nsh";
+import { drawing } from "./draw";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { documentTitle, errorText, pages, selection } from "./store";
@@ -21,6 +22,7 @@ export function toggleCapture() {
   batch(() => {
     capturing.update((on) => !on);
     captureFrame.set(null);
+    drawing.set("off");
     selection.set(null);
   });
 }

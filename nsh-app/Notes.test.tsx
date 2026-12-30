@@ -230,3 +230,60 @@ headless("text is underlined, a bookmark is renamed, and the notes are filtered"
   await app.type("筛选笔记", "my PLACE");
   await app.waitUntil(() => app.count("移除第 2 页的书签") === 0 && app.count("移除第 1 页的书签") === 1);
 });
+
+headless("a note is put on the page, moved, written and taken off", async () => {
+  const app = await openFixture("book.pdf", { width: 900, height: 900 });
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("e");
+  await app.waitFor("id:draw-bar");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:draw-bar") === 0);
+  await app.keyboard.press("e");
+  await app.press("id:page-text-1");
+  await app.waitFor("id:highlight-editor");
+  expect(app.count("id:draw-bar")).toBe(0);
+  expect(app.count("id:active-note")).toBe(1);
+  await app.type("批注", "想一想");
+  await app.waitUntil(() => (app.storage().notes ?? "").includes("想一想"));
+  const place = () => (Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, DocumentNotes>)[0]?.highlights[0]?.rects[0]);
+  const before = place();
+  expect(Math.abs((before?.x ?? 0) - 0.5) < 0.02).toBe(true);
+  await app.press("关闭");
+  await app.drag("id:page-text-1", { x: 60, y: 40 });
+  await app.waitUntil(() => (place()?.x ?? 0) > (before?.x ?? 1) + 0.03);
+  expect((place()?.y ?? 0) > (before?.y ?? 1)).toBe(true);
+  // It is in the list, and pressing it there opens it.
+  await app.press("笔记");
+  await app.press("高亮：便签");
+  await app.press("删除便签");
+  await app.waitUntil(() => app.storage().notes === "{}");
+  expect(app.count("id:note") + app.count("id:active-note")).toBe(0);
+});
+
+headless("what is drawn on a page stays there and is taken back line by line", async () => {
+  const app = await openFixture("book.pdf", { width: 900, height: 900 });
+  await app.waitFor("第 1 页，共 6 页");
+  const drawn = () => Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, DocumentNotes>)[0]?.highlights ?? [];
+  await app.keyboard.press("w");
+  await app.waitFor("id:draw-bar");
+  await app.press("用粉色的笔");
+  await app.drag("id:page-text-1", { x: 120, y: 0 });
+  await app.waitUntil(() => drawn().length === 1);
+  await app.drag("id:page-text-1", { x: 0, y: 90 });
+  // Drawn soon after, it is the same mark.
+  await app.waitUntil(() => drawn()[0]?.lines?.length === 2);
+  expect(drawn().length).toBe(1);
+  const [mark] = drawn();
+  expect(mark?.style === "ink" && mark.color === "pink" && (mark.rects[0]?.width ?? 0) > 0.05 && (mark.rects[0]?.height ?? 0) > 0.05).toBe(true);
+  await app.keyboard.press("mod+z");
+  await app.waitUntil(() => drawn()[0]?.lines?.length === 1);
+  await app.press("完成");
+  // The line is pressed where it is, and not beside it.
+  await app.press("id:page-text-1");
+  await app.waitFor("id:highlight-editor");
+  expect(app.count("底色")).toBe(0);
+  await app.press("删除手写");
+  await app.waitUntil(() => app.storage().notes === "{}");
+  // The pen marks no text.
+  expect(app.count("id:selection")).toBe(0);
+});

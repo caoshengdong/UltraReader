@@ -925,16 +925,24 @@ fn marks_of(text: &str) -> Result<Vec<ultra_pdf::Mark>, String> {
             let side = |name: &str| rect[name].as_f64().map(|value| value as f32);
             Some(ultra_pdf::PageRect { x: side("x")?, y: side("y")?, width: side("width")?, height: side("height")? })
         }).collect::<Option<Vec<_>>>()?;
+        let lines = mark["lines"].as_array().map_or(&[][..], |lines| lines).iter().map(|line| {
+            let places: Vec<f32> = line.as_array()?.iter().map(|value| value.as_f64().map(|value| value as f32)).collect::<Option<_>>()?;
+            Some(places.chunks_exact(2).map(|place| ultra_pdf::PagePoint::new(place[0], place[1])).collect())
+        }).collect::<Option<Vec<_>>>()?;
         Some(ultra_pdf::Mark {
             page: mark["page"].as_i64()?.try_into().ok()?,
             rects,
             kind: match mark["style"].as_str()? {
                 "underline" => ultra_pdf::MarkKind::Underline,
                 "strike" => ultra_pdf::MarkKind::Strikeout,
+                "note" => ultra_pdf::MarkKind::Note,
+                "ink" => ultra_pdf::MarkKind::Ink,
                 _ => ultra_pdf::MarkKind::Highlight,
             },
             color: color.try_into().ok()?,
             note: mark["note"].as_str()?.to_owned(),
+            lines,
+            width: mark["width"].as_f64().unwrap_or(0.0) as f32,
         })
     };
     marks.iter().map(read).collect::<Option<_>>().ok_or_else(|| "批注的内容无法识别".to_owned())

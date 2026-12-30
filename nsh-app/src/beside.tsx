@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { Drawings } from "./draw";
 import { batch, effect, List, signal, untracked, View } from "nsh";
 import type { ListRef } from "nsh";
 import { windowState } from "nsh/desktop";
@@ -101,12 +102,13 @@ function BesidePage(props: { index: () => number; width: () => number }) {
       />
       <If when={upright()}>
         <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>
-          {highlightsOn(props.index()).flatMap((item) => item.rects.map((rect) => markedPart(rect, item.style)).map((rect) => (
+          {highlightsOn(props.index()).filter(({ style }) => style !== "note" && style !== "ink").flatMap((item) => item.rects.map((rect) => markedPart(rect, item.style)).map((rect) => (
             <View class="absolute" style={{
               left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%`,
               backgroundColor: item.style === "mark" ? HIGHLIGHT_PAINT[item.color].mark : HIGHLIGHT_PAINT[item.color].swatch,
             }} />
           )))}
+          <Drawings index={props.index} size={size} />
         </View>
       </If>
     </View>

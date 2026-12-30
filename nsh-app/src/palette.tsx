@@ -20,6 +20,7 @@ import { wordsOpen } from "./words";
 import { openPrint, printable } from "./print";
 import { toggleBeside } from "./beside";
 import { toggleOverview } from "./overview";
+import { toggleDrawing } from "./draw";
 import { toggleCapture } from "./capture";
 import { catalogsOpen } from "./catalogs";
 import { addFolder, shelfOpen, toggleShelf } from "./shelf";
@@ -141,6 +142,8 @@ export const COMMANDS: Command[] = [
   { title: tr("在旁边对照本页"), shortcut: "b", run: toggleBeside, when: reading },
   { title: tr("所有页面一览"), shortcut: "o", run: toggleOverview, when: reading },
   { title: tr("打印…"), shortcut: "mod-p", run: () => void openPrint(), when: () => reading() && printable() },
+  { title: tr("在页面上手写"), shortcut: "w", run: () => toggleDrawing("ink"), when: reading },
+  { title: tr("在页面上贴便签"), shortcut: "e", run: () => toggleDrawing("note"), when: reading },
   { title: tr("截取页面的一部分"), shortcut: "x", run: toggleCapture, when: reading },
   { title: tr("在文件夹中显示"), run: () => openOutside(true), when: reading },
   { title: tr("用其他程序打开"), run: () => openOutside(false), when: reading },

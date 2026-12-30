@@ -454,7 +454,7 @@ fn marks_are_written_into_a_copy() {
     let document = Document::open(&source, "").unwrap();
     let line = document.select(1, point(0.1, 0.1), point(0.9, 0.2), false).rects;
     assert!(!line.is_empty());
-    let mark = |kind, color, note: &str| Mark { page: 1, rects: line.clone(), kind, color, note: note.to_owned() };
+    let mark = |kind, color, note: &str| Mark { page: 1, rects: line.clone(), kind, color, note: note.to_owned(), lines: Vec::new(), width: 0.0 };
     let before = document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
     document.save_with_marks(&[mark(MarkKind::Highlight, [255, 214, 10], "重要 & true"), mark(MarkKind::Underline, [255, 0, 0], "")], &target).unwrap();
     assert!(document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == before.pixels, "the open document stays as it is");
@@ -474,6 +474,24 @@ fn marks_are_written_into_a_copy() {
     assert!(yellow(&before) == 0 && yellow(&after) > 20, "the line is yellow at {x}, {y}: {}", yellow(&after));
     let same = |page| document.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == copy.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels;
     assert!(same(0) && same(2), "the other pages are the same");
+
+    // A drawing and a note are where they were put, and what was drawn is as broad as it was.
+    let drawn = folder.join("drawn.pdf");
+    let ink = Mark { lines: vec![vec![point(0.2, 0.9), point(0.4, 0.9), point(0.6, 0.9)], vec![point(0.7, 0.9)]], width: 0.01, ..mark(MarkKind::Ink, [255, 0, 0], "") };
+    let sticky = Mark { rects: vec![ultra_pdf::PageRect { x: 0.5, y: 0.8, width: 0.0, height: 0.0 }], ..mark(MarkKind::Note, [255, 214, 10], "想一想") };
+    document.save_with_marks(&[ink, sticky], &drawn).unwrap();
+    let with = Document::open(&drawn, "").unwrap().render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    let red = |share: f32| (600..660).filter(|row| {
+        let at = (row * with.width as usize + (share * with.width as f32) as usize) * 4;
+        with.pixels[at] > 200 && with.pixels[at + 1] < 190 && with.pixels[at + 2] < 190
+    }).count();
+    for (share, broad) in [(0.1, 0..=0), (0.3, 3..=8), (0.5, 3..=8), (0.65, 0..=0), (0.7, 3..=8), (0.9, 0..=0)] {
+        assert!(broad.contains(&red(share)), "{share}: {}", red(share));
+    }
+    let file = std::fs::read(&drawn).unwrap();
+    let has = |words: &[u8]| file.windows(words.len()).any(|part| part == words);
+    assert!(has(b"/InkList") && has(b"/Subtype/Text"), "every reader finds them");
+    std::fs::remove_file(&drawn).unwrap();
 
     // Never over the file itself, and not for a page there is none of.
     let onto = Document::open(&target, "").unwrap();
