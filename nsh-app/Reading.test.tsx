@@ -459,3 +459,20 @@ headless("a place above the window is scrolled to as well", async () => {
   await app.waitUntil(() => list().y > low + 200);
   await app.waitUntil(shown);
 });
+
+headless("two pages beside each other can be asked for at the end of a scrolled document", async () => {
+  const app = await openFixture("book.pdf", { width: 1000, height: 700 });
+  await app.waitFor("id:page-text-1");
+  await app.keyboard.press("mod+shift+m");
+  // The text view has many more pages: the rows at its end have no place in a list half as long.
+  await app.keyboard.press("t");
+  await app.wait(300);
+  await app.keyboard.press("end");
+  await app.wait(300);
+  await app.keyboard.press("mod+2");
+  await app.wait(300);
+  await app.keyboard.press("t");
+  await app.waitUntil(() => app.count("text:/ 6") > 0);
+  await app.keyboard.press("home");
+  await app.waitFor("id:page-text-1");
+});

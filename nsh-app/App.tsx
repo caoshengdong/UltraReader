@@ -13,7 +13,7 @@ import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
 import { loadLibrary, recentDocuments } from "./src/library";
 import { loadNotes } from "./src/notes";
 import { changeChapter } from "./src/chapters";
-import { closePalette, openPalette, Palette, paletteOpen } from "./src/palette";
+import { closePalette, openPalette, Palette, paletteOpen, present } from "./src/palette";
 import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
@@ -33,7 +33,7 @@ import { InfoDialog, infoOpen, openInfo } from "./src/info";
 import { watchDocument, watchLeaving } from "./src/watch";
 import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
 import { StatsDialog, StatusLine } from "./src/status";
-import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, togglePresentation, toggleRuler } from "./src/autoread";
+import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, toggleRuler } from "./src/autoread";
 import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
@@ -114,7 +114,7 @@ function App() {
   bindKey("t", () => void toggleText());
   bindKey("a", toggleAutoRead);
   bindKey("u", toggleRuler);
-  bindKey("f5", togglePresentation);
+  bindKey("f5", present);
   bindKey("mod+k", () => paletteOpen() ? closePalette() : openPalette(), { when: "always" });
   keymap.bind("escape", () => {
     if (askingFor() !== "")
@@ -154,7 +154,7 @@ function App() {
     else if (autoRead() !== "off")
       stopAutoRead();
     else if (presenting())
-      togglePresentation();
+      present();
     else if (besidePage() > 0)
       closeBeside();
     else if (rulerOn())

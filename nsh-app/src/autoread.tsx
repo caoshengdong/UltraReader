@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { effect, keymap, signal, Storage, Text, View } from "nsh";
+import { effect, keymap, signal, Storage, Text, untracked, View } from "nsh";
 import { Caption, IconButton } from "nsh-omarchy";
 import { GlyphButton } from "./icons";
 import { afterLeaving, autoRead, currentPage, documentId, goToPage, pages, presenting, readerSize, readerWindow, readOn, scrollDocument, scrollOffset,
@@ -104,8 +104,8 @@ export function AutoReadBar() {
   keymap.bind("minus", () => changePace(-1));
   effect(() => {
     currentPage();
-    left = pace();
-    waited.set(0);
+    left = untracked(pace);
+    queueMicrotask(() => waited.set(0));
   });
   return (
     <View testID="autoread-bar" class="flex-row items-center gap-2 border-t border-border bg-background px-3" style={{ height: 40 }}>

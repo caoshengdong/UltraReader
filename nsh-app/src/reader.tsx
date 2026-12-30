@@ -47,7 +47,8 @@ const partBox = () => columnBox() ?? cropBox();
 const shownBox = () => toShown(partBox() ?? FULL_PAGE, rotation());
 /** A page as large as the part of it that is shown: with its white margins cut off, it is smaller. */
 const shownPage = (index: number): PageInfo => {
-  const page = pages()[index];
+  // A row of the list may outlive its page for a moment, when the list gets shorter.
+  const page = pages()[index] ?? { width: 1, height: 1 };
   const box = partBox();
   return box ? { width: page.width * box.width, height: page.height * box.height } : page;
 };

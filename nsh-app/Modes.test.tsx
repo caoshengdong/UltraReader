@@ -94,3 +94,14 @@ headless("a color is read as it is usually written", async () => {
   expect([readColor("F6ECD9"), readColor(" #fff "), readColor("red"), readColor("#12345")]).toEqual(["#f6ecd9", "#ffffff", "", ""]);
   expect(Math.round(contrast({ paper: "#ffffff", ink: "#000000" }))).toBe(21);
 });
+
+headless("the settings make way for a presentation", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("id:page-text-1");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("text:阅读设置");
+  await app.keyboard.press("f5");
+  await app.waitUntil(() => app.count("text:阅读设置") === 0);
+  await app.keyboard.press("escape");
+  await app.waitFor("text:/ 6");
+});

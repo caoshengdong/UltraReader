@@ -38,6 +38,12 @@ import {
   showStatus, sidebarTab, switchDocument, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
 } from "./store";
 
+/** The presentation, with nothing over it, or back from it. */
+export function present() {
+  settingsOpen.set(false);
+  togglePresentation();
+}
+
 export interface Command {
   title: string;
   shortcut?: string;
@@ -109,7 +115,7 @@ export const COMMANDS: Command[] = [
   { title: tr("自动滚动和翻页"), shortcut: "a", run: toggleAutoRead, when: () => reading() && autoRead() === "off" },
   { title: tr("停止自动阅读"), run: stopAutoRead, when: () => autoRead() !== "off" },
   { title: tr("阅读尺"), shortcut: "u", run: toggleRuler, when: reading },
-  { title: tr("演示：全屏只显示页面"), shortcut: "f5", run: togglePresentation, when: reading },
+  { title: tr("演示：全屏只显示页面"), shortcut: "f5", run: present, when: reading },
   { title: tr("书架"), shortcut: "mod-b", run: toggleShelf, when: reading },
   { title: tr("添加放书的文件夹…"), run: () => void addFolder() },
   { title: tr("所有书里的笔记"), run: () => {
