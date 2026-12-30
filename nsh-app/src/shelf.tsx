@@ -3,6 +3,7 @@ import { computed, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, Select, Tab, Tabs, Title, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { findInAll, FoundInAll, wantedWords } from "./findall";
 import { forget, forgetAll, library } from "./library";
 import { formatDay, interfaceWidth } from "./parts";
 import { errorText, openKnown, pages, pickPdf } from "./store";
@@ -299,6 +300,10 @@ export function Shelf() {
     ...(shelf().folders.length > 0 ? [{ type: "separator" as const }] : []),
     ...shelf().folders.map((folder) => ({ label: t("不再显示 {0}", folder), onSelect: () => removeFolder(folder) })),
   ]);
+  const searchInside = () => {
+    if (query().trim() !== "")
+      void findInAll(query().trim(), arrange(books(), "", filter(), shelf().sort));
+  };
   return (
     <View testID="shelf" class="flex-1 self-stretch" style={{ minHeight: 0 }}>
       <View class="flex-row items-center gap-3 px-6 pt-5 pb-3" style={{ flexWrap: "wrap" }}>
@@ -306,7 +311,7 @@ export function Shelf() {
         <Caption>{t("{0} 本", shown().length)}</Caption>
         <View class="flex-1" />
         <View style={{ width: 200 }}>
-          <Input placeholder={t("搜索书名、作者")} accessibilityLabel={t("搜索书架")} value={query()} onChange={({ value }) => query.set(value)} />
+          <Input placeholder={t("搜索书名、作者")} accessibilityLabel={t("搜索书架")} value={query()} onChange={({ value }) => query.set(value)} onSubmit={searchInside} />
         </View>
         <View style={{ width: 176 }}>
           <Select
@@ -326,6 +331,9 @@ export function Shelf() {
           {FILTERS.map((value) => <Tab value={value} label={t(FILTER_NAMES[value])} />)}
         </Tabs>
         <View class="flex-1" />
+        <If when={query().trim() !== "" && wantedWords() === ""}>
+          <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
+        </If>
         <If when={library().length > 0}>
           <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
             const undo = forgetAll();
@@ -333,9 +341,11 @@ export function Shelf() {
           }} />
         </If>
       </View>
-      <If when={shown().length > 0} else={
+      <If when={wantedWords() !== ""}><FoundInAll onOpen={() => shelfOpen.set(false)} /></If>
+      <If when={wantedWords() === "" && shown().length === 0}>
         <View class="flex-1 items-center justify-center"><Caption>{scanning() ? t("正在查找…") : t("这里还没有书")}</Caption></View>
-      }>
+      </If>
+      <If when={wantedWords() === "" && shown().length > 0}>
         <List
           each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={TILE_HEIGHT + 12} contentClass="px-6 pb-6 gap-3"
           keyExtractor={(row) => row.map(({ path }) => path).join("\n")}

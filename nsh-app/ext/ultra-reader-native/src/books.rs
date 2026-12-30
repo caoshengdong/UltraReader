@@ -89,7 +89,7 @@ pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
     Ok(open)
 }
 
-fn place_text(place: Place) -> String {
+pub fn place_text(place: Place) -> String {
     format!("{}:{}:{}", place.section, place.block, place.offset)
 }
 

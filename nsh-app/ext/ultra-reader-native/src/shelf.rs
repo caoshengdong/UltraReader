@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use ultra_typeset::model::{Block, BlockKind, Book, Kind, Section};
@@ -87,6 +89,43 @@ fn read(path: &str) -> Result<(Value, Option<Picture>), String> {
         .filter(|image| image.width > 0 && image.height > 0)
         .map(|image| Picture { pixels: image.pixels.as_slice().to_vec(), width: image.width, height: image.height });
     Ok((json!({"title": document.title(), "author": "", "kind": "pdf"}), picture))
+}
+
+/// The number of the search that is wanted. An older one ends at the next page.
+static SEARCH: AtomicU32 = AtomicU32::new(0);
+/// A file takes no longer than this, so that one odd PDF does not hold up the others.
+const LONGEST_SEARCH: Duration = Duration::from_secs(20);
+
+/// Begins a search of many files, and ends the one before. Returns its number.
+pub fn begin_search() -> u32 {
+    SEARCH.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
+
+/// `[{"page", "place", "before", "text", "after"}]`: where `query` is in a file that need not be open.
+/// `page` counts from 0 in a PDF and is -1 in a book, whose `place` names the text whatever the layout.
+pub fn search(path: &str, query: &str, most: usize, number: u32) -> Result<Value, String> {
+    let end = Instant::now() + LONGEST_SEARCH;
+    let go_on = || SEARCH.load(Ordering::Relaxed) == number && Instant::now() < end;
+    if !go_on() || query.trim().is_empty() {
+        return Ok(json!([]));
+    }
+    let entry = |page: i32, place: String, before: &str, text: &str, after: &str| json!({"page": page, "place": place, "before": before, "text": text, "after": after});
+    if !crate::is_pdf(path) && crate::books::reads(path) {
+        let book = ultra_book::open(Path::new(path)).map_err(|error| format!("{error:?}"))?;
+        return Ok(ultra_typeset::search_book(&book, query, most, go_on).iter()
+            .map(|found| entry(-1, crate::books::place_text(found.place), &found.before, &found.text, &found.after)).collect());
+    }
+    let document = ultra_pdf::Document::open(path, "").map_err(|error| error.message)?;
+    let mut matches = Vec::new();
+    let mut page = 0;
+    while page < document.page_count() && matches.len() < most && go_on() {
+        // A short while at a time: the page on the screen is drawn in between.
+        let found = document.search_from(query.trim(), page, ultra_pdf::SEARCH_TIME);
+        matches.extend(found.matches.iter().map(|(page, it)| entry(*page, String::new(), &it.before, &it.text, &it.after)));
+        page = found.next.max(page + 1);
+    }
+    matches.truncate(most);
+    Ok(Value::Array(matches))
 }
 
 /// `{"id", "title", "author", "kind", "cover": the file of the picture, or an empty text}`. It is made

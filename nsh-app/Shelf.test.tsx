@@ -54,3 +54,21 @@ headless("books are searched, filtered and sorted", async () => {
   expect(titles("", "all", "progress").slice(0, 2)).toEqual(["Alice", "Volume 2"]);
   expect(titles("", "all", "author").slice(0, 2)).toEqual(["Volume 2", "Volume 10"]);
 });
+
+headless("words are looked for inside all books, and one is opened where they are", async () => {
+  const app = await open("./App.tsx", {
+    width: 1200, height: 800, platform: "linux", locale: "zh-CN", modules: { "ultra-reader-native": { "Pdf.pickFolder": () => folder() } },
+  });
+  await app.press("添加放书的文件夹…");
+  await app.waitFor("打开 The Lantern Keeper & 守灯人");
+  await app.waitUntil(() => (app.storage().shelf ?? "").includes("Ultra Reader Samples"));
+  await app.type("搜索书架", "woven cotton");
+  await app.press("在书里搜索“woven cotton”");
+  await app.waitFor("id:found-in-all");
+  await app.waitUntil(() => app.texts().some((text) => /^\d 本书里有“woven cotton”$/.test(text) && !text.startsWith("0")));
+  const place = app.texts().length > 0 ? "打开 The woven cotton that carries oil to the flame." : "";
+  await app.press(place);
+  await app.waitFor("id:search-bar");
+  await app.waitFor("第 4 页");
+  await app.waitFor("text:1 / 1");
+});

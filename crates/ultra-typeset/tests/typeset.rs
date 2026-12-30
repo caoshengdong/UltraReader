@@ -965,3 +965,16 @@ fn the_parts_of_all_pages_are_the_whole_text_once() {
     assert_eq!(parts.len(), 800);
     assert!(parts.iter().all(|part| !part.rects.is_empty() && part.text.ends_with('.')));
 }
+
+#[test]
+fn a_book_is_searched_without_being_laid_out() {
+    let book = one_section(vec![
+        Block { spans: vec![Span::text("The lan"), Span::text("tern\u{a0} keeper")], ..Block::default() },
+        Block::paragraph("守灯人说：LANTERN  Keeper, lantern keeper."),
+    ]);
+    let found = ultra_typeset::search_book(&book, " lantern keeper ", 9, || true);
+    assert_eq!(found.iter().map(|it| (it.place.block, it.place.offset)).collect::<Vec<_>>(), [(0, 4), (1, 15), (1, 32)]);
+    assert_eq!((found[1].before.as_str(), found[1].after.as_str()), ("守灯人说：", ", lantern keeper."));
+    assert_eq!(ultra_typeset::search_book(&book, "lantern", 2, || true).len(), 2);
+    assert!(ultra_typeset::search_book(&book, "  ", 9, || true).is_empty() && ultra_typeset::search_book(&book, "lantern", 9, || false).is_empty());
+}

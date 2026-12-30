@@ -415,6 +415,19 @@ impl Pdf {
         Ok(picked.into_iter().flatten().next().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
+    /// Begins a search of many files and ends the one before. Returns its number for `searchFile`.
+    pub fn begin_search() -> u32 {
+        shelf::begin_search()
+    }
+
+    /// Searches a file that need not be open, for up to `most` matches. Returns JSON,
+    /// `[{page, place, before, text, after}]`: in a book `page` is -1 and `place` names the text for
+    /// `locate`. A search with an older `number` ends soon.
+    pub async fn search_file(path: String, query: String, most: u32, number: u32) -> Result<String, String> {
+        blocking(move || shelf::search(&path, &query, most as usize, number).map(|found| found.to_string()))
+            .await.map_err(|error| error.to_string())?
+    }
+
     /// Returns the books and PDFs in a folder and in those inside it as JSON: `[{path, name, changed}]`.
     pub async fn scan(folder: String) -> Result<String, String> {
         blocking(move || shelf::scan(&folder).to_string()).await.map_err(|error| error.to_string())

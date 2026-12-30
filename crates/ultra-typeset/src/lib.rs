@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use fonts::{Family, InstalledFont};
+pub use query::search_book;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -116,6 +117,16 @@ pub struct OutlinePage {
     pub depth: u8,
     /// From 0; -1 where the entry leads nowhere.
     pub page: i32,
+}
+
+/// A match in a book that is not laid out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookMatch {
+    /// Its first character.
+    pub place: Place,
+    pub before: String,
+    pub text: String,
+    pub after: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

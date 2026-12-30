@@ -6,9 +6,9 @@ use std::time::Instant;
 
 use crate::chars;
 use crate::layout::Laid;
-use crate::model::Target;
+use crate::model::{Book, Target};
 use crate::page::{Line, Page};
-use crate::{Content, Link, Match, OutlinePage, Place, Rect, Selection, Typeset};
+use crate::{BookMatch, Content, Link, Match, OutlinePage, Place, Rect, Selection, Typeset};
 
 /// A stretch of a page in reading order: a line, or a picture that stands for text.
 struct Piece {
@@ -44,6 +44,52 @@ fn slice(text: &str, start: u32, end: u32) -> &str {
         end += 1;
     }
     &text[start..end]
+}
+
+/// What is shown of a match in a list: the words before it, its own and those after it.
+fn around(text: &str, start: usize, end: usize) -> [String; 3] {
+    let clean = |text: &str| -> String {
+        text.chars().filter(|c| *c != '\u{00AD}').map(|c| if chars::is_space(c) { ' ' } else { c }).collect()
+    };
+    let head = &text[..start];
+    let skip = head.char_indices().rev().nth(39).map_or(0, |(at, _)| at);
+    let tail = &text[end..];
+    let reach = tail.char_indices().nth(60).map_or(tail.len(), |(at, _)| at);
+    [clean(&head[skip..]), clean(&text[start..end]), clean(&tail[..reach])]
+}
+
+/// Searches a book that is not laid out, whatever the case, for up to `most` matches and for as
+/// long as `go_on` says so.
+pub fn search_book(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bool) -> Vec<BookMatch> {
+    let (needle, _) = folded(query.trim(), 0);
+    let mut matches = Vec::new();
+    if needle.is_empty() {
+        return matches;
+    }
+    for (section, blocks) in book.sections.iter().enumerate() {
+        if !go_on() {
+            break;
+        }
+        for (block, content) in blocks.blocks.iter().enumerate() {
+            let text = content.plain_text();
+            let (hay, from) = folded(&text, 0);
+            let mut at = 0;
+            while let Some(found) = hay[at..].find(&needle) {
+                let first = at + found;
+                at = first + needle.len();
+                let start = from[first] as usize;
+                let last = from[at - 1] as usize;
+                let end = last + text[last..].chars().next().map_or(1, char::len_utf8);
+                let [before, words, after] = around(&text, start, end);
+                let place = Place { section: section as u32, block: block as u32, offset: start as u32 };
+                matches.push(BookMatch { place, before, text: words, after });
+                if matches.len() >= most {
+                    return matches;
+                }
+            }
+        }
+    }
+    matches
 }
 
 fn push_text(out: &mut String, text: &str) {
@@ -207,19 +253,11 @@ impl Typeset {
                             self.line_rects(line, a, b, &mut rects);
                         }
                     }
-                    let clean = |text: &str| -> String {
-                        text.chars().filter(|c| *c != '\u{00AD}').map(|c| if chars::is_space(c) { ' ' } else { c }).collect()
-                    };
-                    let before: String = {
-                        let head = &text[..match_start as usize];
-                        let skip = head.char_indices().rev().nth(39).map_or(0, |(at, _)| at);
-                        clean(&head[skip..])
-                    };
-                    let after_text: String = clean(&text[match_end as usize..]).chars().take(60).collect();
+                    let [before, words, after_text] = around(&text, match_start as usize, match_end as usize);
                     matches.push(Match {
                         page: page_index,
                         before,
-                        text: clean(&text[match_start as usize..match_end as usize]),
+                        text: words,
                         after: after_text,
                         rects,
                         from: from_place,
