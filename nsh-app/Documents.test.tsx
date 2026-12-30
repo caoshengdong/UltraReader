@@ -9,7 +9,7 @@ const storage = (app: { storage(): Record<string, string> }, key: string) => JSO
 
 /** Opens a document that says more of itself than its file does. */
 const saying = (name: string, more: object) => picking(name, { "ultra-reader-native": {
-  "Pdf.open": async (path: string, password: string) => JSON.stringify({ ...JSON.parse(await Pdf.open(path, password)), ...more }),
+  "Pdf.open": async (path: string, password: string, typeset: string) => JSON.stringify({ ...JSON.parse(await Pdf.open(path, password, typeset)), ...more }),
 } });
 
 headless("in a document from right to left the next page lies on the left", async () => {
@@ -48,7 +48,7 @@ headless("pages are shown and found by what they are called", async () => {
 headless("a document whose file is written anew is shown anew, with its place and its notes", async () => {
   let written = false;
   const modules = picking("book.pdf", { "ultra-reader-native": {
-    "Pdf.open": (path: string, password: string) => Pdf.open(written ? fixturePath("two-pages.pdf") : path, password),
+    "Pdf.open": (path: string, password: string, typeset: string) => Pdf.open(written ? fixturePath("two-pages.pdf") : path, password, typeset),
     "Pdf.stamp": () => written ? "[2,20]" : "[1,10]",
   } });
   const app = await open("./App.tsx", { ...reading, modules, clock: {} });
@@ -152,7 +152,7 @@ headless("the marks are written into a copy of the PDF, which shows them", async
   await app.waitFor("text:已保存带批注的 PDF");
   const size = async (path: string) => (JSON.parse(await Pdf.stamp(path)) as [number, number])[1];
   expect(await size(target)).toBeGreaterThan(await size(fixturePath("book.pdf")));
-  expect(JSON.parse(await Pdf.open(target, "")).pages.length).toBe(6);
+  expect(JSON.parse(await Pdf.open(target, "", "")).pages.length).toBe(6);
 });
 
 headless("the records are written into a file and joined to those of another computer", async () => {
@@ -279,9 +279,18 @@ headless("the text of a PDF is set anew, and its pages come back at the same pla
   expect(app.count("关闭 几何之美")).toBeLessThan(2);
   await app.keyboard.press("mod+,");
   await app.waitFor("text:排版");
+  // How it is laid out is kept while the pages are shown.
+  await app.press("只用于这份文档");
+  await app.press("增大字号");
+  const own = () => JSON.parse(app.storage().library ?? "[]")[0]?.typeset?.fontSize;
+  await app.waitUntil(() => own() > 0);
   await app.press("关闭设置");
   await app.keyboard.press("t");
   await app.waitFor("第 4 页，共 6 页");
+  await app.press("下一页");
+  await app.wait(700);
+  expect(own()).toBeGreaterThan(0);
+  await app.press("上一页");
 });
 
 headless("a PDF is given to the printer as it is wanted", async () => {

@@ -61,7 +61,12 @@ fn around(text: &str, start: usize, end: usize) -> [String; 3] {
 /// Searches a book that is not laid out, whatever the case, for up to `most` matches and for as
 /// long as `go_on` says so.
 pub fn search_book(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bool) -> Vec<BookMatch> {
-    let (needle, _) = folded(query.trim(), 0);
+    search_book_as(book, query, most, go_on, str::to_owned)
+}
+
+/// The same, where texts that `alike` makes the same are the same. It keeps the length of every character.
+pub fn search_book_as(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bool, alike: impl Fn(&str) -> String) -> Vec<BookMatch> {
+    let (needle, _) = folded(&alike(query.trim()), 0);
     let mut matches = Vec::new();
     if needle.is_empty() {
         return matches;
@@ -72,7 +77,7 @@ pub fn search_book(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bo
         }
         for (block, content) in blocks.blocks.iter().enumerate() {
             let text = content.plain_text();
-            let (hay, from) = folded(&text, 0);
+            let (hay, from) = folded(&alike(&text), 0);
             let mut at = 0;
             while let Some(found) = hay[at..].find(&needle) {
                 let first = at + found;
@@ -207,8 +212,13 @@ impl Typeset {
     /// the matches and the page to go on with (== page_count() when done). A match is on
     /// the page it starts on; at least one page is searched in every call.
     pub fn search(&self, query: &str, from_page: usize, deadline: Instant) -> (Vec<Match>, usize) {
+        self.search_as(query, from_page, deadline, str::to_owned)
+    }
+
+    /// The same, where texts that `alike` makes the same are the same. It keeps the length of every character.
+    pub fn search_as(&self, query: &str, from_page: usize, deadline: Instant, alike: impl Fn(&str) -> String) -> (Vec<Match>, usize) {
         let count = self.page_count();
-        let (needle, _) = folded(query.trim(), 0);
+        let (needle, _) = folded(&alike(query.trim()), 0);
         let Some(laid) = self.laid() else { return (Vec::new(), count) };
         if needle.is_empty() {
             return (Vec::new(), count);
@@ -233,7 +243,7 @@ impl Typeset {
                 let reach = (end as usize + query.len() * 4 + 16).min(text.len()) as u32;
                 let window = slice(&text, start, reach);
                 let window_start = (text.len() - slice(&text, start, text.len() as u32).len()) as u32;
-                let (hay, from) = folded(window, window_start);
+                let (hay, from) = folded(&alike(window), window_start);
                 let mut search_from = 0;
                 while let Some(found) = hay[search_from..].find(&needle) {
                     let first = search_from + found;

@@ -46,6 +46,11 @@ fn settings() -> (Settings, Option<Script>) {
     SETTINGS.lock().unwrap().clone().unwrap_or_default()
 }
 
+/// A text as a search compares it in a Chinese book: a word is found in both kinds of characters.
+pub fn alike(text: &str) -> String {
+    chinese::convert_text(text, Script::Simplified)
+}
+
 /// A book in the characters the reader wants, where it is a Chinese one.
 fn written(source: &Arc<Book>, script: Option<Script>) -> Arc<Book> {
     match script {
@@ -268,7 +273,11 @@ impl OpenBook {
     /// `{"matches": [...], "next": page}` like the search of a PDF, for about 30 ms.
     pub fn search(&self, query: &str, page: u32) -> String {
         let deadline = Instant::now() + Duration::from_millis(30);
-        let (matches, next) = self.typeset.search(query, page as usize, deadline);
+        let (matches, next) = if chinese::is_chinese(&self.source) {
+            self.typeset.search_as(query, page as usize, deadline, alike)
+        } else {
+            self.typeset.search(query, page as usize, deadline)
+        };
         let matches: Vec<Value> = matches.iter().map(|found| json!({
             "page": found.page, "before": found.before, "text": found.text, "after": found.after,
             "rects": rects(&found.rects),
@@ -376,9 +385,10 @@ pub fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>
 
 /// Sets how books are laid out from now on, from
 /// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
-/// "indent", "letterSpacing", "weight", "hyphenate", "characters": "simplified" | "traditional" | null}`, and lays the open book out anew. `null` for the room between
-/// paragraphs and before them is what the language of the book has. Returns whether the layout of the open book changed.
-pub fn typeset(wanted: &Value) -> bool {
+/// "indent", "letterSpacing", "weight", "hyphenate", "characters": "simplified" | "traditional" | null}`.
+/// `null` for the room between paragraphs and before them is what the language of the book has.
+/// The open book stays as it is.
+pub fn expect(wanted: &Value) {
     let mut next = Settings::default();
     let number = |name: &str, low: f32, high: f32, default: f32| {
         wanted[name].as_f64().map(|value| (value as f32).clamp(low, high)).unwrap_or(default)
@@ -399,10 +409,14 @@ pub fn typeset(wanted: &Value) -> bool {
         Some("traditional") => Some(Script::Traditional),
         _ => None,
     };
-    let next = (next, script);
-    let changed = settings() != next;
-    *SETTINGS.lock().unwrap() = Some(next.clone());
-    let Some(open) = current().filter(|_| changed) else {
+    *SETTINGS.lock().unwrap() = Some((next, script));
+}
+
+/// Does as `expect`, and lays the open book out anew. Returns whether its layout changed.
+pub fn typeset(wanted: &Value) -> bool {
+    expect(wanted);
+    let next = settings();
+    let Some(open) = current().filter(|open| open.wanted != next) else {
         return false;
     };
     if open.book.kind == Kind::Pictures {
@@ -587,6 +601,18 @@ mod tests {
         assert_ne!(text(&turned), own);
         assert_eq!(turned.describe("", "")["places"], chinese.describe("", "")["places"]);
         assert!(Arc::ptr_eq(&open(&sample("sample-gbk.txt")).unwrap(), &turned));
+        // A word is found in both kinds of characters, whichever the book is shown in.
+        for book in [&chinese, &turned] {
+            for word in ["守灯的人", "守燈的人"] {
+                let found: Value = serde_json::from_str(&book.search(word, 0)).unwrap();
+                assert!(!found["matches"].as_array().unwrap().is_empty(), "{word}");
+            }
+        }
+        // What is told before a book is opened is what it is laid out with, and the open one stays as it is.
+        expect(&json!({"characters": "traditional", "fontSize": 18}));
+        assert!(Arc::ptr_eq(&current().unwrap(), &turned));
+        assert_eq!(open(&sample("sample-gbk.txt")).unwrap().wanted.0.font_size, 18.0);
+        assert!(!typeset(&json!({"characters": "traditional", "fontSize": 18})));
         assert!(typeset(&json!({})));
         assert_eq!(text(&current().unwrap()), own);
         typeset(&json!({}));

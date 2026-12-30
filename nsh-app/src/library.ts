@@ -25,6 +25,8 @@ export interface KnownDocument {
   placeAt?: number;
   /** In a book: the place in the text the page starts with, which finds it again in another layout. */
   place?: string;
+  /** Where pages are read by columns: which part of the page, from 0. */
+  part?: number;
   /** How its pages were shown. A document kept by an older version has none. */
   view?: { fitMode: FitMode; viewMode: ViewMode; pageLayout: PageLayout; rightToLeft?: boolean };
   /** How this book alone is laid out, where that is not as all the others are. */
@@ -54,6 +56,7 @@ function complete(item: KnownDocument): KnownDocument {
   return {
     ...item,
     position: item.position >= 0 && item.position <= 1 ? item.position : 0,
+    part: Number.isInteger(item.part) && item.part! > 0 ? item.part : undefined,
     readAt: Number.isFinite(item.readAt) ? item.readAt : 0,
     placeAt: Number.isFinite(item.placeAt) ? item.placeAt : undefined,
     place: typeof item.place === "string" && item.place !== "" ? item.place : undefined,
@@ -136,8 +139,11 @@ export function forget(id: string) {
 export function joinLibrary(saved: unknown) {
   const others = (Array.isArray(saved) ? saved : []).filter(isKnownDocument).map(complete);
   const all = new Map(library().map((item) => [item.id, item]));
-  for (const other of others)
-    all.set(other.id, joined(all.get(other.id), other));
+  for (const other of others) {
+    const own = all.get(other.id);
+    // A backup brings back a layout of its own. From another computer that would undo that it was given up here.
+    all.set(other.id, { ...joined(own, other), typeset: own?.typeset ?? other.typeset });
+  }
   library.set(kept([...all.values()]));
   void save();
   return others.length;

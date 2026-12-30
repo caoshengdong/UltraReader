@@ -131,6 +131,12 @@ fn forget_pages() {
     PAGES.lock().unwrap().clear();
 }
 
+fn expect_layout(typeset: &str) {
+    if let Ok(wanted) = serde_json::from_str(typeset) {
+        books::expect(&wanted);
+    }
+}
+
 fn open_file(source: &str, password: &str) -> Result<String, String> {
     if !is_pdf(source) && books::reads(source) {
         let book = books::open(source)?;
@@ -471,9 +477,13 @@ impl Pdf {
     /// Opens a PDF or a book (EPUB, FB2, MOBI, plain text, a CBZ comic) from an absolute native path
     /// and returns its title, page sizes, outline and `kind` (`pdf`, `book` or `comic`) as JSON; for a
     /// book also `places`, the place in its text that each page starts with.
-    /// An open document stays open when this fails.
-    pub async fn open(file: String, password: String) -> Result<String, String> {
-        blocking(move || open_file(&file, &password)).await.map_err(|error| error.to_string())?
+    /// An open document stays open when this fails. `typeset` is how a book is laid out, as for `typeset`,
+    /// or an empty text: then as the one before.
+    pub async fn open(file: String, password: String, typeset: String) -> Result<String, String> {
+        blocking(move || {
+            expect_layout(&typeset);
+            open_file(&file, &password)
+        }).await.map_err(|error| error.to_string())?
     }
 
     /// Shows the system's open dialog. Returns the path of the chosen file, or an empty text.
@@ -582,8 +592,9 @@ impl Pdf {
 
     /// Opens a PDF as `open` does, but with its text set anew like that of a book. The answer also
     /// has `origins`: the page of the PDF, from 0, that each page begins on. Its `id` ends with `~text`.
-    pub async fn open_text(file: String, password: String) -> Result<String, String> {
+    pub async fn open_text(file: String, password: String, typeset: String) -> Result<String, String> {
         blocking(move || {
+            expect_layout(&typeset);
             let answer = open_file(&file, &password)?;
             let pdf: serde_json::Value = serde_json::from_str(&answer).map_err(|error| error.to_string())?;
             if pdf["kind"] != "pdf" {

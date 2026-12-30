@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use fonts::{Family, InstalledFont};
-pub use query::search_book;
+pub use query::{search_book, search_book_as};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {

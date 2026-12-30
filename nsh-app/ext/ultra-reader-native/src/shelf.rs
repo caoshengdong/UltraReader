@@ -149,7 +149,8 @@ pub fn search(path: &str, query: &str, most: usize, number: u32) -> Result<Value
     let entry = |page: i32, place: String, before: &str, text: &str, after: &str| json!({"page": page, "place": place, "before": before, "text": text, "after": after});
     if !crate::is_pdf(path) && crate::books::reads(path) {
         let book = ultra_book::open(Path::new(path)).map_err(|error| format!("{error:?}"))?;
-        return Ok(ultra_typeset::search_book(&book, query, most, go_on).iter()
+        let alike: fn(&str) -> String = if ultra_book::chinese::is_chinese(&book) { crate::books::alike } else { str::to_owned };
+        return Ok(ultra_typeset::search_book_as(&book, query, most, go_on, alike).iter()
             .map(|found| entry(-1, crate::books::place_text(found.place), &found.before, &found.text, &found.after)).collect());
     }
     let document = ultra_pdf::Document::open(path, "").map_err(|error| error.message)?;

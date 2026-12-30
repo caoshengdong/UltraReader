@@ -6,7 +6,7 @@ import type { ListRef, ScrollRef } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
 import { sendCameraTurn } from "./camera-turn";
-import { recall, remember, renameKnown } from "./library";
+import { library, recall, remember, renameKnown } from "./library";
 import { answersOf, renameAnswers } from "./answers";
 import { moveNotes, notePlaces, notes, openNotes, setColumns, setCrop, toggleBookmark, renameNotes } from "./notes";
 import type { KnownDocument } from "./library";
@@ -225,6 +225,22 @@ let columnGeneration = 0;
 /** What is to be seen on a page whose parts are not known yet. */
 let columnTarget: { page: number; rect: PageRect } | null = null;
 
+/** The parts of a page as they are read. Where pages are read from the right, so are columns beside each other. */
+function partsOn(page: number) {
+  const parts = columnParts()[page];
+  if (!parts || !rightToLeft())
+    return parts;
+  const beside = (one: PageRect, next: PageRect) => next.x >= one.x + one.width - 0.01 && next.y < one.y + one.height && one.y < next.y + next.height;
+  const runs: PageRect[][] = [];
+  for (const [index, part] of parts.entries()) {
+    if (index > 0 && beside(parts[index - 1], part))
+      runs[runs.length - 1].unshift(part);
+    else
+      runs.push([part]);
+  }
+  return runs.flat();
+}
+
 function forgetColumns() {
   columnGeneration++;
   columnTarget = null;
@@ -233,7 +249,9 @@ function forgetColumns() {
 }
 
 export const readsColumns = () => notes().columns === true && viewMode() === "single" && pageLayout() === "single" && !presenting() && documentKind() === "pdf";
-const partsHere = () => readsColumns() ? columnParts()[currentPage() - 1] ?? [] : [];
+const partsHere = () => readsColumns() ? partsOn(currentPage() - 1) ?? [] : [];
+/** Which part of the page the reader is at, to come back to it: 0 is the first one, or the page as a whole. */
+export const partIndex = () => readsColumns() ? Math.min(columnPart(), Math.max(0, (partsOn(currentPage() - 1)?.length ?? 1) - 1)) : 0;
 /** The column that is shown instead of the page, or `null`. */
 export const columnBox = () => {
   const parts = partsHere();
@@ -256,14 +274,19 @@ export async function findColumns(page: number) {
     if (own !== columnGeneration)
       return;
     columnParts.set({ ...untracked(columnParts), [index]: parts });
-    if (columnTarget?.page === index)
-      showPart(index, columnTarget.rect);
+    if (columnTarget?.page === index && index === untracked(currentPage) - 1) {
+      const { rect } = columnTarget;
+      showPart(index, rect);
+      revealSoon(index, rect);
+    }
   }
 }
 
 /** Shows the column that has this place of a page, or the one next to it. */
 export function showPart(page: number, rect: PageRect) {
-  const parts = columnParts()[page];
+  if (!readsColumns())
+    return;
+  const parts = partsOn(page);
   columnTarget = parts ? null : { page, rect };
   if (!parts || parts.length === 0)
     return;
@@ -272,9 +295,17 @@ export function showPart(page: number, rect: PageRect) {
   columnPart.set(parts.map(away).reduce((best, distance, index, all) => distance < all[best] ? index : best, 0));
 }
 
+/** Scrolls to a place on a page once that is laid out. */
+export function revealSoon(page: number, spot: { x: number; y: number }, wanted = () => true) {
+  setTimeout(() => {
+    if (wanted() && currentSpread().includes(page))
+      readerRefs.reveal?.(page, spot);
+  }, 60);
+}
+
 /** Reads the pages of this document column by column, or shows them whole again. */
 export function toggleColumns() {
-  if (pages().length === 0 || documentKind() !== "pdf")
+  if (pages().length === 0 || documentKind() !== "pdf" || presenting())
     return;
   const on = !readsColumns();
   if (on) {
@@ -456,6 +487,8 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     openNotes(metadata.id);
     cropBox.set(null);
     forgetColumns();
+    if (known?.part && known.page === page)
+      columnPart.set(known.part);
     const tab = { id: metadata.id, path: source.path, title: metadata.title };
     // The same file is the same document, also while its text is set anew, or when it was written anew since its tab was made.
     const same = (other: OpenDocument) => other.path === tab.path || plainId(other.id) === plainId(tab.id);
@@ -554,7 +587,7 @@ export function reloadDocument(tell = true) {
   if (id === "" || loading())
     return Promise.resolve();
   const generation = ++openGeneration;
-  const open = (password: string) => showsText() ? Pdf.openText(path, password) : Pdf.open(path, password);
+  const open = (password: string) => openFile(path, password, showsText());
   return inTurn(() => openInTurn({ path, open }, "", generation, id, tell));
 }
 
@@ -624,10 +657,10 @@ export function toggleText() {
   if (showsText()) {
     // A page of the text may hold several pages of the PDF.
     const page = cameFrom.shown === at + 1 ? cameFrom.page : (textOrigins()[at] ?? 0) + 1;
-    return openDocument({ path, open: (password) => Pdf.open(path, password), page: () => page });
+    return openDocument({ path, open: (password) => openFile(path, password), page: () => page });
   }
   return openDocument({
-    path, open: (password) => Pdf.openText(path, password),
+    path, open: (password) => openFile(path, password, true),
     page: ({ origins = [] }) => {
       // The page that begins there, or the last one that begins before.
       const found = origins.findIndex((page) => page >= at);
@@ -639,7 +672,7 @@ export function toggleText() {
 }
 
 export function openPdfPath(path: string) {
-  return openDocument({ path, open: (password) => Pdf.open(path, password) });
+  return openDocument({ path, open: (password) => openFile(path, password) });
 }
 
 /** Opens several files, each in a tab, and shows the first one. */
@@ -680,13 +713,19 @@ export function closeDocument(id = documentId()) {
   void showInstead(id, rest[Math.min(at, rest.length - 1)]);
 }
 
-/** Opens the tab again that was closed last. */
-export async function reopenClosed() {
-  const [last, ...rest] = closedTabs();
-  if (!last)
-    return;
-  closedTabs.set(rest);
-  await openKnown(last);
+let reopening: Promise<unknown> = Promise.resolve();
+
+/** Opens the tab again that was closed last. Asked several times, it opens that many, one after the other. */
+export function reopenClosed() {
+  const reopened = reopening.then(async () => {
+    const [last, ...rest] = closedTabs();
+    if (!last)
+      return;
+    closedTabs.set(rest);
+    await openKnown(last);
+  });
+  reopening = reopened.catch(() => undefined);
+  return reopened;
 }
 
 /** Opens the tabs of the last time again, those whose files are still there. Only the shown one is read. */
@@ -725,7 +764,8 @@ export function refusePassword() {
   const path = passwordRequest()?.source.path;
   passwordRequest.set(null);
   const id = documentId();
-  if (id === "" || openDocuments().some((item) => item.id === id))
+  // At the start the tabs of the last time are there before any of them is shown.
+  if (id === "" ? openDocuments().length === 0 : openDocuments().some((item) => item.id === id))
     return;
   openDocuments.update((list) => list.filter((item) => item.path !== path));
   void showInstead(id, openDocuments()[0]);
@@ -809,6 +849,21 @@ async function tellTypeset(settings: TypesetSettings) {
   const answer = await Pdf.typeset(wanted);
   toldTypeset = wanted;
   return answer === "" ? null : JSON.parse(answer) as DocumentInfo;
+}
+
+/** Opens a file. A book is laid out at once as it was read before, or as all the others are. */
+async function openFile(path: string, password: string, asText = false) {
+  const own = library().find((item) => item.path === path)?.typeset;
+  const wanted = JSON.stringify(own ? knownTypeset(own) : commonTypeset());
+  try {
+    const answer = await (asText ? Pdf.openText(path, password, wanted) : Pdf.open(path, password, wanted));
+    toldTypeset = wanted;
+    return answer;
+  } catch (error) {
+    // Then the document that stays open is laid out in another way.
+    toldTypeset = "";
+    throw error;
+  }
 }
 
 let typesetWaits = false;
@@ -895,8 +950,10 @@ export function goToPage(page: number) {
   const target = Math.max(1, Math.min(pages().length, Math.round(page)));
   const spread = spreadIndexOf(target);
   const direction = Math.sign(spread - spreadIndexOf(currentPage()));
-  if (target !== currentPage())
+  if (target !== currentPage()) {
     columnPart.set(0);
+    columnTarget = null;
+  }
   currentPage.set(target);
   readerRefs.thumbnails?.scrollToIndex({ index: target - 1, viewPosition: 0.5, animated: true });
   if (direction === 0) {
@@ -936,11 +993,7 @@ export function jumpToSpot(page: number, spot?: { x: number; y: number }) {
   if (!spot)
     return;
   showPart(page, { ...spot, width: 0, height: 0.01 });
-  // Once the page is laid out.
-  setTimeout(() => {
-    if (currentSpread().includes(page))
-      readerRefs.reveal?.(page, spot);
-  }, 60);
+  revealSoon(page, spot);
 }
 
 export function goBack() {

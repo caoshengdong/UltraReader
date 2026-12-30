@@ -9,10 +9,10 @@ const reading = { width: 1200, height: 900, platform: "linux", locale: "zh-CN" }
 headless("a tab whose neighbour is gone from the disk is closed all the same", async () => {
   let gone = false;
   const app = await open("./App.tsx", { ...reading, modules: picking("book.pdf", { "ultra-reader-native": {
-    "Pdf.open": async (path: string, password: string) => {
+    "Pdf.open": async (path: string, password: string, typeset: string) => {
       if (gone && path.includes("two-pages"))
         throw new Error("找不到文件");
-      return Pdf.open(path, password);
+      return Pdf.open(path, password, typeset);
     },
   } }) });
   await app.press("选择文件");

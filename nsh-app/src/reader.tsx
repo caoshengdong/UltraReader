@@ -102,30 +102,26 @@ function Mark(props: { rect: PageRect; color: string; testID: string; onMount?: 
   );
 }
 
-/** Brings the active match into view, in the page and in the list of all pages. */
-function revealMatch(view: ViewRef, page: number, rect: PageRect) {
-  if (viewMode() === "single") {
-    showPart(page, rect);
-    view.reveal({ vertical: "nearest", horizontal: "nearest" });
-    return;
-  }
-  const frame = pageFrame(page);
-  const top = toShown(rect, rotation()).y * frame.height + frame.top;
-  if (top > readerSize().height * 0.7)
-    readerRefs.main?.scrollToIndex({ index: spreadIndexOf(page + 1), viewOffset: -(top - readerSize().height * 0.3), animated: true });
-}
+/** The pages that are laid out, to tell where they are on the screen. */
+const pageViews = new Map<number, ViewRef>();
 
 readerRefs.reveal = (page, spot) => {
   const frame = pageFrame(page);
-  const top = toShown({ ...spot, width: 0, height: 0 }, rotation()).y * frame.height + frame.top + PAGE_PADDING;
+  const down = toShown({ ...spot, width: 0, height: 0 }, rotation()).y * frame.height;
   const view = readerSize().height;
-  if (viewMode() !== "single") {
-    if (top > view * 0.7)
-      readerRefs.main?.scrollToIndex({ index: spreadIndexOf(page + 1), viewOffset: -(top - view * 0.2), animated: true });
-  } else if (top < scrollOffset.y || top > scrollOffset.y + view * 0.8) {
-    scrollOffset.y = Math.max(0, Math.min(scrollOffset.max, top - view * 0.2));
-    readerRefs.single?.scrollTo({ x: 0, y: scrollOffset.y, animated: false });
+  if (viewMode() === "single") {
+    const top = down + frame.top + PAGE_PADDING;
+    if (top < scrollOffset.y || top > scrollOffset.y + view * 0.8) {
+      scrollOffset.y = Math.max(0, Math.min(scrollOffset.max, top - view * 0.2));
+      readerRefs.single?.scrollTo({ x: 0, y: scrollOffset.y, animated: false });
+    }
+    return;
   }
+  void Promise.all([pageViews.get(page)?.measure(), readerRefs.main?.measure()]).then(([shown, list]) => {
+    const top = shown && list ? shown.pagePosition.y - list.pagePosition.y + down : -1;
+    if (top < 0 || top > view * 0.8)
+      readerRefs.main?.scrollToIndex({ index: spreadIndexOf(page + 1), viewOffset: Math.min(0, view * 0.2 - down - frame.top), animated: true });
+  });
 };
 
 /** The highlight whose color and note are shown, by its id, or an empty text. */
@@ -274,16 +270,23 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   };
   /** The marks of what was found, and the one that is brought into view: it may be on this page already. */
   const matchViews = new Map<number, ViewRef>();
-  const revealSoon = (index: number, rect: PageRect) => setTimeout(() => {
+  /** Brings the active match into view. */
+  const revealMatch = (index: number, rect: PageRect) => setTimeout(() => {
     const view = matchViews.get(index);
-    if (view && index === activeMatch())
-      revealMatch(view, props.index(), rect);
+    if (!view || index !== activeMatch())
+      return;
+    if (viewMode() === "single") {
+      showPart(props.index(), rect);
+      view.reveal({ vertical: "nearest", horizontal: "nearest" });
+    } else {
+      readerRefs.reveal?.(props.index(), rect);
+    }
   }, 30);
   effect(() => {
     const index = activeMatch();
     const found = untracked(() => matchesOn(props.index())).find((other) => other.index === index);
     if (found && matchViews.has(index))
-      revealSoon(index, found.match.rects[0]);
+      revealMatch(index, found.match.rects[0]);
   });
   /** The page as it lies, however it is turned on the screen. */
   const lying = () => rotation() % 180 === 0 ? props.size() : { width: props.size().height, height: props.size().width };
@@ -296,6 +299,9 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
   };
   return (
     <View
+      ref={(view) => {
+        pageViews.set(props.index(), view);
+      }}
       testID={`page-text-${props.index() + 1}`} class="absolute" focusable={false}
       style={{ left: 0, top: 0, width: props.size().width, height: props.size().height, cursor: capturing() || drawing() !== "off" ? "crosshair" : pointed() || onField() ? "pointer" : "text" }}
       onMouseEnter={() => void linksOf(props.index())}
@@ -432,7 +438,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           onMount={part === 0 ? (view) => {
             matchViews.set(index, view);
             if (index === activeMatch())
-              revealSoon(index, rect);
+              revealMatch(index, rect);
           } : undefined}
         />
       )))}
@@ -783,38 +789,39 @@ function turnWithWheel(delta: number) {
   }
 }
 
-function DocumentPages() {
-  if (viewMode() === "single") {
-    effect(() => {
-      if (readsColumns() && pages().length > 0)
-        void findColumns(currentPage() - 1);
-    });
-    // The scroll view tells its range only once it moved.
-    effect(() => {
-      const spread = currentSpread();
-      const height = Math.max(0, ...spread.map((index) => pageSize(index).height));
-      scrollOffset.max = Math.max(0, height + 2 * PAGE_PADDING - readerSize().height);
-    });
-    const centerPage = () => presenting() || columnBox() === null && (fitMode() === "page" || (fitMode() === "auto" && showSidebar() && besideSpace() === 0));
-    return (
-      <Scroll
-        ref={(node) => readerRefs.single = node}
-        testID="single-page-viewport"
-        style={{ flex: 1, minHeight: 0 }}
-        contentClass={`grow items-center ${centerPage() ? "justify-center" : "justify-start"} py-4`}
-        smoothWheel
-        onScroll={({ offset, contentSize, size }) => {
-          scrollOffset.y = offset.y;
-          scrollOffset.max = Math.max(0, contentSize.height - size.height);
-          keepPosition();
-        }}
-      >
-        <View style={{ transform: [{ translateX: pageShift }] }}>
-          <SpreadFrame spread={currentSpread} />
-        </View>
-      </Scroll>
-    );
-  }
+function SinglePage() {
+  effect(() => {
+    if (readsColumns() && pages().length > 0)
+      void findColumns(currentPage() - 1);
+  });
+  // The scroll view tells its range only once it moved.
+  effect(() => {
+    const spread = currentSpread();
+    const height = Math.max(0, ...spread.map((index) => pageSize(index).height));
+    scrollOffset.max = Math.max(0, height + 2 * PAGE_PADDING - readerSize().height);
+  });
+  const centerPage = () => presenting() || columnBox() === null && (fitMode() === "page" || (fitMode() === "auto" && showSidebar() && besideSpace() === 0));
+  return (
+    <Scroll
+      ref={(node) => readerRefs.single = node}
+      testID="single-page-viewport"
+      style={{ flex: 1, minHeight: 0 }}
+      contentClass={`grow items-center ${centerPage() ? "justify-center" : "justify-start"} py-4`}
+      smoothWheel
+      onScroll={({ offset, contentSize, size }) => {
+        scrollOffset.y = offset.y;
+        scrollOffset.max = Math.max(0, contentSize.height - size.height);
+        keepPosition();
+      }}
+    >
+      <View style={{ transform: [{ translateX: pageShift }] }}>
+        <SpreadFrame spread={currentSpread} />
+      </View>
+    </Scroll>
+  );
+}
+
+function PageList() {
   scrollOffset.max = Number.MAX_SAFE_INTEGER;
   return (
     <List
@@ -831,6 +838,8 @@ function DocumentPages() {
         scrollOffset.max = Math.max(0, contentSize.height - size.height);
       }}
       maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 0.1 }}
+      // The page that fills most of the window is the current one, not one whose last line is still seen.
+      viewabilityConfig={{ viewAreaCoverageThreshold: Math.min(0.4, 0.55 * pageSize(currentPage() - 1).height / Math.max(1, readerSize().height)) }}
       onViewableItemsChange={({ viewableItems }) => {
         const spread = spreads()[viewableItems[0]?.index ?? -1];
         if (spread && !spread.includes(currentPage() - 1))
@@ -871,7 +880,7 @@ export function Reader() {
           onMouseMove={({ position }) => pointRuler(position.y)}
           onContextMenu={({ pagePosition }) => void showPageMenu(pagePosition)}
         >
-          <DocumentPages />
+          <If when={viewMode() === "single"} else={<PageList />}><SinglePage /></If>
           <If when={rulerOn()}><ReadingRuler /></If>
           <GesturePointer />
           <GestureHud />

@@ -1,5 +1,6 @@
 import { expect, open } from "nsh/test";
 import { headless, picking } from "./src/test-support";
+import { joinLibrary, library } from "./src/library";
 import { noteChanges, toJoin } from "./src/sync";
 import type { Changes, Items } from "./src/sync";
 
@@ -163,4 +164,13 @@ headless("opening a book is not reading on, and one broken item does not stop th
   expect((JSON.parse(app.storage().library) as { placeAt: number }[])[0].placeAt).toBe(then);
   await app.keyboard.press("pagedown");
   await app.waitUntil(() => (JSON.parse(app.storage().library) as { placeAt: number }[])[0].placeAt >= now);
+});
+
+headless("a backup brings the layout of a book back, but not over one that is there", async () => {
+  const book = { id: "a", title: "A", path: "/a.epub", page: 3, pageCount: 9, zoom: 1, rotation: 0, position: 0, readAt: 9 };
+  library.set([book]);
+  joinLibrary([{ ...book, page: 2, readAt: 5, typeset: { fontSize: 20 } }]);
+  expect([library()[0].page, library()[0].typeset?.fontSize]).toEqual([3, 20]);
+  joinLibrary([{ ...book, readAt: 5, typeset: { fontSize: 9 } }]);
+  expect(library()[0].typeset?.fontSize).toBe(20);
 });

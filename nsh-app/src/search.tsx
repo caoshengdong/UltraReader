@@ -25,8 +25,8 @@ const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 
 /** Whether a match is one under the options. */
 export function keeps(match: Pick<TextMatch, "before" | "text" | "after">, query: string, exact: boolean, words: boolean) {
-  // A line break in the document stands for the space that was typed.
-  const plain = (text: string) => text.normalize("NFC").replace(/\s+/g, " ").trim();
+  // A line break in the document stands for the space that was typed. Chinese is found in both kinds of characters.
+  const plain = (text: string) => text.normalize("NFC").replace(/\p{Script=Han}/gu, "").replace(/\s+/g, " ").trim();
   if (exact && plain(match.text) !== plain(query))
     return false;
   if (!words)

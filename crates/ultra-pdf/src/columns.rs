@@ -53,7 +53,7 @@ impl Ink {
     /// The spaces between the columns: free of ink over a good part of the page.
     fn gaps(&self, page: &Part) -> Vec<Range<usize>> {
         let width = page.across.len();
-        let inner = page.across.start + width / 6..page.across.end - width / 6;
+        let inner = page.across.start + width / 6..(page.across.end - width / 6).min(ACROSS - GAP);
         // For each place across, how many rows of the page have nothing there, where they have something at all.
         let rows: Vec<usize> = page.down.clone().filter(|row| self.any(*row, page.across.clone())).collect();
         let free = |column: usize| rows.iter().filter(|row| !self.any(**row, column..column + GAP)).count();
@@ -209,6 +209,8 @@ mod tests {
     fn other_pages_are_one_part() {
         assert_eq!(page(&[(40..380, 40..500)]), [Part { across: 40..380, down: 40..498 }]);
         assert!(page(&[]).is_empty());
+        // No more than a mark in the last corner.
+        assert_eq!(page(&[(395..ACROSS, 500..DOWN)]).len(), 1);
         // Short lines leave the right side free, but there is no column there.
         assert_eq!(page(&[(40..180, 40..500), (200..380, 40..60)]).len(), 1);
         // The rows of a small table below a text.

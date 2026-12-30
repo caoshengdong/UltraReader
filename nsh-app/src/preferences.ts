@@ -1,9 +1,9 @@
-import { batch, effect, Storage } from "nsh";
+import { batch, effect, Storage, untracked } from "nsh";
 import { keepRecord } from "./keep";
 import { FIT_MODES, PAGE_LAYOUTS, placeTime, recall, remember, VIEW_MODES } from "./library";
 import {
   currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, documentVersion, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, pageColors,
-  presenting, pageLayout, pagePlaces, pagePosition, pages, reopenLast, bookTypeset, commonTypeset, knownTypeset, lastTabs, openDocuments, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, viewMode, zoom, showsText, textOrigins, plainId,
+  presenting, pageLayout, partIndex, documentKind, pagePlaces, pagePosition, pages, reopenLast, bookTypeset, commonTypeset, knownTypeset, lastTabs, openDocuments, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, viewMode, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab } from "./types";
 
@@ -114,7 +114,9 @@ export function keepPreferences() {
       id: documentId(), title: documentTitle(), path: documentPath(), page: currentPage(),
       pageCount: pages().length, zoom: zoom(), rotation: rotation(), position: pagePosition(),
       view: { fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), rightToLeft: rightToLeft() },
-      place: pagePlaces()[currentPage() - 1], placeAt: placeAt(documentId(), currentPage()), typeset: bookTypeset() ?? undefined,
+      place: pagePlaces()[currentPage() - 1], placeAt: placeAt(documentId(), currentPage()), 
+      // The pages of a PDF have no layout of their own, but its text may have.
+      typeset: documentKind() === "book" ? bookTypeset() ?? undefined : untracked(() => recall(documentId())?.typeset), part: partIndex() || undefined,
     };
     if (item.id === "")
       return;

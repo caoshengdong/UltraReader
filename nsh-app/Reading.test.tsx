@@ -67,6 +67,7 @@ headless("switching to continuous scrolling keeps the page", async () => {
     await app.press("下一页");
   await app.waitFor("第 4 页，共 6 页");
   await app.keyboard.press("mod+shift+m");
+  await app.waitUntil(() => app.count("id:single-page-viewport") === 0);
   await app.wait(300);
   expect(app.count("第 4 页，共 6 页")).toBe(1);
   expect(app.shows("第 4 页")).toBe(true);
@@ -74,6 +75,11 @@ headless("switching to continuous scrolling keeps the page", async () => {
   await app.wait(300);
   expect(app.shows("第 4 页")).toBe(true);
   expect(app.shows("第 3 页")).toBe(true);
+  // A jump leads to the page in the list, and back in the single view it is the one shown.
+  await app.keyboard.press("mod+shift+m");
+  await app.waitFor("id:single-page-viewport");
+  await app.waitFor("id:page-text-4");
+  expect(app.count("id:page-text-5")).toBe(0);
 });
 
 headless("search finds, counts and walks through the matches", async () => {
@@ -375,6 +381,13 @@ headless("a paper is read column by column", async () => {
   expect(app.storage().notes).toContain('"columns":true');
   await read("space", left(1));
   await read("space", right(1));
+  // The column is kept, for the next time.
+  await app.waitUntil(() => JSON.parse(app.storage().library ?? "[]")[0]?.part > 0);
+  const again = await openFixture("columns.pdf", { width: 1200, height: 800, storage: app.storage() });
+  await again.waitUntil(() => {
+    const [whole, view] = [again.layout("id:page-text-1"), again.layout("id:single-page-viewport")];
+    return !!whole && !!view && (view.x + view.width / 2 - whole.x) / whole.width > 0.6;
+  });
   await read("space", left(2));
   // Back is to the last column of the page before.
   await read("shift+space", right(1));
@@ -387,4 +400,43 @@ headless("a paper is read column by column", async () => {
   await app.keyboard.press("v");
   await app.waitUntil(() => Math.abs(middle(1) - 0.5) < 0.01);
   expect(app.storage().notes).toBe("{}");
+});
+
+headless("the page that fills the window is the current one", async () => {
+  const app = await openFixture("book.pdf", { width: 1200, height: 800 });
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+shift+m");
+  await app.waitUntil(() => app.count("id:single-page-viewport") === 0);
+  await app.waitFor("id:page-text-1");
+  const height = app.layout("id:page-text-1")!.height;
+  // A little of the first page is still there.
+  await app.scroll("id:page-text-1", height * 0.85);
+  await app.waitFor("第 2 页，共 6 页");
+  // Also where the pages are so small that none of them fills it.
+  for (let step = 0; step < 5; step++)
+    await app.keyboard.press("mod+-");
+  await app.wait(400);
+  await app.scroll("id:page-text-2", app.layout("id:page-text-2")!.height * 1.8);
+  await app.waitUntil(() => app.count("第 2 页，共 6 页") === 0 && app.count("第 1 页，共 6 页") === 0);
+});
+
+headless("a place above the window is scrolled to as well", async () => {
+  const app = await openFixture("columns.pdf", { width: 1200, height: 800 });
+  await app.waitFor("第 1 页，共 2 页");
+  await app.keyboard.press("mod+shift+m");
+  for (let step = 0; step < 6; step++)
+    await app.keyboard.press("mod+=");
+  const list = () => app.layout("id:page-text-1")!;
+  const shown = () => {
+    const mark = app.layout("id:active-match");
+    return !!mark && mark.y > 60 && mark.y < 760;
+  };
+  await app.keyboard.press("mod+f");
+  await app.type("搜索文档", "left46");
+  await app.waitUntil(shown);
+  const low = list().y;
+  await app.clear("搜索文档");
+  await app.type("搜索文档", "Somebody");
+  await app.waitUntil(() => list().y > low + 200);
+  await app.waitUntil(shown);
 });
