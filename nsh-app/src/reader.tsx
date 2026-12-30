@@ -1,4 +1,5 @@
 import { openPicture } from "./picture";
+import { openSource } from "./info";
 import { findPaper, openDictionary, webMenu } from "./dictionary";
 import { t, tn } from "./i18n";
 import { Sideways } from "./parts";
@@ -16,6 +17,7 @@ import {
   goBack, goToPage, pageVersion, jumpToPage, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
   presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
+  hasSource,
 } from "./store";
 import {
   addHighlight, bookmarkOn, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, HIGHLIGHT_STYLES, highlightColor, highlightStyle,
@@ -279,6 +281,7 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
         onField.set(false);
         pointed.set(null);
         linkBelow = null;
+        linkPlace = null;
       }}
       onTouchStart={(event) => {
         // A finger scrolls; only the mouse and the pen select.
@@ -522,11 +525,12 @@ function SelectionBar() {
 
 /** The link the pointer is on, and where, for the menu that opens there. */
 let linkBelow: PageLink | null = null;
-let linkPlace = { page: 0, x: 0, y: 0 };
+let linkPlace: PagePlace | null = null;
 
 /** The menu that a secondary click on the pages opens: the system's own. */
 async function showPageMenu(at: { x: number; y: number }) {
-  const cited = linkBelow && linkBelow.page >= 0 && documentKind() === "pdf" ? await citedAt(linkPlace.page, linkPlace) : "";
+  const place = linkPlace;
+  const cited = place && linkBelow && linkBelow.page >= 0 && documentKind() === "pdf" ? await citedAt(place.page, place) : "";
   const target = linkBelow?.page ?? -1;
   const text = selection()?.text.replace(/\s+/g, " ").trim() ?? "";
   const short = text.length > 14 ? `${text.slice(0, 14)}…` : text;
@@ -548,6 +552,7 @@ async function showPageMenu(at: { x: number; y: number }) {
     { label: bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签"), onSelect: toggleCurrentBookmark },
     documentKind() !== "book" && { label: t("在页面上贴便签"), shortcut: "e", onSelect: () => toggleDrawing("note") },
     documentKind() !== "book" && { label: t("在页面上手写"), shortcut: "w", onSelect: () => toggleDrawing("ink") },
+    place !== null && hasSource() && { label: t("打开这里的 LaTeX 源文件"), onSelect: () => void openSource(place) },
     { label: t("全选本页文字"), onSelect: selectShownPages },
     filledIn() && { label: t("另存为填好的 PDF…"), onSelect: () => void saveFilledCopy() },
     filledIn() && { label: t("清空填写的内容"), onSelect: () => void clearForm() },

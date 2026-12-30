@@ -30,6 +30,8 @@ export interface DocumentInfo {
   rightToLeft?: boolean;
   /** It has a form with fields to fill in. */
   form?: boolean;
+  /** Beside it lies what `latex -synctex=1` writes, which leads to its source. */
+  source?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */

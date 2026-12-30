@@ -13,6 +13,7 @@ use ultra_pdf::{OpenFailure, shared as pdf};
 mod books;
 mod print;
 mod shelf;
+mod source;
 mod speech;
 mod sync;
 mod words;
@@ -156,6 +157,7 @@ fn open_file(source: &str, password: &str) -> Result<String, String> {
     let id = fingerprint(source);
     Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf",
         "labels": pdf::labels(), "rightToLeft": pdf::right_to_left(),
+        "source": source::beside(Path::new(source)).is_some(),
         "form": pdf::document().is_some_and(|document| document.has_form())}).to_string())
 }
 
@@ -605,6 +607,21 @@ impl Pdf {
     /// Shows a file in the file manager, or opens it with the program the system has for it.
     pub async fn open_outside(path: String, show: bool) -> Result<(), String> {
         blocking(move || outside(std::path::Path::new(&path), show)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Opens the LaTeX source of what is at a place of a page, from 0, of the open PDF in an editor, at
+    /// its line. `x` and `y` are in 0..1 of the page. `editor` is a command with `{file}` and `{line}`,
+    /// or empty for one that is found. Returns the file's name and the line, as `main.tex:12`.
+    pub async fn edit_source(path: String, page: u32, x: f64, y: f64, editor: String) -> Result<String, String> {
+        blocking(move || {
+            let (width, height) = pdf::page_sizes().get(page as usize).map(|size| (f64::from(size.width), f64::from(size.height))).ok_or("没有这一页")?;
+            let (file, line) = source::find(Path::new(&path), page, x * width, y * height)?;
+            if !source::edit(&editor, &file, line)? {
+                // No editor is known that takes a line: the system's program shows the file at its start.
+                outside(&file, false)?;
+            }
+            Ok(format!("{}:{line}", file.file_name().unwrap_or_default().to_string_lossy()))
+        }).await.map_err(|error| error.to_string())?
     }
 
     /// Begins a search of many files and ends the one before. Returns its number for `searchFile`.

@@ -2,7 +2,7 @@ import { batch, effect, Storage } from "nsh";
 import { FIT_MODES, PAGE_LAYOUTS, recall, remember, VIEW_MODES } from "./library";
 import {
   currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, pageColors,
-  presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
+  presenting, pageLayout, PARAGRAPH_GAPS, pagePlaces, pagePosition, pages, reopenLast, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, typeset, TYPESET_DEFAULT, viewMode, WEIGHTS, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab, TypesetSettings } from "./types";
 
@@ -51,6 +51,8 @@ export async function loadPreferences() {
       restore(saved.ink, INKS, (value) => ink.set(value));
       restore(saved.dailyGoal, GOALS, (value) => dailyGoal.set(value));
       restore(saved.reopenLast, [true, false], (value) => reopenLast.set(value));
+      if (typeof saved.sourceEditor === "string")
+        sourceEditor.set(saved.sourceEditor.slice(0, 500));
       restore(saved.rustEngine, [true, false], (value) => rustEngine.set(value));
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
       if (saved.sidebarSize >= 140 && saved.sidebarSize <= 300)
@@ -95,7 +97,7 @@ export function keepPreferences() {
       ownColors: ownColors(), likedColors: likedColors(),
       showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
-      rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(),
+      rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: typeset(), sourceEditor: sourceEditor(),
     });
     preferences.schedule(() => Storage.setItem(STORAGE_KEY, value).catch(() => undefined));
   });

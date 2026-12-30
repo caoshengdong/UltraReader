@@ -21,6 +21,7 @@ import {
   passwordRequest, setTypeset, typeset, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
   setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom, showsText, toggleText,
+  hasSource, sourceEditor,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
@@ -364,6 +365,15 @@ export function SettingsPanel() {
         <Section title={t("启动")}>
           <Switch label={t("启动时继续上次的文档")} checked={reopenLast()} onChange={({ checked }) => reopenLast.set(checked)} />
         </Section>
+        <If when={hasSource()}>
+          <Section title={t("LaTeX 源文件")}>
+            <Input
+              accessibilityLabel={t("编辑器命令")} placeholder={t("自动寻找编辑器")} value={sourceEditor()}
+              onChange={({ value }) => sourceEditor.set(value)}
+            />
+            <Caption>{t("在页面上点右键可以打开对应的源文件。命令里的 {file} 和 {line} 会换成文件和行号，例如 code -g {file}:{line}。")}</Caption>
+          </Section>
+        </If>
         <Section title={t("PDF 引擎")}>
           <Switch label={t("使用 pdfium-rs（实验性）")} checked={rustEngine()} onChange={({ checked }) => setRustEngine(checked)} />
           <Caption>{t("用 Rust 重写的 PDFium。表单和它画不了的页面仍由 PDFium 显示。")}</Caption>

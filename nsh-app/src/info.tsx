@@ -2,7 +2,7 @@ import { t, tn, tr } from "./i18n";
 import { signal, Text, View } from "nsh";
 import { Button, Dialog, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { currentPage, documentKind, documentPath, documentTitle, errorText, pages, tidyLabel } from "./store";
+import { currentPage, documentKind, documentPath, documentTitle, errorText, pages, tidyLabel, sourceEditor } from "./store";
 
 export const infoOpen = signal(false);
 const told = signal<[name: string, text: string][]>([]);
@@ -55,6 +55,16 @@ export function openOutside(show: boolean) {
   Pdf.openOutside(documentPath(), show).catch((error: unknown) => {
     toast({ id: "outside", title: t("无法打开"), description: tn(errorText(error)), kind: "error" });
   });
+}
+
+/** Opens the LaTeX source of a place of a page in the reader's editor. */
+export async function openSource(place: { page: number; x: number; y: number }) {
+  try {
+    const at = await Pdf.editSource(documentPath(), place.page, place.x, place.y, sourceEditor());
+    toast({ id: "source", title: t("已在编辑器中打开"), description: at, timeout: 2500 });
+  } catch (error) {
+    toast({ id: "source", title: t("无法打开源文件"), description: tn(errorText(error)), kind: "error" });
+  }
 }
 
 /** What the open document says of itself. */

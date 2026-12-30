@@ -317,3 +317,30 @@ headless("an entry of a bibliography is found below where a link leads", async (
   expect(entryAt([], 0, 0.3)).toBe("");
   expect(entryAt([line("12. Twelfth 1999. A 13 inch thing. 13. Next", 0.3)], 0, 0.3)).toBe("Twelfth 1999. A 13 inch thing.");
 });
+
+headless("the LaTeX source of a place opens in the reader's editor", async () => {
+  const asked: unknown[][] = [];
+  let answer = async () => "main.tex:12";
+  const modules = saying("book.pdf", { source: true });
+  const native = { ...modules?.["ultra-reader-native"], "Pdf.editSource": (...values: unknown[]) => {
+    asked.push(values);
+    return answer();
+  } };
+  const app = await open("./App.tsx", { ...reading, modules: { ...modules, "ultra-reader-native": native }, storage: { reading: JSON.stringify({ sourceEditor: "code -g {file}:{line}" }) } });
+  await app.press("选择文件");
+  await app.waitFor("id:page-text-1");
+  await app.wait(300);
+  await app.hover("id:page-text-1");
+  await app.rightClick("id:page-text-1");
+  await app.chooseMenuItem("打开这里的 LaTeX 源文件");
+  await app.wait(200);
+  expect(asked.length).toBe(1);
+  expect(asked[0].slice(1, 2)).toEqual([0]);
+  expect(asked[0][4]).toBe("code -g {file}:{line}");
+  expect(Math.abs((asked[0][2] as number) - 0.5) < 0.05 && Math.abs((asked[0][3] as number) - 0.5) < 0.05).toBe(true);
+  await app.waitFor("main.tex:12");
+  answer = async () => { throw new Error("找不到源文件"); };
+  await app.rightClick("id:page-text-1");
+  await app.chooseMenuItem("打开这里的 LaTeX 源文件");
+  await app.waitFor("找不到源文件");
+});

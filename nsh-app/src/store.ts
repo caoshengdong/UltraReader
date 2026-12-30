@@ -122,6 +122,10 @@ export const readerSize = signal({ width: 900, height: 700 });
 export const documentVersion = signal(0);
 /** The open PDF has fields to fill in. */
 export const hasForm = signal(false);
+/** The LaTeX source of the PDF can be opened at the line of a place in it. */
+export const hasSource = signal(false);
+/** The command that opens a source, with `{file}` and `{line}`; empty for an editor that is found. */
+export const sourceEditor = signal("");
 /** Goes up each time something was filled in: the pages are drawn anew, and the document stays. */
 export const formEdits = signal(0);
 export const pageVersion = computed(() => documentVersion() + formEdits());
@@ -301,6 +305,7 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
     documentId.set(metadata.id);
     documentKind.set(metadata.kind ?? "pdf");
     hasForm.set(metadata.form === true);
+    hasSource.set(metadata.source === true);
     pagePlaces.set(metadata.places ?? []);
     textOrigins.set(metadata.origins ?? []);
     documentPath.set(source.path);
