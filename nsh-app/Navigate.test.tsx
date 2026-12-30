@@ -268,3 +268,16 @@ headless("the second view fits its pages to its width", async () => {
   expect(besideSize({ width: 300, height: 600 }, 324, 0)).toEqual({ width: 300, height: 600 });
   expect(besideSize({ width: 300, height: 600 }, 324, 90)).toEqual({ width: 300, height: 150 });
 });
+
+headless("the way back is kept from the first and the last page", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("mod+shift+m");
+  await app.keyboard.press("right");
+  await app.waitFor("第 2 页，共 6 页");
+  await app.keyboard.press("end");
+  await app.waitFor("第 6 页，共 6 页");
+  await app.waitUntil(() => app.count("id:page-text-6") === 1);
+  await app.keyboard.press("mod+[");
+  await app.waitFor("第 2 页，共 6 页");
+});

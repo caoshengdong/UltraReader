@@ -949,13 +949,16 @@ export function goToPage(page: number) {
     return;
   const target = Math.max(1, Math.min(pages().length, Math.round(page)));
   const spread = spreadIndexOf(target);
-  const direction = Math.sign(spread - spreadIndexOf(currentPage()));
+  const way = spread - spreadIndexOf(currentPage());
+  const direction = Math.sign(way);
+  // To slide past a hundred pages would mean to draw them all.
+  const animated = Math.abs(way) <= 3 && !reduceMotion();
   if (target !== currentPage()) {
     columnPart.set(0);
     columnTarget = null;
   }
   currentPage.set(target);
-  readerRefs.thumbnails?.scrollToIndex({ index: target - 1, viewPosition: 0.5, animated: true });
+  readerRefs.thumbnails?.scrollToIndex({ index: target - 1, viewPosition: 0.5, animated });
   if (direction === 0) {
     pageShift.set(0);
     return;
@@ -973,7 +976,7 @@ export function goToPage(page: number) {
     pagePosition.set(0);
     readerRefs.single?.scrollTo({ x: 0, y: 0, animated: false });
   } else {
-    readerRefs.main?.scrollToIndex({ index: spread, animated: true });
+    readerRefs.main?.scrollToIndex({ index: spread, animated });
   }
 }
 

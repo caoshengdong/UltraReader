@@ -38,7 +38,7 @@ import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
-  applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
+  applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, jumpToPage, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
 } from "./src/store";
@@ -65,8 +65,8 @@ function App() {
   bindKey("i", () => pages().length > 0 && void openInfo());
   bindKey("mod+pagedown", () => changeChapter(1));
   bindKey("mod+pageup", () => changeChapter(-1));
-  bindKey("home", () => changePage(-100000));
-  bindKey("end", () => changePage(100000));
+  bindKey("home", () => jumpToPage(1));
+  bindKey("end", () => jumpToPage(pages().length));
   bindKey("r", rotateClockwise);
   bindKey("shift+r", rotateCounterclockwise);
   bindKey("f", cycleFitMode);
