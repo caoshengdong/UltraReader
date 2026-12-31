@@ -123,14 +123,14 @@ bin/install
 
 ## iPhone（试验版）
 
-`nsh-app/Phone.tsx` 是手机版阅读器：一个书架，加上占满屏幕、点按或滑动翻页的阅读页。电子书解析和排版与桌面版共用；PDF 只用 [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) 绘制，所以只需要编译 Rust。装好 Xcode 和 Rust 目标 `aarch64-apple-ios-sim` 后运行：
+`nsh-app/Phone.tsx` 是手机版阅读器：书架可以查找、排序和删除书，阅读页占满屏幕，点按或滑动翻页。长按文字可以划线、写批注或复制，所有笔记集中在单独的一页。双指可以放大 PDF 或调大书的字号，双击放大到一栏的宽度。还有书内搜索、目录、书签和笔记列表，跳转后也能回到原来的页面。电子书解析和排版与桌面版共用；PDF 只用 [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) 绘制，所以只需要编译 Rust。装好 Xcode 和 Rust 目标 `aarch64-apple-ios-sim` 后运行：
 
 ```bash
 cd nsh-app
 nsh run Phone.tsx --target ios
 ```
 
-用加号按钮，或在“文件”里放进应用的文件夹来添加书。笔记、搜索、听书、表单和 PDF 放大还没有搬到手机上；目前只在模拟器里运行过。
+用加号按钮，或在“文件”里放进应用的文件夹来添加书。听书、同步和表单还没有搬到手机上，选字只能在一页之内；目前只在模拟器里运行过。
 
 ## 快捷键
 

@@ -99,7 +99,7 @@ fn read(path: &str) -> Result<(Value, Option<Picture>), String> {
 /// Writes a book into `folder` under `name`, or the next free name after it. What `name` holds of
 /// signs that mean something in a path is left out.
 pub fn keep(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    if !matches!(extension, "epub" | "pdf" | "mobi" | "azw3" | "fb2" | "cbz" | "cbt" | "txt" | "html") {
+    if extension != "pdf" && !crate::books::extensions().contains(&extension) {
         return Err("不支持的文件格式".to_owned());
     }
     let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect();
@@ -126,6 +126,16 @@ pub fn keep(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> Result<
         }
     }
     Err("文件夹里同名的文件太多".to_owned())
+}
+
+/// Deletes the file of a book. Only one that lies in `folder` itself is taken away.
+pub fn remove(folder: &Path, path: &Path) -> Result<(), String> {
+    let inside = |path: &Path| path.canonicalize().map_err(|_| "找不到文件".to_owned());
+    let file = inside(path)?;
+    if !file.is_file() || file.parent() != Some(inside(folder)?.as_path()) {
+        return Err("文件名不正确".to_owned());
+    }
+    std::fs::remove_file(file).map_err(|error| error.to_string())
 }
 
 /// The number of the search that is wanted. An older one ends at the next page.
@@ -282,6 +292,16 @@ mod tests {
         assert_eq!(name(keep(&folder, "a b c", "epub", b"2").unwrap()), "a b c (2).epub");
         assert_eq!(name(keep(&folder, "..", "pdf", b"3").unwrap()), "book.pdf");
         assert!(keep(&folder, "a", "sh", b"4").is_err() && keep(&folder, "a", "../x", b"4").is_err());
+        assert_eq!(name(keep(&folder, "notes", "docx", b"5").unwrap()), "notes.docx");
+        // Only what lies in the folder itself is deleted.
+        let below = folder.join("below");
+        std::fs::create_dir_all(&below).unwrap();
+        let other = keep(&below, "a", "pdf", b"6").unwrap();
+        assert!(remove(&folder, &other).is_err() && remove(&below, &folder.join("book.pdf")).is_err() && other.exists());
+        assert!(remove(&folder, &below.join("../below/a.pdf")).is_err() && remove(&folder, &below).is_err());
+        remove(&folder, &folder.join("notes.docx")).unwrap();
+        assert!(!folder.join("notes.docx").exists() && remove(&folder, &folder.join("notes.docx")).is_err());
+        std::fs::remove_dir_all(&below).unwrap();
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 3);
         std::fs::remove_dir_all(folder).unwrap();
     }

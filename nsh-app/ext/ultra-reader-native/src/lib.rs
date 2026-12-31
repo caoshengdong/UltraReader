@@ -607,6 +607,11 @@ impl Pdf {
         }).await.map_err(|error| error.to_string())?
     }
 
+    /// Deletes the file of a book in the folder a phone keeps its books in.
+    pub async fn remove_book(folder: String, path: String) -> Result<(), String> {
+        blocking(move || shelf::remove(std::path::Path::new(&folder), std::path::Path::new(&path))).await.map_err(|error| error.to_string())?
+    }
+
     /// Opens a PDF as `open` does, but with its text set anew like that of a book. The answer also
     /// has `origins`: the page of the PDF, from 0, that each page begins on. Its `id` ends with `~text`.
     pub async fn open_text(file: String, password: String, typeset: String) -> Result<String, String> {

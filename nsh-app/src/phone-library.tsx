@@ -1,10 +1,14 @@
-import { Image, safeArea, Scroll, Text, token, View, windowSize } from "nsh";
+import { AlertDialog, ContextMenu, MenuButton } from "nsh/base";
+import { Image, safeArea, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { t } from "./i18n";
 import { Glyph } from "./icons";
-import { open, opening, ordered, progressOf, takeIn, taking } from "./phone";
-import type { PhoneBook } from "./phone";
+import { change, chosen, open, opening, ordered, progressOf, removeBook, settings, takeIn, taking } from "./phone";
+import type { PhoneBook, PhoneSettings } from "./phone";
+import { SearchField } from "./phone-search";
 
-const MARGIN = 20;
+export const MARGIN = 20;
+/** The height of the system's tab bar, over the safe area. */
+export const TABS = 60;
 const GAP = 18;
 /** The width the books have, clear of what the screen has at its sides when it lies on one. */
 const room = () => windowSize().width - safeArea().left - safeArea().right - 2 * MARGIN;
@@ -17,7 +21,7 @@ const progressText = (book: PhoneBook) => {
 };
 
 /** The cover of a book, or its title on a plain one. */
-function Cover(props: { book: PhoneBook; width: number }) {
+export function Cover(props: { book: PhoneBook; width: number }) {
   const height = () => Math.round(props.width * 1.45);
   return (
     <View class="overflow-hidden rounded-md bg-muted shadow-md" style={{ width: props.width, height: height(), opacity: opening() === props.book.path ? 0.6 : 1 }}>
@@ -33,18 +37,35 @@ function Cover(props: { book: PhoneBook; width: number }) {
   );
 }
 
+async function askRemove(book: PhoneBook) {
+  const { action } = await AlertDialog.show({
+    title: t("删除“{0}”？", book.title), description: t("书的文件会从这台手机上删除。进度和笔记会保留，再次添加这本书时还在。"),
+    actions: [{ id: "keep", label: t("取消"), role: "cancel" }, { id: "remove", label: t("删除"), role: "destructive" }],
+  });
+  if (action === "remove")
+    await removeBook(book);
+}
+
+/** A book on the shelf. A finger held on it shows what else can be done with it. */
 function Tile(props: { book: PhoneBook }) {
   return (
-    <View
-      role="button" accessibilityLabel={t("打开 {0}", props.book.title)} class="gap-2 active:opacity-70" style={{ width: coverWidth() }}
-      onPress={() => void open(props.book)}
-    >
-      <Cover book={props.book} width={coverWidth()} />
-      <View class="gap-0.5">
-        <Text class="text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>{props.book.title}</Text>
-        <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{progressText(props.book)}</Text>
-      </View>
-    </View>
+    <ContextMenu
+      title={props.book.author || null}
+      items={[{ id: "open", label: t("打开"), icon: "book" }, { id: "remove", label: t("删除"), icon: "trash", destructive: true }]}
+      onSelect={({ id }) => void (id === "open" ? open(props.book) : askRemove(props.book))}
+      trigger={
+        <View
+          role="button" accessibilityLabel={t("打开 {0}", props.book.title)} class="gap-2 active:opacity-70" style={{ width: coverWidth() }}
+          onPress={() => void open(props.book)}
+        >
+          <Cover book={props.book} width={coverWidth()} />
+          <View class="gap-0.5">
+            <Text class="text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>{props.book.title}</Text>
+            <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{progressText(props.book)}</Text>
+          </View>
+        </View>
+      }
+    />
   );
 }
 
@@ -68,11 +89,18 @@ function GoOn(props: { book: PhoneBook }) {
   );
 }
 
+const ORDERS: [PhoneSettings["order"], () => string][] = [["read", () => t("最近阅读")], ["added", () => t("最近添加")], ["title", () => t("标题")], ["author", () => t("作者")]];
+const words = signal("");
+
 /** All the books, on the first screen of a phone. */
 export function PhoneLibrary() {
-  const last = () => ordered().find((book) => progressOf(book) >= 0 && progressOf(book) < 1);
+  const last = () => words().trim() === "" ? ordered().find((book) => progressOf(book) >= 0 && progressOf(book) < 1) : undefined;
+  const shown = () => chosen(words(), settings().order);
   return (
-    <Scroll testID="phone-library" class="flex-1 bg-background" contentStyle={{ paddingTop: safeArea().top + 12, paddingBottom: safeArea().bottom + 24, paddingLeft: safeArea().left + MARGIN, paddingRight: safeArea().right + MARGIN, gap: 22 }}>
+    <Scroll
+      testID="phone-library" class="flex-1 bg-background" keyboardDismissMode="on-drag"
+      contentStyle={{ paddingTop: safeArea().top + 12, paddingBottom: safeArea().bottom + TABS + 24, paddingLeft: safeArea().left + MARGIN, paddingRight: safeArea().right + MARGIN, gap: 20 }}
+    >
       <View class="flex-row items-center justify-between">
         <Text class="font-bold text-foreground" style={{ fontSize: 34 }}>{t("书架")}</Text>
         <View
@@ -91,10 +119,21 @@ export function PhoneLibrary() {
           </View>
         </View>
       }>
-        <If when={last() !== undefined}><GoOn book={last()!} /></If>
-        <View class="flex-row flex-wrap" style={{ columnGap: GAP, rowGap: 24 }}>
-          <Each of={ordered()} key={(book) => book.path}>{(book) => <Tile book={book()} />}</Each>
+        <View class="flex-row items-center gap-3">
+          <SearchField value={words()} placeholder={t("搜索书名、作者")} onChange={(value) => words.set(value)} />
+          <MenuButton
+            accessibilityLabel={t("排序")} title={t("排序")} class="items-center justify-center rounded-xl bg-muted" style={{ width: 44, height: 40 }}
+            items={ORDERS.map(([id, label]) => ({ id, label: label(), checked: settings().order === id }))} onSelect={({ id }) => change({ order: id as PhoneSettings["order"] })}
+          >
+            <Glyph name="sort" size={18} />
+          </MenuButton>
         </View>
+        <If when={last() !== undefined}><GoOn book={last()!} /></If>
+        <If when={shown().length > 0} else={<Text class="pt-16 text-center text-base text-muted-foreground">{t("没有结果")}</Text>}>
+          <View class="flex-row flex-wrap" style={{ columnGap: GAP, rowGap: 24 }}>
+            <Each of={shown()} key={(book) => book.path}>{(book) => <Tile book={book()} />}</Each>
+          </View>
+        </If>
       </If>
     </Scroll>
   );

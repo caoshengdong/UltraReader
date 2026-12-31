@@ -824,5 +824,12 @@
   "醒目": "Bold",
   "阅读目标": "Reading goal",
   "阿里云百炼 CosyVoice": "Alibaba Cloud CosyVoice",
-  "静夜": "Night"
+  "静夜": "Night",
+  "删除“{0}”？": "Delete “{0}”?",
+  "书的文件会从这台手机上删除。进度和笔记会保留，再次添加这本书时还在。": "The book’s file is deleted from this phone. Your progress and notes are kept and will be there if you add the book again.",
+  "最近添加": "Recently added",
+  "再次添加这本书，就能打开这条笔记。": "Add this book again to open this note.",
+  "长按文字，就能划线和写批注。": "Touch and hold text to highlight it or write a note.",
+  "点右上角的书签图标，就能记下这一页。": "Tap the bookmark icon at the top right to remember this page.",
+  "无法删除这本书": "Cannot delete this book"
 }

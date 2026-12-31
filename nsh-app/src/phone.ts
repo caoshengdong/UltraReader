@@ -1,9 +1,10 @@
 import { batch, colorScheme, computed, createAnimatedValue, Picker, pixelRatio, safeArea, signal, Storage, untracked, windowSize } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { t, tn } from "./i18n";
+import { language, t, tn } from "./i18n";
 import { keepRecord } from "./keep";
 import { library, recall, remember } from "./library";
+import { moveNotes, notePlaces, openNotes } from "./notes";
 import { PAPER } from "./types";
 import { base64 } from "./voices";
 import type { DocumentInfo, DocumentKind, Located, OutlineItem, PageColors, PageInfo } from "./types";
@@ -32,11 +33,13 @@ export interface PhoneSettings {
   family: "serif" | "sans";
   /** `auto` is white by day and dark by night. */
   paper: "auto" | "sepia" | "dark";
+  /** How the books are sorted. */
+  order: "read" | "added" | "title" | "author";
 }
 
 export const FONT_SIZES = [14, 15, 16, 17, 18, 19, 20, 22, 24, 27, 30, 34];
 export const LINE_HEIGHTS = [1.4, 1.6, 1.85];
-export const settings = signal<PhoneSettings>({ fontSize: 19, lineHeight: 1.6, family: "serif", paper: "auto" });
+export const settings = signal<PhoneSettings>({ fontSize: 19, lineHeight: 1.6, family: "serif", paper: "auto", order: "read" });
 
 export const books = signal<PhoneBook[]>([]);
 export const taking = signal(false);
@@ -55,7 +58,12 @@ export const page = signal(0);
 export const version = signal(0);
 export const rightToLeft = signal(false);
 export const barsShown = signal(false);
-export const panel = signal<"" | "contents" | "type">("");
+export type Panel = "" | "contents" | "type" | "search" | "note";
+export const panel = signal<Panel>("");
+/** The page the reader jumped away from, or -1. */
+export const cameFrom = signal(-1);
+/** Called once another page is read, or the same one in another layout (`anew`). */
+export const afterTurn: ((anew: boolean) => void)[] = [];
 /** How far the row of pages is moved. */
 export const track = createAnimatedValue(0);
 
@@ -97,6 +105,7 @@ export async function loadPhone() {
       lineHeight: LINE_HEIGHTS.includes(saved.lineHeight ?? 0) ? saved.lineHeight! : now.lineHeight,
       family: saved.family === "sans" ? "sans" : "serif",
       paper: saved.paper === "sepia" || saved.paper === "dark" ? saved.paper : "auto",
+      order: saved.order === "added" || saved.order === "title" || saved.order === "author" ? saved.order : "read",
     }));
   } catch {
     // Then the usual settings stay.
@@ -120,12 +129,31 @@ export async function lookThrough() {
   }
 }
 
+/** When each book was read last. */
+const readTimes = computed(() => new Map(library().map((item) => [item.id, item.readAt])));
+const lastRead = ({ id }: PhoneBook) => Math.max(readTimes().get(id) ?? 0, readTimes().get(`${id}~text`) ?? 0);
+
 /** The books, the one read last first. */
-export const ordered = computed(() => {
-  const readAt = new Map(library().map((item) => [item.id, item.readAt]));
-  const last = ({ id }: PhoneBook) => Math.max(readAt.get(id) ?? 0, readAt.get(`${id}~text`) ?? 0);
-  return [...books()].sort((a, b) => last(b) - last(a) || b.changed - a.changed);
-});
+export const ordered = computed(() => [...books()].sort((a, b) => lastRead(b) - lastRead(a) || b.changed - a.changed));
+
+/** The books that have the words in their title or author, in the order that was chosen. */
+export function chosen(words: string, order: PhoneSettings["order"]) {
+  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = ordered().filter(({ title, author, name }) => wanted.every((word) => `${title}\n${author}\n${name}`.toLowerCase().includes(word)));
+  const by = (text: (book: PhoneBook) => string) => found.sort((a, b) => Number(text(a) === "") - Number(text(b) === "") || text(a).localeCompare(text(b), language(), { numeric: true }));
+  return order === "title" ? by(({ title }) => title) : order === "author" ? by(({ author }) => author)
+    : order === "added" ? found.sort((a, b) => b.changed - a.changed) : found;
+}
+
+/** Deletes the file of a book. What was read and written about it is kept, for the day it comes back. */
+export async function removeBook(book: PhoneBook) {
+  try {
+    await Pdf.removeBook(folder, book.path);
+    books.update((all) => all.filter(({ path: other }) => other !== book.path));
+  } catch (error) {
+    toast({ id: "remove", title: t("无法删除这本书"), description: errorText(error), kind: "error" });
+  }
+}
 
 /** How much of a book was read, 0..1, or -1 for one never opened. */
 export function progressOf({ id }: PhoneBook) {
@@ -170,16 +198,20 @@ function show(info: DocumentInfo, at: number) {
     places = info.places ?? [];
     origins = info.origins ?? [];
     track.set(restOf(page()));
+    afterTurn.forEach((then) => then(true));
   });
 }
 
-/** The page a place in the text of the open book is on now. */
-async function pageOf(place: string) {
-  const answer = place === "" ? "" : await Pdf.locate(JSON.stringify({ position: place, bookmarks: [], highlights: [] })).catch(() => "");
-  return answer === "" ? null : (JSON.parse(answer) as Located).page;
+/** The page a place in the text of the open book is on now. The notes of the book are put where their text is. */
+async function pageOf(id: string, place: string) {
+  const answer = await Pdf.locate(JSON.stringify({ position: place, ...notePlaces(id) })).catch(() => "");
+  if (answer === "")
+    return null;
+  const located = JSON.parse(answer) as Located;
+  moveNotes(id, located);
+  return place === "" ? null : located.page;
 }
 
-/** Opens a book where it was left. `text` shows a PDF with its text set anew. */
 /** Where the pages set anew come to that page of the document: `origins` tells for each of them the page its text begins on. */
 export function firstFrom(origins: number[], page: number) {
   const found = origins.findIndex((origin) => origin >= page);
@@ -189,7 +221,14 @@ export function firstFrom(origins: number[], page: number) {
   return origins[found] === page ? found : Math.max(0, found - 1);
 }
 
-export async function open(book: Pick<PhoneBook, "path">, text?: boolean, from?: number) {
+/** Where in a book to begin: a page of the document, or for a note a page and the place in the text it is at. */
+export interface Start {
+  page: number;
+  place?: string;
+}
+
+/** Opens a book where it was left, or at `from`. `text` shows a PDF with its text set anew. */
+export async function open(book: Pick<PhoneBook, "path">, text?: boolean, from?: Start) {
   if (opening() !== "")
     return;
   opening.set(book.path);
@@ -199,11 +238,17 @@ export async function open(book: Pick<PhoneBook, "path">, text?: boolean, from?:
     const info = JSON.parse(await (wanted ? Pdf.openText : Pdf.open)(book.path, "", typeset())) as DocumentInfo;
     path = book.path;
     const known = recall(info.id);
-    const begins = from !== undefined && info.origins?.length ? firstFrom(info.origins, from) : from;
-    const found = begins ?? await pageOf(known?.place ?? "");
-    show(info, found ?? (known ? known.page - 1 : 0));
-    reading = (begins === undefined && found !== null && known?.place) || (places[page()] ?? "");
-    barsShown.set(false);
+    const place = from ? from.place ?? "" : known?.place ?? "";
+    const found = await pageOf(info.id, place);
+    // The pages of a PDF set anew are other ones than those of the document.
+    const begins = from && (from.place === undefined && info.origins?.length ? firstFrom(info.origins, from.page) : from.page);
+    openNotes(info.id);
+    show(info, found ?? begins ?? (known ? known.page - 1 : 0));
+    reading = (found !== null && place) || (places[page()] ?? "");
+    batch(() => {
+      barsShown.set(false);
+      cameFrom.set(-1);
+    });
     keep();
   } catch (error) {
     toast({ id: "open", title: t("无法打开文件"), description: errorText(error), kind: "error" });
@@ -215,7 +260,7 @@ export async function open(book: Pick<PhoneBook, "path">, text?: boolean, from?:
 /** Changes between the pages of a PDF as they are and its text set for the screen, at the same place. */
 export function toggleText() {
   panel.set("");
-  void open({ path }, !asText(), asText() ? origins[page()] ?? 0 : page());
+  void open({ path }, !asText(), { page: asText() ? origins[page()] ?? 0 : page() });
 }
 
 export async function close() {
@@ -225,7 +270,9 @@ export async function close() {
     pages.set([]);
     barsShown.set(false);
     panel.set("");
+    cameFrom.set(-1);
   });
+  openNotes("");
   await Pdf.close().catch(() => undefined);
 }
 
@@ -248,8 +295,11 @@ export const restOf = (index: number) => (rightToLeft() ? 1 : -1) * index * page
 export function goTo(index: number, animated = false) {
   const next = Math.max(0, Math.min(pages().length - 1, index));
   if (next !== page())
-    reading = places[next] ?? "";
-  page.set(next);
+    batch(() => {
+      reading = places[next] ?? "";
+      page.set(next);
+      afterTurn.forEach((then) => then(false));
+    });
   if (animated)
     void track.spring(restOf(next), { stiffness: 320, damping: 36 });
   else
@@ -257,6 +307,28 @@ export function goTo(index: number, animated = false) {
   clearTimeout(keeping);
   keeping = setTimeout(keep, 800);
 }
+
+/** Goes to a page that does not follow this one. There is a way back. */
+export function jump(index: number) {
+  const from = page();
+  goTo(index);
+  if (page() !== from)
+    cameFrom.set(from);
+}
+
+export function jumpBack() {
+  const back = cameFrom();
+  cameFrom.set(-1);
+  if (back >= 0)
+    goTo(back);
+}
+
+/** What the page that is read is called: the heading it is under, or its number. */
+export function pageTitle(index = page()) {
+  const heading = outline().filter((item) => item.page >= 0 && item.page <= index).at(-1);
+  return heading?.title.trim() || t("第 {0} 页", index + 1);
+}
+export const placeOf = (index: number) => places[index] ?? "";
 
 export const turn = (direction: 1 | -1) => goTo(page() + direction, true);
 
@@ -285,11 +357,17 @@ export async function layOut() {
       layAgain = false;
       const place = reading;
       const answer = await Pdf.typeset(untracked(typeset));
-      if (answer !== "" && documentId() !== "")
+      const id = documentId();
+      if (answer !== "" && id !== "") {
+        const found = await pageOf(id, place);
+        if (id !== documentId())
+          return;
+        cameFrom.set(-1);
         // The answer tells of the layout alone: it is still the same book.
         show({
-          ...JSON.parse(answer) as DocumentInfo, id: documentId(), title: documentTitle(), kind: documentKind(), rightToLeft: rightToLeft(),
-        }, await pageOf(place) ?? 0);
+          ...JSON.parse(answer) as DocumentInfo, id, title: documentTitle(), kind: documentKind(), rightToLeft: rightToLeft(),
+        }, found ?? 0);
+      }
     } while (layAgain);
   } catch (error) {
     toast({ id: "typeset", title: t("无法重新排版"), description: errorText(error), kind: "error" });
@@ -301,7 +379,7 @@ export async function layOut() {
 export function change(changes: Partial<PhoneSettings>) {
   settings.set({ ...settings(), ...changes });
   void keepRecord(SETTINGS_KEY, settings());
-  if (!("paper" in changes))
+  if ("fontSize" in changes || "lineHeight" in changes || "family" in changes)
     void layOut();
 }
 

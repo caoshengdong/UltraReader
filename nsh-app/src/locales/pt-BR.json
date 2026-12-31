@@ -824,5 +824,12 @@
   "醒目": "Negrito",
   "阅读目标": "Meta de leitura",
   "阿里云百炼 CosyVoice": "Alibaba Cloud CosyVoice",
-  "静夜": "Noite"
+  "静夜": "Noite",
+  "删除“{0}”？": "Excluir “{0}”?",
+  "书的文件会从这台手机上删除。进度和笔记会保留，再次添加这本书时还在。": "O arquivo do livro será excluído deste telefone. Seu progresso e suas notas são mantidos e estarão lá se você adicionar o livro de novo.",
+  "最近添加": "Adicionados recentemente",
+  "再次添加这本书，就能打开这条笔记。": "Adicione este livro de novo para abrir esta nota.",
+  "长按文字，就能划线和写批注。": "Toque e segure o texto para destacá-lo ou escrever uma nota.",
+  "点右上角的书签图标，就能记下这一页。": "Toque no ícone de marcador no canto superior direito para lembrar esta página.",
+  "无法删除这本书": "Não foi possível excluir este livro"
 }

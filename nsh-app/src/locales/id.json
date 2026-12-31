@@ -824,5 +824,12 @@
   "醒目": "Tebal",
   "阅读目标": "Target membaca",
   "阿里云百炼 CosyVoice": "Alibaba Cloud CosyVoice",
-  "静夜": "Malam"
+  "静夜": "Malam",
+  "删除“{0}”？": "Hapus “{0}”?",
+  "书的文件会从这台手机上删除。进度和笔记会保留，再次添加这本书时还在。": "File buku akan dihapus dari ponsel ini. Progres dan catatan tetap disimpan dan akan ada lagi jika buku ditambahkan kembali.",
+  "最近添加": "Baru ditambahkan",
+  "再次添加这本书，就能打开这条笔记。": "Tambahkan kembali buku ini untuk membuka catatan ini.",
+  "长按文字，就能划线和写批注。": "Tekan lama teks untuk menyorotnya atau menulis catatan.",
+  "点右上角的书签图标，就能记下这一页。": "Ketuk ikon penanda di kanan atas untuk mengingat halaman ini.",
+  "无法删除这本书": "Buku ini tidak dapat dihapus"
 }
