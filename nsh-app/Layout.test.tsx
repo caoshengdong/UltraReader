@@ -145,3 +145,14 @@ headless("the page of a book is seen whole, with the player below it too", async
   near(box(app, "继续朗读").middle, box(app, "id:speech-bar").middle, "播放按钮");
   near(box(app, "继续朗读").centre, 600, "播放按钮在中间");
 });
+
+headless("what is at the foot of the library's sidebar stays in it in every language", async () => {
+  const book = { id: "1", title: "Book", path: "/gone/1.pdf", page: 1, pageCount: 9, zoom: 1, rotation: 0, readAt: 5 };
+  for (const [language, choose, settings] of [["fr", "Choisir un fichier", "Réglages de lecture"], ["ja", "ファイルを選択", "閲覧設定"], ["ru", "Выбрать файл", "Настройки чтения"], ["id", "Pilih berkas", "Pengaturan membaca"]]) {
+    const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage: { language, library: JSON.stringify([book]) } });
+    await app.waitFor("id:shelf-places");
+    const side = box(app, "id:shelf-places");
+    if (box(app, settings).right > side.right - 8 || box(app, choose).right > box(app, settings).x)
+      throw new Error(`${language}：侧栏底部放不下`);
+  }
+});

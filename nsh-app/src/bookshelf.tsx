@@ -148,8 +148,14 @@ function Sidebar(props: { onSettings: () => void }) {
       <View class="px-3 pb-3"><SearchBooks /></View>
       <Scroll style={{ flex: 1, minHeight: 0 }} contentClass="px-3 pb-3 gap-px"><Places /></Scroll>
       <View class="flex-row items-center gap-1 px-3 py-2">
-        <Button class="self-center" label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="plus" variant="ghost" onPress={openFile} />
-        <View class="flex-1" />
+        {/* Long in some languages: it gives way to the two beside it. */}
+        <View
+          role="button" accessibilityLabel={t("选择文件")} class="flex-1 flex-row items-center gap-2 rounded-lg px-2 hover:bg-foreground/5"
+          style={{ height: 30, minWidth: 0 }} onPress={openFile}
+        >
+          <Icon name="plus" size={16} />
+          <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>{t("打开文件…")}</Text>
+        </View>
         <IconButton class="self-center" icon="folder" label={t("文件夹")} onPress={showFolders} />
         <IconButton class="self-center" icon="settings" label={t("阅读设置")} onPress={props.onSettings} />
       </View>
