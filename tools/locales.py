@@ -5,7 +5,8 @@ The interface is written in Simplified Chinese; its text is the key of every tab
 nsh-app/src/locales/<code>.json.
 
   tools/locales.py list            the text to translate, as a JSON array
-  tools/locales.py check           every table has every text, no other, and the same {0} {1}…
+  tools/locales.py check           every table has every text, no other, and the same {0} {1}…;
+                                   a word may follow a number's singular and plural: {0:day|days}
   tools/locales.py prune           drops text the interface no longer has from every table
   tools/locales.py index           writes locales/index.ts after a table was added
 """
@@ -61,6 +62,11 @@ def check():
                 problems.append(f"{code}: missing {text!r}")
             elif sorted(re.findall(r"\{\d+\}", text)) != sorted(re.findall(r"\{\d+\}", table[text])):
                 problems.append(f"{code}: placeholders differ in {text!r} -> {table[text]!r}")
+            # A word that depends on a number, {0:day|days}: the text has that number, and the word two forms.
+            for part in re.findall(r"\{[^{}]*[|:][^{}]*\}", table.get(text, "")):
+                form = re.fullmatch(r"(\{\d+):[^|]+\|[^|]+\}", part)
+                if not form or form.group(1) + "}" not in text:
+                    problems.append(f"{code}: {part} is not a number's two forms in {table[text]!r}")
         problems += [f"{code}: unknown text {text!r}" for text in table if text not in texts]
     print("\n".join(problems) if problems else f"{len(tables())} tables, {len(texts)} texts each: complete")
     return 1 if problems else 0

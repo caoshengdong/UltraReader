@@ -44,6 +44,26 @@ headless("text and native messages are told in the chosen language", async () =>
   languageChoice.set("auto");
 });
 
+headless("a word follows the number before it", async () => {
+  const told = (code: string, text: string, ...values: (string | number)[]) => {
+    languageChoice.set(code);
+    return t(text, ...values);
+  };
+  expect([0, 1, 2, 21].map((days) => told("en", "{0} 天", days))).toEqual(["0 days", "1 day", "2 days", "21 days"]);
+  expect([1, 3].map((books) => told("en", "{0} 本", books))).toEqual(["1 book", "3 books"]);
+  expect([1, 3].map((books) => told("de", "{0} 本书里有“{1}”", books, "Zeit"))).toEqual(["„Zeit“ kommt in 1 Buch vor", "„Zeit“ kommt in 3 Büchern vor"]);
+  // French counts nothing in the singular.
+  expect([0, 1, 2].map((pages) => told("fr", "{0} 页", pages))).toEqual(["0 page", "1 page", "2 pages"]);
+  expect(told("zh-Hans", "{0} 天", 1)).toBe("1 天");
+  // No language shows how its forms are written.
+  for (const { code } of LANGUAGES)
+    for (const text of Object.keys(TABLES.en).filter((text) => text.includes("{0}")))
+      for (const count of [0, 1, 2])
+        if (/[{}|]/.test(told(code, text, count, "a", "b", "c")))
+          throw new Error(`${code}: ${text} -> ${t(text, count, "a", "b", "c")}`);
+  languageChoice.set("auto");
+});
+
 headless("the interface follows the system's language until another is chosen, and keeps the choice", async () => {
   const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "en-US" });
   await app.waitFor("Choose a book or a document to start reading");
