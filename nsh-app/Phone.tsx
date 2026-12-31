@@ -11,6 +11,7 @@ import { documentId, keep, loadPhone, lookThrough } from "./src/phone";
 import { PhoneLibrary } from "./src/phone-library";
 import { PhoneNotes } from "./src/phone-notes";
 import { watchKnowledge, watchOpened } from "./src/knowledge";
+import { loadCommons } from "./src/commons";
 import { loadModels } from "./src/models";
 import { listensToSystem } from "./src/phone-listen";
 import { PhoneReader } from "./src/phone-reader";
@@ -62,4 +63,4 @@ function Phone() {
 
 mount(() => <Window id="main"><Phone /></Window>);
 
-void Promise.all([loadLanguage(), loadTheme(), loadLibrary(), loadNotes(), loadSync(), loadSpeech(), loadModels()]).then(loadPhone).then(() => { keepInStep(); });
+void Promise.all([loadLanguage(), loadTheme(), loadLibrary(), loadNotes(), loadSync(), loadSpeech(), loadModels(), loadCommons()]).then(loadPhone).then(() => { keepInStep(); });

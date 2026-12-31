@@ -58,7 +58,7 @@ export const page = signal(0);
 export const version = signal(0);
 export const rightToLeft = signal(false);
 export const barsShown = signal(false);
-export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices" | "knowledge" | "model";
+export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices" | "knowledge" | "model" | "commons";
 export const panel = signal<Panel>("");
 /** The page the reader jumped away from, or -1. */
 export const cameFrom = signal(-1);

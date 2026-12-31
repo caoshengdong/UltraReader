@@ -370,5 +370,50 @@ headless("a phone reads a book with a model and leads to the places of its peopl
   await app.waitFor("id:entity");
   await app.press("跳到：第一章 项羽本纪");
   await app.waitUntil(() => app.count("id:phone-knowledge") === 0 && app.count("id:phone-spotted") > 0);
+
+  // It is given, and someone without a model gets it.
+  const server = "https://commons.test";
+  const sent: string[] = [];
+  const gift = await Knowledge.gift(id);
+  const key = await Knowledge.key("楚汉纪事", "司马迁");
+  const own = { "Pdf.ownFolder": () => fixturePath("").replace(/\/$/, "") };
+  const network = {
+    [`POST ${server}/v1/contributions`]: ({ body }: { body?: string | null }) => {
+      sent.push(body ?? "");
+      return { status: 201, body: JSON.stringify({ id: "one", secret: "mine", state: "pending" }) };
+    },
+    [`POST ${server}/v1/contributions/one/withdraw`]: ({ body }: { body?: string | null }) => {
+      sent.push(body ?? "");
+      return { body: JSON.stringify({ state: "withdrawn" }) };
+    },
+    [`${server}/v1/books/${key}?file=${encodeURIComponent(id)}`]: { body: gift },
+  };
+  const begin = async () => {
+    const other = await phone({ storage: { commons: JSON.stringify({ address: server }) }, modules: { "ultra-reader-native": own }, network });
+    await other.waitFor("打开 楚汉纪事");
+    await other.press("打开 楚汉纪事");
+    await other.waitFor("id:phone-reader");
+    await other.press("id:phone-page-number", { position: { x: 200, y: 5 } });
+    await other.press("id:phone-knowledge-open");
+    return other;
+  };
+  const giver = await begin();
+  await giver.press("贡献和获取…");
+  await giver.press("按 CC0 公开贡献");
+  await giver.waitFor("谢谢你的贡献");
+  // The thanks lie over what is below them.
+  await giver.waitUntil(() => giver.count("谢谢你的贡献") === 0);
+  await giver.press("撤回");
+  await giver.waitUntil(() => sent.length === 2 && giver.count("撤回") === 0);
+  expect(sent[0]).toBe(gift);
+  expect(JSON.parse(sent[1])).toEqual({ secret: "mine" });
+  await Knowledge.forget(id);
+  const taker = await begin();
+  await taker.press("获取别人贡献的…");
+  await taker.press("查一查");
+  await taker.press("合并到这本书");
+  await taker.waitFor("去掉别人贡献的");
+  await taker.press("完成 >> nth=1");
+  await taker.waitFor("id:entities");
   await Knowledge.forget(id);
 });

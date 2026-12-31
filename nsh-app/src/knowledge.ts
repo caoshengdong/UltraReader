@@ -52,6 +52,8 @@ export const host = {
   /** The place the open page begins with, or the page of a PDF it is from. */
   here: () => ({ place: textOrigins().length === 0 ? pagePlaces()[currentPage() - 1] ?? "" : "", page: textOrigins()[currentPage() - 1] ?? currentPage() - 1 }),
   go: (page: number, rect: PageRect | undefined) => jumpToSpot(page, rect),
+  /** Whether what is known of it is on the screen. */
+  isShown: () => knowledgeOpen(),
 };
 const theDocument = () => host.id();
 
@@ -294,7 +296,7 @@ export async function readParts(wanted: number[]) {
       readingFailure.set({ id, message: broken || t("{0} 章没有读成：{1}", failed.length, failed[0].message) });
   });
   // Its own page shows it anyway, and the notice would lie over it.
-  const isSeen = knowledgeOpen() && theDocument() === id;
+  const isSeen = host.isShown() && theDocument() === id;
   if (ended && !isSeen && ended.state !== "pausing" && broken === "" && failed.length === 0)
     toast({ id: "knowledge", title: t("读完了《{0}》", ended.title), description: t("找到 {0} 项、{1} 条关系", latest.entities, latest.relations), kind: "success", timeout: 4000 });
 }

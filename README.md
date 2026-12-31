@@ -128,6 +128,8 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 
 A book can be listened to with the voices of the system, or with those of an online service and your own key. The sentence that is read is marked, the pages follow it, and it goes on with the screen locked, where the lock screen shows the book and takes play, pause and the sentences before and after. There are speeds, chapters and a sleep timer. Progress and notes come together with those of a computer through a folder both reach, such as one in iCloud Drive: choose the same one in both.
 
+The [knowledge graph](#knowledge-graph) is on the phone too: a model in the cloud reads the book while the app stays on the screen, or you get what others found and need no model.
+
 The phone shares the e-book and typesetting packages with the desktop, and draws PDFs with [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) alone, so nothing but Rust has to be built for it. With Xcode and the Rust target `aarch64-apple-ios-sim` installed:
 
 ```bash

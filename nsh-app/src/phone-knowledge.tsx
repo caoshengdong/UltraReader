@@ -1,5 +1,7 @@
 import { batch, computed, effect, safeArea, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Progress } from "nsh-omarchy";
+import { commonsChoice } from "./commons-dialog";
+import { gifts } from "./commons";
 import { centre, EntityCard, EntityList, pairing, pick, shownKinds, wayTo } from "./entities";
 import { GraphView } from "./graph";
 import { t } from "./i18n";
@@ -23,6 +25,7 @@ Object.assign(host, {
   isOpen: () => documentId() !== "" && pages().length > 0,
   here: () => ({ place: asText() ? "" : placeOf(page()), page: asText() ? originOf(page()) : page() }),
   go: (to: number) => jump(to),
+  isShown: () => panel() === "knowledge",
 });
 
 const view = signal<"list" | "graph">("list");
@@ -167,9 +170,10 @@ export function KnowledgePanel() {
               </View>
             </If>
           </If>
-          <If when={view() === "list" && chosen() === "" && reading() === null && (more() || canJoin())}>
-            <View class="flex-row px-5 pt-2" style={{ paddingBottom: safeArea().bottom + 8 }}>
-              <Act label={more() ? t("继续读…") : t("归纳全书")} disabled={false} onPress={() => more() ? begin() : modelService() === null ? panel.set("model") : void readParts([])} />
+          <If when={view() === "list" && chosen() === "" && pairing() === null && reading() === null}>
+            <View class="flex-row gap-3 px-5 pt-2" style={{ paddingBottom: safeArea().bottom + 8 }}>
+              <Act label={t("贡献和获取…")} disabled={false} onPress={() => panel.set("commons")} />
+              <If when={more() || canJoin()}><Act label={more() ? t("继续读…") : t("归纳全书")} disabled={false} onPress={() => more() ? begin() : modelService() === null ? panel.set("model") : void readParts([])} /></If>
             </View>
           </If>
         </View>
@@ -179,7 +183,10 @@ export function KnowledgePanel() {
           <Text class="text-base text-foreground">{t("模型一章一章地读，找出人物、地点、事件、事物和它们的关系。")}</Text>
           <Text class="text-base text-muted-foreground">{t("每一条都要附原文，在书里核对不到的会被丢掉。")}</Text>
           <If when={(known()?.parts.length ?? 0) > 0} else={<Text class="text-sm text-muted-foreground">{known() ? t("这份文档里没有可以读的文字，可能是扫描件或漫画。") : t("正在整理章节…")}</Text>}>
-            <View class="flex-row"><Act label={modelService() === null ? t("连接模型…") : t("开始读…")} primary disabled={false} onPress={begin} /></View>
+            <View class="gap-3">
+              <View class="flex-row"><Act label={modelService() === null ? t("连接模型…") : t("开始读…")} primary disabled={false} onPress={begin} /></View>
+              <View class="flex-row"><Act label={t("获取别人贡献的…")} disabled={false} onPress={() => panel.set("commons")} /></View>
+            </View>
           </If>
         </View>
       </If>
@@ -206,6 +213,54 @@ export function ModelPanel() {
           <Act label={t("刷新模型列表")} disabled={busy()} onPress={() => void refresh()} />
           <Act label={t("使用这个模型")} primary disabled={busy()} onPress={() => void use()} />
         </View>
+      </Scroll>
+    </Sheet>
+  );
+}
+
+/** Getting what others found in this book needs no model and no key. */
+export function CommonsPanel() {
+  const { address, offer, found, draft, nothing, busy, failure, begin, look, take, send, back } = commonsChoice();
+  queueMicrotask(begin);
+  const isOff = () => busy() || address().trim() === "";
+  return (
+    <Sheet title={t("贡献和获取")} testID="phone-commons" toTheEdge onClose={() => panel.set("knowledge")}>
+      <Scroll class="shrink" keyboardDismissMode="on-drag" contentStyle={{ paddingHorizontal: 20, paddingBottom: safeArea().bottom + 16, gap: 20 }}>
+        <View class="gap-2">
+          <Field label={t("服务器地址")} value={address()} placeholder="https://" onChange={(value) => address.set(value)} />
+          <Text class="text-xs text-muted-foreground">{t("服务器程序随 UltraReader 开源，可以自己架设。填好地址之前，什么都不会联网。")}</Text>
+        </View>
+        <View class="gap-3">
+          <Text class="text-base font-semibold text-foreground">{t("获取别人贡献的")}</Text>
+          <If when={offer() === "none"}><Text class="text-sm text-muted-foreground">{t("还没有人贡献过《{0}》。", documentTitle())}</Text></If>
+          <If when={found()}>
+            <Text class="text-base text-foreground">{t("《{0}》：{1} 项、{2} 条关系", found()?.title ?? "", found()?.entities ?? 0, found()?.relations ?? 0)}</Text>
+            <Text class="text-sm text-muted-foreground">{t("由 {0} 读出。会和你自己读出的合在一起，随时可以去掉。", found()?.model || t("未知的模型"))}</Text>
+          </If>
+          <View class="flex-row gap-3">
+            <Act label={t("查一查")} disabled={isOff()} onPress={() => void look()} />
+            <If when={found()}><Act label={t("合并到这本书")} primary disabled={busy()} onPress={() => void take(found())} /></If>
+          </View>
+          <If when={known()?.given === true}><View class="flex-row"><Act label={t("去掉别人贡献的")} disabled={busy()} onPress={() => void take(null)} /></View></If>
+        </View>
+        <View class="gap-3">
+          <Text class="text-base font-semibold text-foreground">{t("贡献你读出来的")}</Text>
+          <If when={draft()} else={<Text class="text-sm text-muted-foreground">{nothing()}</Text>}>
+            <Text class="text-base text-foreground">
+              {t("会公开：书名《{0}》、作者、文件指纹、模型名称、{1} 项和 {2} 条关系（名称、别名、说明和出现位置）。", draft()?.title ?? "", draft()?.findings.claims.length ?? 0, draft()?.findings.links.length ?? 0)}
+            </Text>
+            <Text class="text-sm text-muted-foreground">{t("不会发送：书的原文和引文、你的笔记、阅读记录和密钥。")}</Text>
+            <Text class="text-sm text-muted-foreground">{t("贡献的内容按 CC0 公开，任何人都可以自由使用。撤回后服务器会删除，但别人已经获取的收不回来。")}</Text>
+            <View class="flex-row"><Act label={t("按 CC0 公开贡献")} disabled={isOff()} onPress={() => void send()} /></View>
+          </If>
+          {gifts().map((gift) => (
+            <View class="flex-row items-center gap-3" style={{ minHeight: 44 }}>
+              <Text class="flex-1 text-sm text-muted-foreground" style={{ minWidth: 0, numberOfLines: 1 }}>{t("已贡献《{0}》", gift.title)}</Text>
+              <Text role="button" class="p-2 text-base text-primary" onPress={() => { if (!busy()) void back(gift); }}>{t("撤回")}</Text>
+            </View>
+          ))}
+        </View>
+        <If when={failure() !== ""}><Text class="text-sm text-destructive">{failure()}</Text></If>
       </Scroll>
     </Sheet>
   );

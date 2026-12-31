@@ -172,9 +172,12 @@ export function EntityCard(props: { onJump?: () => void; onClose: () => void; gr
     <If when={details()}>
       <View testID="entity" class="flex-1" style={{ minHeight: 0 }}>
         <View class="flex-row items-center gap-2 border-b border-border p-3">
+          <If when={props.touch}>
+            <View role="button" accessibilityLabel={t("关闭详情")} hitSlop={12} class="active:opacity-50" onPress={props.onClose}><Glyph name="left" size={20} /></View>
+          </If>
           <KindSign kind={details()?.kind ?? "person"} size={16} />
           <Text class="flex-1 text-base font-semibold text-foreground" style={{ numberOfLines: 2 }}>{details()?.name ?? ""}</Text>
-          <IconButton icon="x" size="small" label={t("关闭详情")} onPress={props.onClose} />
+          <If when={!props.touch}><IconButton icon="x" size="small" label={t("关闭详情")} onPress={props.onClose} /></If>
         </View>
         <Scroll style={{ flex: 1, minHeight: 0 }}>
           <View class="gap-2 p-3">

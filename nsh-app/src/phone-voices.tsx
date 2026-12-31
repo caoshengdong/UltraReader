@@ -63,7 +63,7 @@ export function Act(props: { label: string; primary?: boolean; disabled: boolean
       role="button" accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} class={`flex-1 items-center justify-center rounded-xl active:opacity-60 ${props.primary ? "bg-primary" : "bg-muted"}`}
       style={{ height: 48, opacity: props.disabled ? 0.5 : 1 }} onPress={() => { if (!props.disabled) props.onPress(); }}
     >
-      <Text class={`text-base font-semibold ${props.primary ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
+      <Text class={`px-3 text-center text-base font-semibold ${props.primary ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
     </View>
   );
 }

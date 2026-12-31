@@ -9,32 +9,29 @@ import { errorText } from "./store";
 export const commonsOpen = signal(false);
 
 /** Getting what others found in this book, and giving one's own. */
-export function CommonsDialog() {
+export function commonsChoice() {
   const address = signal("");
   const offer = signal<Offer | "none" | null>(null);
   const draft = signal<Awaited<ReturnType<typeof draftOf>> | null>(null);
   const nothing = signal("");
   const busy = signal(false);
   const failure = signal("");
-  effect(() => {
-    if (!commonsOpen())
-      return;
-    void known();
-    queueMicrotask(() => {
-      batch(() => {
-        address.set(serverAddress());
-        offer.set(null);
-        failure.set("");
-      });
-      void draftOf().then((found) => batch(() => {
-        draft.set(found);
-        nothing.set("");
-      }), (error: unknown) => batch(() => {
-        draft.set(null);
-        nothing.set(errorText(error));
-      }));
+  /** What there is to give, which changes with what is known of the book. */
+  const redraw = () => void draftOf().then((found) => batch(() => {
+    draft.set(found);
+    nothing.set("");
+  }), (error: unknown) => batch(() => {
+    draft.set(null);
+    nothing.set(errorText(error));
+  }));
+  const begin = () => {
+    batch(() => {
+      address.set(serverAddress());
+      offer.set(null);
+      failure.set("");
     });
-  });
+    redraw();
+  };
   const attempt = async (work: () => Promise<void>) => {
     busy.set(true);
     failure.set("");
@@ -54,6 +51,7 @@ export function CommonsDialog() {
   };
   const take = (one: Offer | null) => attempt(async () => {
     await takeOffer(one);
+    offer.set(null);
     toast({ id: "commons", title: one ? t("已合并别人贡献的内容") : t("已去掉别人贡献的内容"), kind: "success", timeout: 2500 });
   });
   const send = () => attempt(async () => {
@@ -69,6 +67,17 @@ export function CommonsDialog() {
   const back = (gift: Gift) => attempt(async () => {
     await takeBack(gift);
     toast({ id: "commons", title: t("已撤回"), kind: "success", timeout: 2500 });
+  });
+  return { address, offer, found, draft, nothing, busy, failure, begin, look, take, send, back };
+}
+
+export function CommonsDialog() {
+  const { address, offer, found, draft, nothing, busy, failure, begin, look, take, send, back } = commonsChoice();
+  effect(() => {
+    if (!commonsOpen())
+      return;
+    void known();
+    queueMicrotask(begin);
   });
   return (
     <Dialog

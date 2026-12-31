@@ -11,7 +11,7 @@ import {
 import type { PhoneSettings } from "./phone";
 import { clearMarks, hold, holdOn, letGo, marked, Marks, NotePanel, touchMark } from "./phone-marks";
 import { speech } from "./aloud";
-import { KnowledgePanel, ModelPanel, showKnowledge } from "./phone-knowledge";
+import { CommonsPanel, KnowledgePanel, ModelPanel, showKnowledge } from "./phone-knowledge";
 import { ListenBar, ListenPanel, listenHere } from "./phone-listen";
 import { chosenText, followAt, holding, placeAt, Slot, zoom, zoomAt, zooms } from "./phone-page";
 import { active, SearchBar, SearchPanel } from "./phone-search";
@@ -289,6 +289,7 @@ export function PhoneReader() {
       <If when={panel() === "voices"}><VoicesPanel /></If>
       <If when={panel() === "knowledge"}><KnowledgePanel /></If>
       <If when={panel() === "model"}><ModelPanel /></If>
+      <If when={panel() === "commons"}><CommonsPanel /></If>
     </View>
   );
 }
