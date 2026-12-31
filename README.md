@@ -121,6 +121,17 @@ bin/install
 
 It copies the application, its libraries and the hand models below `~/.local` (or `$ULTRAREADER_HOME`), and adds the launcher and the icon. Then run `ultrareader path/to/book.epub`, or open **UltraReader** from the application launcher.
 
+## iPhone (trial)
+
+`nsh-app/Phone.tsx` is the reader for a phone: a shelf, and pages that fill the screen and turn with a tap or a swipe. It shares the e-book and typesetting packages with the desktop, and draws PDFs with [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) alone, so nothing but Rust has to be built for it. With Xcode and the Rust target `aarch64-apple-ios-sim` installed:
+
+```bash
+cd nsh-app
+nsh run Phone.tsx --target ios
+```
+
+Books come in through the plus button or the app's folder in Files. Notes, search, listening, form fields and zooming a PDF are not on the phone yet, and it has only been run in the simulator.
+
 ## Keyboard shortcuts
 
 | Key | Action |

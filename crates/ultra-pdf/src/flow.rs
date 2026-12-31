@@ -4,9 +4,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use crate::document::{Document, Page, PageText, pdfium};
+use crate::document::Document;
 use crate::words::Words;
-use crate::{OutlineItem, PageSize, sys};
+use crate::{OutlineItem, PageSize};
 
 /// A line of text. Places are in points from the upper left corner of the page as it is shown.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -80,14 +80,60 @@ impl Growing {
     }
 }
 
-fn is_bold(text: &PageText, index: i32) -> bool {
-    let mut name = [0u8; 128];
-    let mut flags = 0;
-    // SAFETY: the text is loaded, and no more is written than there is room for.
-    let length = unsafe { sys::FPDFText_GetFontInfo(text.get(), index, name.as_mut_ptr().cast(), name.len() as _, &mut flags) } as usize;
-    let name = String::from_utf8_lossy(&name[..length.min(name.len())]).to_lowercase();
+fn is_bold(text: &dyn Words, index: i32) -> bool {
+    let (name, flags) = text.font(index);
+    let name = name.to_lowercase();
     // Bit 19 of the flags is that of a font that is made bold.
     flags & 1 << 18 != 0 || ["bold", "black", "heavy", "demi", "cmbx"].iter().any(|word| name.contains(word)) || name.contains("medi") && !name.contains("medium")
+}
+
+/// The lines of a page of that size in the order the file has them.
+pub(crate) fn read_lines(text: &dyn Words, size: PageSize) -> PageLines {
+    let mut found = PageLines { width: size.width, height: size.height, lines: Vec::new() };
+    let mut growing = Growing::default();
+    let mut bold = false;
+    for index in 0..text.count().min(MOST_CHARACTERS) {
+        let sign = char::from_u32(text.unicode(index)).unwrap_or(' ');
+        // A hyphen at the end of a line comes as one of these.
+        if matches!(sign, '\u{2}' | '\u{fffe}' | '\u{ad}') {
+            growing.line.hyphen = true;
+            continue;
+        }
+        if matches!(sign, '\r' | '\n') {
+            std::mem::take(&mut growing).finish(&mut found.lines);
+            continue;
+        }
+        if sign.is_whitespace() || sign.is_control() {
+            growing.line.text.push(' ');
+            continue;
+        }
+        let Some(area) = text.line_box(index) else { continue };
+        // The corners as they are shown: a page can be turned.
+        let area = text.shown(&area);
+        let (left, top) = (area.x * size.width, area.y * size.height);
+        let (right, bottom) = (left + area.width * size.width, top + area.height * size.height);
+        let line = &mut growing.line;
+        if !growing.heights.is_empty() && (top > line.bottom || bottom < line.top || left < line.left - (bottom - top) * 4.0) {
+            std::mem::take(&mut growing).finish(&mut found.lines);
+        }
+        let line = &mut growing.line;
+        if growing.heights.is_empty() {
+            (line.left, line.right, line.top, line.bottom) = (left, right, top, bottom);
+        } else {
+            (line.left, line.right) = (line.left.min(left), line.right.max(right));
+            (line.top, line.bottom) = (line.top.min(top), line.bottom.max(bottom));
+        }
+        line.hyphen = false;
+        line.text.push(sign);
+        growing.heights.push(bottom - top);
+        if growing.letters % 4 == 0 {
+            bold = is_bold(text, index);
+        }
+        growing.letters += 1;
+        growing.bold += usize::from(bold);
+    }
+    growing.finish(&mut found.lines);
+    found
 }
 
 impl Document {
@@ -97,56 +143,8 @@ impl Document {
     }
 
     pub(crate) fn lines_of(&self, page: i32, size: PageSize) -> PageLines {
-        let mut found = PageLines { width: size.width, height: size.height, lines: Vec::new() };
-        let pdfium = pdfium();
-        let Some(loaded) = Page::load(&pdfium, self, page) else { return found };
-        let Some(text) = PageText::load(&loaded) else { return found };
-        let mut growing = Growing::default();
-        let mut bold = false;
-        for index in 0..text.count().min(MOST_CHARACTERS) {
-            // SAFETY: the text is loaded.
-            let sign = unsafe { sys::FPDFText_GetUnicode(text.get(), index) };
-            let sign = char::from_u32(sign).unwrap_or(' ');
-            // A hyphen at the end of a line comes as one of these.
-            if matches!(sign, '\u{2}' | '\u{fffe}' | '\u{ad}') {
-                growing.line.hyphen = true;
-                continue;
-            }
-            if matches!(sign, '\r' | '\n') {
-                std::mem::take(&mut growing).finish(&mut found.lines);
-                continue;
-            }
-            if sign.is_whitespace() || sign.is_control() {
-                growing.line.text.push(' ');
-                continue;
-            }
-            let Some(area) = text.line_box(index) else { continue };
-            // The corners as they are shown: a page can be turned.
-            let area = loaded.rect(area.left.into(), area.top.into(), area.right.into(), area.bottom.into());
-            let (left, top) = (area.x * size.width, area.y * size.height);
-            let (right, bottom) = (left + area.width * size.width, top + area.height * size.height);
-            let line = &mut growing.line;
-            if !growing.heights.is_empty() && (top > line.bottom || bottom < line.top || left < line.left - (bottom - top) * 4.0) {
-                std::mem::take(&mut growing).finish(&mut found.lines);
-            }
-            let line = &mut growing.line;
-            if growing.heights.is_empty() {
-                (line.left, line.right, line.top, line.bottom) = (left, right, top, bottom);
-            } else {
-                (line.left, line.right) = (line.left.min(left), line.right.max(right));
-                (line.top, line.bottom) = (line.top.min(top), line.bottom.max(bottom));
-            }
-            line.hyphen = false;
-            line.text.push(sign);
-            growing.heights.push(bottom - top);
-            if growing.letters % 4 == 0 {
-                bold = is_bold(&text, index);
-            }
-            growing.letters += 1;
-            growing.bold += usize::from(bold);
-        }
-        growing.finish(&mut found.lines);
-        found
+        self.with_text(page, move |text| read_lines(text, size))
+            .unwrap_or_else(|| PageLines { width: size.width, height: size.height, lines: Vec::new() })
     }
 
     /// An outline made from the headings, for a document that brings none. Stops at `end` or when

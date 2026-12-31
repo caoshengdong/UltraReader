@@ -7,31 +7,43 @@
 //! A document can be told to use [`Engine::PdfiumRs`] instead. That engine is young, so PDFium has
 //! the document open as well and does what the other one leaves out.
 //!
+//! Without the feature `pdfium`, as on phones, nothing of it is linked: pdfium-rs alone reads the
+//! documents, and what it cannot do yet (fill in forms, write marks into a copy) is refused.
+//!
 //! [`shared`] holds one document for the whole process, as an application with one open
 //! document wants it, and [`json`] writes the answers as the text the interface reads.
 
+#[cfg(feature = "pdfium")]
 mod annotate;
 mod colors;
 mod columns;
+mod common;
+#[cfg(feature = "pdfium")]
+mod document;
+#[cfg(not(feature = "pdfium"))]
+#[path = "document_alone.rs"]
 mod document;
 mod flow;
+#[cfg(feature = "pdfium")]
 mod forms;
+mod kinds;
 mod reflow;
 mod refs;
 mod rust_engine;
 mod words;
 pub mod json;
 pub mod shared;
+#[cfg(feature = "pdfium")]
 mod sys;
 pub mod unicode;
 
-pub use annotate::{Mark, MarkKind};
 pub use reflow::{FlowKind, FlowPart};
-pub use forms::{Answer, Field, FieldKind};
+pub use kinds::{Answer, Field, FieldKind, Mark, MarkKind};
 pub use flow::{PageLines, TextLine, headings};
 pub use colors::{PageColors, Tone, apply_page_colors, darken, recolor, set_own_tone};
 pub use words::Cut;
-pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};
+pub use common::{OpenError, OpenFailure, SEARCH_TIME, whole_place};
+pub use document::{Document, warm_up_renderer};
 
 /// What draws the pages of a PDF and reads their text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

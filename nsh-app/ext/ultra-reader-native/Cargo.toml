@@ -12,9 +12,15 @@ base64 = "0.22"
 miniz_oxide = "0.8"
 png = "0.18"
 serde_json = "1"
-ultra-pdf = { path = "../../../crates/ultra-pdf" }
 ultra-book = { path = "../../../crates/ultra-book" }
 ultra-typeset = { path = "../../../crates/ultra-typeset" }
+
+# An iPhone app cannot bring the library of PDFium along: pdfium-rs works alone there.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+ultra-pdf = { path = "../../../crates/ultra-pdf" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+ultra-pdf = { path = "../../../crates/ultra-pdf", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"

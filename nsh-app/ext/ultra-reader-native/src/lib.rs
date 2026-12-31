@@ -10,7 +10,12 @@ use nsh_core::prelude::*;
 
 use ultra_pdf::{OpenFailure, shared as pdf};
 
+#[cfg(target_os = "ios")]
+use no_camera::*;
+
 mod books;
+#[cfg(target_os = "ios")]
+mod no_camera;
 mod print;
 mod shelf;
 mod source;
@@ -64,6 +69,7 @@ unsafe extern "C" {
     fn ultra_gesture_size() -> usize;
 }
 
+#[cfg(not(target_os = "ios"))]
 unsafe extern "C" {
     fn ultra_image_free(image: *mut RawImage);
     fn ultra_gesture_start(palm: *const c_char, landmark: *const c_char,
@@ -246,7 +252,7 @@ static DRAWING: Mutex<Vec<PageKey>> = Mutex::new(Vec::new());
 static DRAWN: Condvar = Condvar::new();
 static DOCUMENT: AtomicU64 = AtomicU64::new(0);
 /// Thumbnails are small: this is a few pages at the size of the window, or one on a large screen.
-const PAGE_CACHE_BYTES: usize = 320 << 20;
+const PAGE_CACHE_BYTES: usize = if cfg!(target_os = "ios") { 72 << 20 } else { 320 << 20 };
 
 fn cached_page(key: &PageKey) -> Option<RenderedPage> {
     let mut pages = PAGES.lock().unwrap();
@@ -588,6 +594,16 @@ impl Pdf {
         blocking(move || {
             let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
             shelf::keep(std::path::Path::new(&folder), &name, &extension, &bytes).map(|path| path.to_string_lossy().into_owned())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the folder a phone keeps its books in, which its app for files shows too. It is made
+    /// where there is none.
+    pub async fn own_folder() -> Result<String, String> {
+        blocking(|| {
+            let folder = PathBuf::from(std::env::var("HOME").map_err(|error| error.to_string())?).join("Documents");
+            std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+            Ok(folder.to_string_lossy().into_owned())
         }).await.map_err(|error| error.to_string())?
     }
 
@@ -1053,7 +1069,7 @@ fn data_home() -> PathBuf {
         return PathBuf::from(place);
     }
     let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
-    if cfg!(target_os = "macos") {
+    if cfg!(target_vendor = "apple") {
         home.join("Library/Application Support")
     } else {
         std::env::var("XDG_DATA_HOME").ok().filter(|path| !path.is_empty())

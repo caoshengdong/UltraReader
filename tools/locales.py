@@ -28,7 +28,7 @@ def source():
         if text not in found:
             found.append(text)
     # What the interface passes to t() and marks with tr().
-    for path in sorted(glob.glob(os.path.join(ROOT, "nsh-app/src/*.ts*")) + [os.path.join(ROOT, "nsh-app/App.tsx")]):
+    for path in sorted(glob.glob(os.path.join(ROOT, "nsh-app/src/*.ts*")) + [os.path.join(ROOT, "nsh-app", name) for name in ("App.tsx", "Phone.tsx")]):
         if "test" in os.path.basename(path):
             continue
         for match in re.finditer(r"\bt(?:r|n)?\(" + LITERAL, open(path, encoding="utf-8").read()):

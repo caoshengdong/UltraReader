@@ -121,6 +121,17 @@ bin/install
 
 它会把应用、依赖库和手部模型复制到 `~/.local`（或 `$ULTRAREADER_HOME`）下，并安装启动器和图标。之后可运行 `ultrareader path/to/book.epub`，或从应用启动器打开 **UltraReader**。
 
+## iPhone（试验版）
+
+`nsh-app/Phone.tsx` 是手机版阅读器：一个书架，加上占满屏幕、点按或滑动翻页的阅读页。电子书解析和排版与桌面版共用；PDF 只用 [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) 绘制，所以只需要编译 Rust。装好 Xcode 和 Rust 目标 `aarch64-apple-ios-sim` 后运行：
+
+```bash
+cd nsh-app
+nsh run Phone.tsx --target ios
+```
+
+用加号按钮，或在“文件”里放进应用的文件夹来添加书。笔记、搜索、听书、表单和 PDF 放大还没有搬到手机上；目前只在模拟器里运行过。
+
 ## 快捷键
 
 | 按键 | 操作 |

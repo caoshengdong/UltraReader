@@ -10,6 +10,8 @@
 
 pub use ultra_book_model as model;
 
+#[cfg(target_vendor = "apple")]
+mod system_font;
 mod chars;
 mod fonts;
 mod hyphens;

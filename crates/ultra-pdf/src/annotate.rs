@@ -5,36 +5,9 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::document::{Document, Page, pdfium};
-use crate::forms::Answer;
+use crate::kinds::{Answer, Mark, MarkKind};
 use crate::sys;
-use crate::{PagePoint, PageRect};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MarkKind {
-    Highlight,
-    Underline,
-    Strikeout,
-    /// A note at the place where its first rectangle begins.
-    Note,
-    /// The `lines` as they were drawn.
-    Ink,
-}
-
-/// Marked text on a page, or a note or a drawing there, from 0, and what was written about it.
-#[derive(Clone, Debug)]
-pub struct Mark {
-    pub page: i32,
-    /// Of the lines of the text, in 0..1 of the page as it is shown.
-    pub rects: Vec<PageRect>,
-    pub kind: MarkKind,
-    /// Red, green and blue.
-    pub color: [u8; 3],
-    pub note: String,
-    /// What was drawn, in 0..1 of the page as it is shown.
-    pub lines: Vec<Vec<PagePoint>>,
-    /// How broad it was drawn, in shares of the width of the page.
-    pub width: f32,
-}
+use crate::PagePoint;
 
 /// The side of a note on the page, in points.
 const NOTE: f32 = 20.0;

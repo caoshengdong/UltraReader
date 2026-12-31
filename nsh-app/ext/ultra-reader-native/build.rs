@@ -1,4 +1,9 @@
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    // The camera and what looks at its images stay out of the app of a phone: see `no_camera.rs`.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|system| system == "ios") {
+        return;
+    }
     let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.join("../../..").canonicalize().unwrap();
     let sources = [

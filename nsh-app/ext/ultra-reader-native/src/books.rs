@@ -384,7 +384,7 @@ pub fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>
 }
 
 /// Sets how books are laid out from now on, from
-/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
+/// `{"pageWidth", "pageHeight", "fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
 /// "indent", "letterSpacing", "weight", "hyphenate", "characters": "simplified" | "traditional" | null}`.
 /// `null` for the room between paragraphs and before them is what the language of the book has.
 /// The open book stays as it is.
@@ -393,6 +393,9 @@ pub fn expect(wanted: &Value) {
     let number = |name: &str, low: f32, high: f32, default: f32| {
         wanted[name].as_f64().map(|value| (value as f32).clamp(low, high)).unwrap_or(default)
     };
+    // A phone sets its books on pages as large as its screen.
+    next.page_width = number("pageWidth", 160.0, 2000.0, next.page_width);
+    next.page_height = number("pageHeight", 160.0, 2000.0, next.page_height);
     next.font_size = number("fontSize", 6.0, 40.0, next.font_size);
     next.line_height = number("lineHeight", 1.0, 3.0, next.line_height);
     next.margin = number("margin", 8.0, 120.0, next.margin);
