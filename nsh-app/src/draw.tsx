@@ -264,8 +264,8 @@ export function DrawBar() {
               </View>
             ))}
           </View>
-          <Button label={t("撤销一笔")} variant="ghost" size="small" onPress={takeBack} />
-          <Button label={t("完成")} variant="ghost" size="small" onPress={() => drawing.set("off")} />
+          <Button class="self-center" label={t("撤销一笔")} variant="ghost" size="small" onPress={takeBack} />
+          <Button class="self-center" label={t("完成")} variant="ghost" size="small" onPress={() => drawing.set("off")} />
         </If>
       </View>
     </View>

@@ -79,7 +79,7 @@ export function Overview() {
       <View class="flex-row items-center justify-between gap-3 px-6 py-3">
         <Text class="flex-1 text-base font-semibold text-foreground" style={{ numberOfLines: 1 }}>{documentTitle()}</Text>
         <Caption>{t("{0} 页", pages().length)}</Caption>
-        <IconButton icon="x" label={t("关闭页面一览")} onPress={() => overviewOpen.set(false)} />
+        <IconButton class="self-center" icon="x" label={t("关闭页面一览")} onPress={() => overviewOpen.set(false)} />
       </View>
       <List
         ref={(node) => { list = node; }}

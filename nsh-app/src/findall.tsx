@@ -60,7 +60,7 @@ export function FoundInAll(props: { onOpen: () => void }) {
           {looking() ? t("正在书里搜索“{0}”：{1} / {2}", wantedWords(), progress().done, progress().all) : t("{0} 本书里有“{1}”", count(), wantedWords())}
         </Text>
         <View class="flex-1" />
-        <Button label={t("返回书架")} size="small" variant="ghost" onPress={stopFindingAll} />
+        <Button class="self-center" label={t("返回书架")} size="small" variant="ghost" onPress={stopFindingAll} />
       </View>
       <PlaceList rows={rows} onPress={(book, found) => {
         props.onOpen();

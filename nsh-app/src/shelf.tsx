@@ -376,7 +376,7 @@ function Tile(props: { book: () => ShelfBook }) {
       <View class="self-stretch gap-1">
         <View class="flex-row items-start">
           <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 2 }}>{`${book().favorite ? "★ " : ""}${book().title}`}</Text>
-          <IconButton icon="ellipsis" size="small" label={t("更多：{0}", book().title)} style={{ marginTop: -6, marginRight: -8 }} onPress={() => showMenu()} />
+          <IconButton icon="ellipsis" size="small" label={t("更多：{0}", book().title)} style={{ marginTop: -3, marginRight: -8 }} onPress={() => showMenu()} />
         </View>
         <If when={book().pageCount > 0} else={<Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{book().author || t("未读")}</Text>}>
           <View class="flex-row items-center gap-2">
@@ -401,7 +401,11 @@ export function Shelf() {
 /** What the reader has: every book that was read or lies in one of the folders, with its cover. */
 function Books() {
   queueMicrotask(() => void rescan());
-  const columns = () => Math.max(2, Math.floor((interfaceWidth() - 48) / (TILE_WIDTH + 8)));
+  // The tiles reach over the margin by their own, so that what is in them stands below the title.
+  const room = () => interfaceWidth() - 2 * SHELF_MARGIN;
+  const columns = () => Math.max(2, Math.floor((room() + 8) / (TILE_WIDTH + 8)));
+  // What is left of the row goes between the tiles: the last one ends where the bar above does.
+  const between = () => Math.max(0, Math.floor((room() - columns() * TILE_WIDTH) / (columns() - 1)));
   const shown = computed(() => arrange(listed(books()), query(), filter(), shelf().sort));
   const rows = computed(() => {
     const count = columns();
@@ -428,17 +432,17 @@ function Books() {
         </View>
         <View style={{ width: 176 }}>
           <Select
-            accessibilityLabel={t("排序")} value={shelf().sort} items={SORTS.map((value) => ({ value, label: t(SORT_NAMES[value]) }))}
+            class="self-stretch" accessibilityLabel={t("排序")} value={shelf().sort} items={SORTS.map((value) => ({ value, label: t(SORT_NAMES[value]) }))}
             onChange={({ value }) => change({ sort: value as Sort })}
           />
         </View>
-        <Button label={t("文件夹")} icon="folder" onPress={showFolders} />
-        <Button label={t("书库")} icon="search" onPress={() => catalogsOpen.set(true)} />
-        <Button label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="plus" variant="primary" onPress={() => {
+        <Button class="self-center" label={t("文件夹")} icon="folder" onPress={showFolders} />
+        <Button class="self-center" label={t("书库")} icon="search" onPress={() => catalogsOpen.set(true)} />
+        <Button class="self-center" label={t("打开文件…")} accessibilityLabel={t("选择文件")} icon="plus" variant="primary" onPress={() => {
           shelfOpen.set(false);
           void pickPdf();
         }} />
-        <If when={pages().length > 0}><IconButton icon="x" label={t("关闭书架")} onPress={() => shelfOpen.set(false)} /></If>
+        <If when={pages().length > 0}><IconButton class="self-center" icon="x" label={t("关闭书架")} onPress={() => shelfOpen.set(false)} /></If>
       </View>
       <If when={wantedWords() === "" && !allNotesOpen()}>
         <View class="flex-row items-center px-6 pb-2">
@@ -447,13 +451,13 @@ function Books() {
             <View class="flex-row items-center gap-1 pl-3">
               <View style={{ width: 168 }}>
                 <Select
-                  size="small" accessibilityLabel={t("书单")} value={shownList() === "" ? ALL_LISTS : shownList()}
+                  class="self-stretch" size="small" accessibilityLabel={t("书单")} value={shownList() === "" ? ALL_LISTS : shownList()}
                   items={[{ value: ALL_LISTS, label: t("所有书单") }, ...shelf().lists.map(({ name, books: inside }) => ({ value: name, label: `${name} · ${inside.length}` }))]}
                   onChange={({ value }) => shownList.set(value === ALL_LISTS ? "" : value ?? "")}
                 />
               </View>
               <If when={shownList() !== ""}>
-                <IconButton icon="ellipsis" size="small" label={t("管理书单")} onPress={() => void Menu.popup([
+                <IconButton class="self-center" icon="ellipsis" size="small" label={t("管理书单")} onPress={() => void Menu.popup([
                   { label: t("重命名书单…"), onSelect: () => naming.set({ list: shownList(), book: "" }) },
                   { label: t("删除书单"), onSelect: () => removeList(shownList()) },
                 ])} />
@@ -462,11 +466,11 @@ function Books() {
           </If>
           <View class="flex-1" />
           <If when={query().trim() !== ""}>
-            <Button label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
+            <Button class="self-center" label={t("在书里搜索“{0}”", query().trim())} icon="search" size="small" variant="ghost" onPress={searchInside} />
           </If>
           <If when={library().length > 0}>
-            <Button label={t("全部笔记")} size="small" variant="ghost" onPress={() => allNotesOpen.set(true)} />
-            <Button label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
+            <Button class="self-center" label={t("全部笔记")} size="small" variant="ghost" onPress={() => allNotesOpen.set(true)} />
+            <Button class="self-center" label={t("清除阅读记录")} size="small" variant="ghost" onPress={() => {
               const undo = forgetAll();
               toast({ id: "forgotten", title: t("已清除阅读记录"), action: { label: t("撤销"), onAction: undo } });
             }} />
@@ -480,10 +484,10 @@ function Books() {
       </If>
       <If when={wantedWords() === "" && !allNotesOpen() && shown().length > 0}>
         <List
-          each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={TILE_HEIGHT + 12} contentClass="px-6 pb-6 gap-3"
+          each={rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={TILE_HEIGHT + 12} contentClass="px-4 pb-6 gap-3"
           keyExtractor={(row) => row.map(({ path }) => path).join("\n")}
         >
-          {(row) => <View class="flex-row gap-2">{row().map((_, index) => <Tile book={() => row()[index] ?? NO_BOOK} />)}</View>}
+          {(row) => <View class="flex-row" style={{ gap: between() }}>{row().map((_, index) => <Tile book={() => row()[index] ?? NO_BOOK} />)}</View>}
         </List>
       </If>
       <NameDialog />
@@ -492,4 +496,5 @@ function Books() {
 }
 
 const ALL_LISTS = "\n";
+const SHELF_MARGIN = 16;
 const NO_BOOK: ShelfBook = { path: "", title: "", author: "", id: "", page: 0, pageCount: 0, readAt: 0, added: 0, favorite: false };

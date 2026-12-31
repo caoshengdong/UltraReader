@@ -211,8 +211,8 @@ export function DictionaryCard() {
             onChange={({ value }) => void search(value)} onSubmit={({ value }) => lookUp(value)}
           />
         </View>
-        <IconButton icon="settings" label={t("词典设置")} onPress={showFolders} />
-        <IconButton icon="x" label={t("关闭词典")} onPress={() => dictionaryOpen.set(false)} />
+        <IconButton class="self-center" icon="settings" label={t("词典设置")} onPress={showFolders} />
+        <IconButton class="self-center" icon="x" label={t("关闭词典")} onPress={() => dictionaryOpen.set(false)} />
       </View>
       <Scroll style={{ flexShrink: 1, minHeight: 0 }} contentClass="gap-4">
         {articles().map((article, index) => (
@@ -235,7 +235,7 @@ export function DictionaryCard() {
           <View class="gap-1">
             <View class="flex-row items-center justify-between">
               <Caption>{t("查过的词")}</Caption>
-              <Button label={t("生词本")} size="small" variant="ghost" onPress={() => wordsOpen.set(true)} />
+              <Button class="self-center" label={t("生词本")} size="small" variant="ghost" onPress={() => wordsOpen.set(true)} />
             </View>
             {lookedUp().slice(0, 50).map((item) => (
               <View

@@ -51,7 +51,7 @@ export function AllNotes(props: { onOpen: () => void }) {
           </View>
         ))}
         <View class="flex-1" />
-        <Button label={t("返回书架")} size="small" variant="ghost" onPress={() => allNotesOpen.set(false)} />
+        <Button class="self-center" label={t("返回书架")} size="small" variant="ghost" onPress={() => allNotesOpen.set(false)} />
       </View>
       <If when={rows().length > 0} else={
         <View class="flex-1 items-center justify-center"><Text class="text-sm text-muted-foreground">{t("没有找到笔记")}</Text></View>

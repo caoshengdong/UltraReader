@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { Text, View } from "nsh";
-import { windowState } from "nsh/desktop";
+import { currentWindow, windowState } from "nsh/desktop";
 import type { ViewProps } from "nsh";
 import { screenRotation } from "./store";
 
@@ -57,6 +57,20 @@ export function Toggle(props: { label: string; accessibilityLabel?: string; chec
 export function interfaceWidth() {
   const size = windowState()?.contentBounds.size ?? { width: 1200, height: 800 };
   return screenRotation() % 180 === 0 ? size.width : size.height;
+}
+
+/** The height of the bar at the window's top. The system's window buttons are centred in it. */
+export const TOP_BAR_HEIGHT = 44;
+
+/**
+ * The room the system's window buttons take at one end of the top bar: none in full screen, where they
+ * are gone, and none while the interface is turned, when they are not over its bar.
+ * It is a view of its own, not padding, so that what is in the middle of the bar stays in the window's middle.
+ */
+export function WindowButtonsSpace(props: { side: "left" | "right" }) {
+  const win = currentWindow();
+  const room = () => screenRotation() === 0 ? win.titleBar()[props.side] : 0;
+  return <If when={room() > 0}><View testID={`window-buttons-${props.side}`} style={{ width: Math.max(0, room() - 12), flexShrink: 0 }} /></If>;
 }
 
 /** When something was, in a few words. */

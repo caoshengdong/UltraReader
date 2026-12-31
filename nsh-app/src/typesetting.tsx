@@ -88,7 +88,7 @@ export function TypesetSection() {
       <Steps title={t("字重")} name="weight" steps={WEIGHTS} labels={[t("标准"), t("稍粗"), t("粗体"), t("特粗")]} />
       <Steps title={t("行距")} name="lineHeight" steps={LINE_HEIGHTS} labels={[t("紧凑"), t("适中"), t("宽松")]} />
       <Steps title={t("页边距")} name="margin" steps={MARGINS} labels={[t("窄"), t("中"), t("宽")]} />
-      <If when={more()} else={<Button label={t("更多排版选项")} variant="ghost" size="small" onPress={() => more.set(true)} />}>
+      <If when={more()} else={<Button style={{ marginLeft: -8 }} label={t("更多排版选项")} variant="ghost" size="small" onPress={() => more.set(true)} />}>
         <Steps title={t("段落间距")} name="paragraphGap" steps={PARAGRAPH_GAPS} labels={[t("自动"), t("无"), t("半行"), t("一行")]} />
         <Steps title={t("首行缩进")} name="indent" steps={INDENTS} labels={[t("自动"), t("无"), t("一字"), t("两字")]} />
         <Steps title={t("字间距")} name="letterSpacing" steps={LETTER_SPACINGS} labels={[t("标准"), t("稍宽"), t("宽"), t("特宽")]} />

@@ -191,9 +191,9 @@ export function SearchBar() {
         <Option sign="Aa" label={t("区分大小写")} option={matchCase} />
         <Option sign="“ab”" label={t("全字匹配")} option={wholeWords} />
         <View class="items-center" style={{ minWidth: 72 }}><Caption>{countText()}</Caption></View>
-        <IconButton icon="chevron-up" label={t("上一个结果")} disabled={matches().length === 0} onPress={() => nextMatch(-1)} />
-        <IconButton icon="chevron-down" label={t("下一个结果")} disabled={matches().length === 0} onPress={() => nextMatch(1)} />
-        <IconButton
+        <IconButton class="self-center" icon="chevron-up" label={t("上一个结果")} disabled={matches().length === 0} onPress={() => nextMatch(-1)} />
+        <IconButton class="self-center" icon="chevron-down" label={t("下一个结果")} disabled={matches().length === 0} onPress={() => nextMatch(1)} />
+        <IconButton class="self-center"
           icon="menu" label={t("列出全部结果")} disabled={matches().length === 0}
           selected={showSidebar() && sidebarTab() === "search"}
           onPress={() => batch(() => {
@@ -201,7 +201,7 @@ export function SearchBar() {
             sidebarTab.set("search");
           })}
         />
-        <IconButton icon="x" label={t("关闭搜索")} onPress={closeSearch} />
+        <IconButton class="self-center" icon="x" label={t("关闭搜索")} onPress={closeSearch} />
       </View>
     </If>
   );

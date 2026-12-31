@@ -240,7 +240,7 @@ function AddCatalog() {
 
 function Sources() {
   return (
-    <View class="px-6 gap-1">
+    <View class="px-4 gap-1">
       {saved().sources.map((it) => (
         <View class="flex-row items-center gap-2">
           <ListItem class="flex-1" style={{ height: 52 }} accessibilityLabel={t("打开书库 {0}", it.name)} onPress={() => enter(it)}>
@@ -249,7 +249,7 @@ function Sources() {
               <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{plainAddress(it.url)}</Text>
             </View>
           </ListItem>
-          <IconButton icon="ellipsis" size="small" label={t("更多：{0}", it.name)} onPress={() => void Menu.popup([
+          <IconButton class="self-center" icon="ellipsis" size="small" label={t("更多：{0}", it.name)} onPress={() => void Menu.popup([
             { label: t("移除书库"), onSelect: () => keep({ sources: saved().sources.filter((other) => other.url !== it.url) }) },
           ])} />
         </View>
@@ -289,7 +289,7 @@ export function Catalogs(props: Shelving) {
   return (
     <View testID="catalogs" class="flex-1 self-stretch" style={{ minHeight: 0 }}>
       <View class="flex-row items-center gap-3 px-6 pt-5 pb-3">
-        <IconButton icon="chevron-left" label={source() ? t("上一页") : t("返回书架")} onPress={() => source() ? back() : catalogsOpen.set(false)} />
+        <IconButton class="self-center" style={{ marginLeft: -8 }} icon="chevron-left" label={source() ? t("上一页") : t("返回书架")} onPress={() => source() ? back() : catalogsOpen.set(false)} />
         <Title>{source()?.name ?? t("书库")}</Title>
         <View class="flex-1" style={{ minWidth: 0 }}><Caption>{trail().length > 1 ? page()?.title ?? "" : ""}</Caption></View>
         <If when={source() !== null && searchTemplate() !== ""}>
@@ -315,7 +315,7 @@ export function Catalogs(props: Shelving) {
           <If when={loading()}><Caption>{t("正在读取书库…")}</Caption></If>
           <If when={!loading() && failure() === "" && page()?.entries.length === 0}><Caption>{t("没有结果")}</Caption></If>
           <If when={!loading() && (page()?.next ?? "") !== ""}>
-            <Button label={t("更多")} size="small" variant="ghost" onPress={() => void show(page()?.next ?? "", true)} />
+            <Button class="self-center" label={t("更多")} size="small" variant="ghost" onPress={() => void show(page()?.next ?? "", true)} />
           </If>
         </View>
       </If>

@@ -145,10 +145,10 @@ export function Beside(props: { stacked: () => boolean }) {
       besideSpace.set(props.stacked() ? bounds.size.height : bounds.size.width);
     }))}>
       <View class="flex-row items-center gap-1 border-b border-border bg-background px-2 py-1">
-        <IconButton icon="arrow-left" size="small" label={t("旁边：回到上一处")} disabled={before().length === 0} onPress={goBack} />
+        <IconButton class="self-center" icon="arrow-left" size="small" label={t("旁边：回到上一处")} disabled={before().length === 0} onPress={goBack} />
         <View class="flex-1 items-center"><Caption>{t("第 {0} 页", besidePage())}</Caption></View>
-        <Button size="small" variant="ghost" label={t("对调")} onPress={swap} />
-        <IconButton icon="x" size="small" label={t("关闭对照")} onPress={closeBeside} />
+        <Button class="self-center" size="small" variant="ghost" label={t("对调")} onPress={swap} />
+        <IconButton class="self-center" icon="x" size="small" label={t("关闭对照")} onPress={closeBeside} />
       </View>
       <If when={width() > 0}>
         <List

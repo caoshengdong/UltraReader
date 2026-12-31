@@ -4,8 +4,8 @@ import { chooseSyncFolder, endSync, sync, syncFolder } from "./sync";
 import { catalogsOpen } from "./catalogs";
 import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
 import { stopSpeech, toggleSpeech } from "./speech";
-import { openUrl, platform, Scroll, signal, Text, View } from "nsh";
-import type { ViewProps } from "nsh";
+import { effect, openUrl, Scroll, signal, Text, View } from "nsh";
+import type { ViewProps, ViewRef } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { Button, Caption, Dialog, EmptyState, IconButton, Input, ListItem, Progress, Select, Shortcut, Title, toast, Tooltip as TooltipLabel } from "nsh-omarchy";
 import { Tooltip } from "nsh/base";
@@ -27,7 +27,7 @@ import { TypesetSection } from "./typesetting";
 import { ProgressLine } from "./status";
 import { statsOpen } from "./stats";
 import { Logo } from "./logo";
-import { Choices, formatDay, interfaceWidth, Toggle } from "./parts";
+import { Choices, formatDay, interfaceWidth, Toggle, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import { GlyphButton } from "./icons";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
@@ -110,9 +110,10 @@ export function ReaderToolbar() {
       <View
         desktop={{ windowDrag: true }}
         class="flex-row items-center gap-3 border-b border-border px-3"
-        style={{ height: 44, paddingLeft: platform.os === "macos" && screenRotation() === 0 ? 80 : 12 }}
+        style={{ height: TOP_BAR_HEIGHT }}
       >
         <View class="flex-1 flex-row items-center gap-2" style={{ minWidth: 0 }}>
+          <WindowButtonsSpace side="left" />
           <If when={hasDocument()}>
             <ToolButton icon="house" label={t("书架")} shortcut="mod-b" selected={shelfOpen} onPress={toggleShelf} />
             <ToolButton
@@ -150,7 +151,7 @@ export function ReaderToolbar() {
           </If>
           <If when={wide()}><Divider /><LayoutButtons /></If>
         </If>
-        <View class={narrow() ? "flex-row items-center gap-2" : "flex-1 flex-row items-center justify-end gap-2"}>
+        <View class="flex-1 flex-row items-center justify-end gap-2">
           <If when={hasDocument()}>
             <ToolButton
               icon="star" label={bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签")} shortcut="mod-d"
@@ -193,6 +194,7 @@ export function ReaderToolbar() {
             icon="settings" label={t("阅读设置")} shortcut="mod-period" selected={settingsOpen}
             onPress={() => settingsOpen.update((open) => !open)}
           />
+          <WindowButtonsSpace side="right" />
         </View>
       </View>
       <If when={hasDocument()}><ProgressLine /></If>
@@ -202,6 +204,13 @@ export function ReaderToolbar() {
 
 /** The open documents, once there is more than one. */
 export function DocumentTabs() {
+  const tabs = new Map<string, ViewRef>();
+  // The tab of the document that is shown is brought into view, also where there are more than fit.
+  effect(() => {
+    const id = documentId();
+    if (openDocuments().length > 1)
+      setTimeout(() => tabs.get(id)?.reveal(), 50);
+  });
   return (
     <If when={openDocuments().length > 1}>
       <Scroll horizontal testID="document-tabs" class="border-b border-border bg-background" style={{ flexGrow: 0 }} contentClass="flex-row px-2 gap-1">
@@ -209,6 +218,7 @@ export function DocumentTabs() {
           const shown = () => item.id === documentId();
           return (
             <View
+              ref={(node) => tabs.set(item.id, node)}
               role="tab" accessibilityLabel={t("标签页：{0}", item.title)} accessibilityState={{ selected: shown() }}
               class={`flex-row items-center gap-1 pl-3 pr-1 ${shown() ? "bg-accent" : "hover:bg-accent/50"}`}
               style={{ height: TABS_HEIGHT - 9, marginVertical: 4, maxWidth: 240 }} onPress={() => switchDocument(item.id)}
@@ -250,7 +260,7 @@ export function SettingsPanel() {
     >
       <View class="flex-row items-center justify-between border-b border-border px-4 py-2">
         <Title>{t("阅读设置")}</Title>
-        <IconButton icon="x" label={t("关闭设置")} onPress={() => settingsOpen.set(false)} />
+        <IconButton class="self-center" icon="x" label={t("关闭设置")} onPress={() => settingsOpen.set(false)} />
       </View>
       <Scroll testID="settings-scroll" style={{ flex: 1, minHeight: 0 }}>
         <Section title={t("外观")}>
@@ -312,7 +322,7 @@ export function SettingsPanel() {
           </If>
           <View class="flex-row items-center justify-between">
             <Text class="text-sm text-foreground">{t("缩放 {0}%", Math.round(zoom() * 100))}</Text>
-            <Button label={t("恢复 100%")} size="small" disabled={zoom() === 1} onPress={() => zoom.set(1)} />
+            <Button class="self-center" label={t("恢复 100%")} size="small" disabled={zoom() === 1} onPress={() => zoom.set(1)} />
           </View>
         </Section>
         <Section title={t("页面排列")}>

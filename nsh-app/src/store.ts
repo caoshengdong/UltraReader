@@ -504,8 +504,9 @@ function applyMetadata(metadata: DocumentInfo, source: DocumentSource, located: 
   void findCropBox();
   if (known && known.position > 0)
     restorePosition(known.position, openGeneration);
+  // The list stays where the document before this one left it, also where this one starts at its first page.
+  setTimeout(() => showThumbnail(false), 50);
   if (page > 1 && !again && !source.page) {
-    setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: page - 1, animated: false }), 50);
     toast({
       id: "resumed", title: t("已回到上次读到的第 {0} 页", page),
       action: { label: t("从头开始"), onAction: () => goToPage(1) },
@@ -903,7 +904,7 @@ export async function applyTypeset() {
         afterLayout.forEach((follow) => follow());
         // The margins are part of the layout.
         void findCropBox();
-        setTimeout(() => readerRefs.thumbnails?.scrollToIndex({ index: currentPage() - 1, animated: false }), 50);
+        setTimeout(() => showThumbnail(false), 50);
       });
     } while (typesetWaits);
   } catch (error) {
@@ -944,6 +945,12 @@ export async function openKnown({ path, title }: Pick<KnownDocument, "path" | "t
   });
 }
 
+/** Brings the small picture of the current page to the middle of the sidebar. */
+function showThumbnail(animated: boolean) {
+  if (currentPage() <= pages().length)
+    readerRefs.thumbnails?.scrollToIndex({ index: currentPage() - 1, viewPosition: 0.5, animated });
+}
+
 export function goToPage(page: number) {
   if (!pages().length || !Number.isFinite(page))
     return;
@@ -958,7 +965,7 @@ export function goToPage(page: number) {
     columnTarget = null;
   }
   currentPage.set(target);
-  readerRefs.thumbnails?.scrollToIndex({ index: target - 1, viewPosition: 0.5, animated });
+  showThumbnail(animated);
   if (direction === 0) {
     pageShift.set(0);
     return;
@@ -1146,6 +1153,9 @@ export function spreadPlaces(spread: number[]): (number | null)[] {
   return rightToLeft() ? [...places].reverse() : places;
 }
 
+/** How much larger than the window a page may be to still be shown whole. */
+const WHOLE_PAGE = 1.15;
+
 /** The size of a page on the screen. `spread` holds the pages that have to fit beside each other. */
 /** The width, or below a narrow window the height, that a second view of the document takes. */
 export const besideSpace = signal(0);
@@ -1185,7 +1195,8 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const scale = (fitMode() === "width" || beside ? horizontal
     : fitMode() === "height" ? vertical
     : fitMode() === "page" ? Math.min(horizontal, vertical)
-    : previewVisible ? Math.min(horizontal, vertical)
+    // Without the thumbnails a page takes the width, unless it then lacks only a strip of its height.
+    : previewVisible || Math.max(horizontal, vertical) <= Math.min(horizontal, vertical) * WHOLE_PAGE ? Math.min(horizontal, vertical)
     : Math.max(horizontal, vertical)) * zoom();
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }

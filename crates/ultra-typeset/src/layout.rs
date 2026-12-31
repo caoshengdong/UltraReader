@@ -231,6 +231,16 @@ pub(crate) fn lay_out(book: &Book, geometry: &Geometry, pictures: &Pictures) -> 
     dealer.finish_page(false);
     let mut pages = dealer.pages;
     let starts = dealer.starts;
+    // A cover that the text itself starts with looks as one that only the book names.
+    if let Some(Page { lines, pictures: shown, fills, .. }) = pages.first_mut()
+        && let [picture] = shown.as_mut_slice()
+        && lines.is_empty()
+        && fills.is_empty()
+        && book.cover == Some(picture.picture)
+        && let Some((width, height)) = pictures.size(picture.picture)
+    {
+        (picture.x, picture.y, picture.width, picture.height) = setter.whole_page(width, height);
+    }
     if pages.is_empty() {
         pages.push(Page { first: Place { section: 0, block: 0, offset: 0 }, lines: Vec::new(), pictures: Vec::new(), fills: Vec::new() });
     }
@@ -267,6 +277,18 @@ impl Setter<'_> {
                 return None;
             }
         }
+        let (x, y, w, h) = self.whole_page(width, height);
+        Some(Page {
+            first: Place { section: 0, block: 0, offset: 0 },
+            lines: Vec::new(),
+            pictures: vec![PlacedPicture { picture: cover, x, y, width: w, height: h, section: u32::MAX, block: 0, end: 0 }],
+            fills: Vec::new(),
+        })
+    }
+
+    /// Where a picture of this size stands on a page of its own, without margins: its left, its
+    /// top, its width and its height.
+    fn whole_page(&self, width: u32, height: u32) -> (f32, f32, f32, f32) {
         let g = self.geometry;
         let (width, height) = (width as f32, height as f32);
         // The whole picture, as large as the page lets it be; a picture of nearly the
@@ -275,21 +297,7 @@ impl Setter<'_> {
         let fill = (g.page_width / width).max(g.page_height / height);
         let scale = if fill / fit < 1.12 { fill } else { fit };
         let (w, h) = (width * scale, height * scale);
-        Some(Page {
-            first: Place { section: 0, block: 0, offset: 0 },
-            lines: Vec::new(),
-            pictures: vec![PlacedPicture {
-                picture: cover,
-                x: (g.page_width - w) / 2.0,
-                y: (g.page_height - h) / 2.0,
-                width: w,
-                height: h,
-                section: u32::MAX,
-                block: 0,
-                end: 0,
-            }],
-            fills: Vec::new(),
-        })
+        ((g.page_width - w) / 2.0, (g.page_height - h) / 2.0, w, h)
     }
 
     /// Where the base line is in a line of this height, for type of this size.
@@ -766,6 +774,11 @@ impl<'a> Dealer<'a> {
                     *top += moved;
                 }
             }
+        }
+        // A picture with a page to itself stands in the middle of it.
+        let mut shown = rows.iter_mut().filter(|(row, _)| !matches!(row.item, Item::Nothing));
+        if let (Some((Row { item: Item::Picture { .. }, height, .. }, top)), None) = (shown.next(), shown.next()) {
+            *top = ((g.text_height - *height) / 2.0).max(0.0);
         }
         self.bottom = 0.0;
         self.after = 0.0;

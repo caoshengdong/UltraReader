@@ -323,7 +323,7 @@ export function SpeechBar() {
           />
         </View>
       </If>
-      <Button
+      <Button class="self-center"
         size="small" variant="ghost" label={`${rate()}×`} accessibilityLabel={`${t("朗读速度")}：${rate()}×`}
         onPress={() => void Menu.popup(RATES.map((value) => ({
           label: `${value}×`, checked: value === rate(),
@@ -333,7 +333,7 @@ export function SpeechBar() {
           },
         })))}
       />
-      <Button
+      <Button class="self-center"
         size="small" variant="ghost" label={sleepName(sleep())} accessibilityLabel={`${t("定时停止")}：${sleepName(sleep())}`}
         onPress={() => void Menu.popup(SLEEP.map((value) => ({ label: sleepName(value), checked: value === sleep(), onSelect: () => setSleep(value) })))}
       />

@@ -1,6 +1,7 @@
 import { t } from "./i18n";
 import { signal, Text, View } from "nsh";
-import { BarChart, Button, Caption, Dialog, ListItem, Select, toast } from "nsh-omarchy";
+import { Button, Caption, Dialog, ListItem, Select, toast, Tooltip as TooltipLabel } from "nsh-omarchy";
+import { Tooltip } from "nsh/base";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 import { library } from "./library";
 import { chapterTitle, everyDay, forgetStats, lastDays, stats, statsOpen, streak, dayKey, timeLeft } from "./stats";
@@ -14,6 +15,14 @@ export function formatTime(seconds: number) {
   if (minutes < 60)
     return t("{0} 分钟", minutes);
   return minutes % 60 === 0 ? t("{0} 小时", Math.floor(minutes / 60)) : t("{0} 小时 {1} 分钟", Math.floor(minutes / 60), minutes % 60);
+}
+
+/** A time in one short word, for a small box. */
+function shortTime(seconds: number) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60)
+    return t("{0} 分钟", minutes);
+  return t("{0} 小时", minutes < 600 ? Math.round(minutes / 6) / 10 : Math.round(minutes / 60));
 }
 
 const share = () => pages().length === 0 ? 0 : (lastShownPage() + 1) / pages().length;
@@ -98,6 +107,30 @@ export function StatusLine() {
 
 const DAYS_SHOWN = 14;
 
+/**
+ * The time read on each of the last days, a bar for each. They take the whole width: an axis at one side
+ * would push them to the other. How long it was is told under the pointer.
+ */
+function DaysRead() {
+  const days = () => lastDays(everyDay(), DAYS_SHOWN);
+  const most = () => Math.max(60, ...days().map(({ seconds }) => seconds));
+  return (
+    <View testID="days-read" class="flex-row gap-1" style={{ height: 120 }}>
+      {days().map(({ date, seconds }) => (
+        <View
+          class="flex-1 gap-1" accessibilityLabel={`${date.getDate()}: ${t("{0} 分钟", Math.round(seconds / 60))}`}
+          tooltip={<Tooltip placement="top"><TooltipLabel label={t("{0} 分钟", Math.round(seconds / 60))} /></Tooltip>}
+        >
+          <View class="flex-1 justify-end bg-accent/50">
+            <View class="bg-primary" style={{ height: seconds === 0 ? 0 : `${Math.max(2, seconds / most() * 100)}%` }} />
+          </View>
+          <Text class="text-xs text-muted-foreground" style={{ textAlign: "center", numberOfLines: 1 }}>{`${date.getDate()}`}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Figure(props: { value: string; label: string }) {
   return (
     <View class="flex-1 gap-1 border border-border p-3" style={{ minWidth: 0 }}>
@@ -129,12 +162,12 @@ export function StatsDialog() {
     >
       <View class="gap-4" testID="stats">
         <View class="flex-row gap-2">
-          <Figure value={formatTime(today())} label={t("今天")} />
+          <Figure value={shortTime(today())} label={t("今天")} />
           <Figure value={t("{0} 天", streak(everyDay()))} label={t("连续阅读")} />
-          <Figure value={total() < 10 * 3600 ? formatTime(total()) : t("{0} 小时", Math.round(total() / 3600))} label={t("总共")} />
+          <Figure value={shortTime(total())} label={t("总共")} />
         </View>
         <View class="flex-row items-center gap-3">
-          <Select
+          <Select class="self-center"
             size="small" accessibilityLabel={t("每日目标")} value={`${dailyGoal()}`}
             items={GOALS.map((minutes) => ({ value: `${minutes}`, label: minutes === 0 ? t("没有每日目标") : t("每天读 {0} 分钟", minutes) }))}
             onChange={({ value }) => dailyGoal.set(Number(value))}
@@ -146,13 +179,10 @@ export function StatsDialog() {
             <Caption>{`${Math.min(100, Math.floor(today() / 60 / Math.max(1, dailyGoal()) * 100))}%`}</Caption>
           </If>
         </View>
-        <BarChart
-          name={t("分钟")} height={120} legend={false} decimals={0}
-          // Only the day of the month: there is no room for more.
-          data={lastDays(everyDay(), DAYS_SHOWN).map(({ date, seconds }) => ({ label: `${date.getDate()}`, value: Math.round(seconds / 60) }))}
-        />
+        <If when={lastDays(everyDay(), DAYS_SHOWN).some(({ seconds }) => seconds >= 30)}><DaysRead /></If>
         <If when={read().length > 0}>
-          <View>
+          {/* A list item is wider than its text: the text stands below what is above it. */}
+          <View style={{ marginHorizontal: -9 }}>
             {read().map(({ item, time }) => (
               <ListItem accessibilityLabel={t("打开 {0}", item.title)} style={{ height: 44 }} onPress={() => {
                 statsOpen.set(false);

@@ -10,7 +10,8 @@ import { Menu, windowState } from "nsh/desktop";
 import { Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, toast } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
 import { Beside, besidePage, besideWidth, showBeside } from "./beside";
-import { captureFrame, capturing, finishCapture, frameBetween } from "./capture";
+import { captureFrame, CapturePrompt, capturing, finishCapture, frameBetween } from "./capture";
+import { marking, MarkPrompt } from "./marks";
 import {
   besideSpace, canGoBack, changePage, documentKind, changeZoom, columnBox, cropBox, currentPage, findColumns, readsColumns, showPart, turnOn, currentSpread, documentVersion, errorText, fitMode,
   goBack, goToPage, pageVersion, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
@@ -25,7 +26,7 @@ import {
 import type { HighlightColor, HighlightStyle } from "./notes";
 import { citedAt, followLink, LinkPreview, linksOf, linkUnder, PageHints } from "./links";
 import type { PageLink, PointedLink } from "./links";
-import { drawing, Drawings, drawnUnder, drawTo, finishLine, putNote, toggleDrawing } from "./draw";
+import { DrawBar, drawing, Drawings, drawnUnder, drawTo, finishLine, putNote, toggleDrawing } from "./draw";
 import { clearForm, fieldUnder, filledIn, finishField, FormFields, pressField, saveFilledCopy } from "./forms";
 import { NotesList } from "./notebook";
 import { saidOn } from "./speech";
@@ -517,9 +518,9 @@ function SelectionBar() {
       <View class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "box-none" }}>
         <If when={highlight() !== undefined} else={
           <View testID="selection-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
-            <Button label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
-            <Button label={t("查词")} icon="search" variant="ghost" size="small" onPress={openDictionary} />
-            <IconButton icon="external-link" label={t("到网上查")} onPress={() => void Menu.popup(webMenu(selection()?.text ?? ""))} />
+            <Button class="self-center" label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
+            <Button class="self-center" label={t("查词")} icon="search" variant="ghost" size="small" onPress={openDictionary} />
+            <IconButton class="self-center" icon="external-link" label={t("到网上查")} onPress={() => void Menu.popup(webMenu(selection()?.text ?? ""))} />
             <Styles chosen={highlightStyle} onPick={(style) => highlightStyle.set(style)} />
             <Swatches label={(name) => t("用{0}高亮", name)} onPick={highlightSelection} />
           </View>
@@ -534,21 +535,21 @@ function SelectionBar() {
                 <Styles chosen={() => highlight()?.style as HighlightStyle} onPick={(style) => changeAll({ style })} />
               </If>
               <View class="flex-1" />
-              <Button
+              <Button class="self-center"
                 label={t("复制")} icon="copy" variant="ghost" size="small"
                 onPress={() => {
                   void Clipboard.writeText(whole()?.text || whole()?.note || "");
                   toast({ id: "copied", title: t("已复制"), kind: "success", timeout: 1500 });
                 }}
               />
-              <Button
+              <Button class="self-center"
                 label={t("删除")} icon="trash" variant="ghost" size="small" accessibilityLabel={highlight()?.style === "note" ? t("删除便签") : highlight()?.style === "ink" ? t("删除手写") : t("删除高亮")}
                 onPress={() => {
                   removeHighlight(activeHighlight());
                   activeHighlight.set("");
                 }}
               />
-              <IconButton icon="x" label={t("关闭")} onPress={() => activeHighlight.set("")} />
+              <IconButton class="self-center" icon="x" label={t("关闭")} onPress={() => activeHighlight.set("")} />
             </View>
             <Input
               accessibilityLabel={t("批注")} placeholder={t("写点批注…")} value={whole()?.note ?? ""}
@@ -676,12 +677,18 @@ function SpreadFrame(props: { spread: () => number[] }) {
   );
 }
 
+/** Whether the sidebar is a strip below the page: beside it a narrow or a turned window has no room. */
+const sidebarBelow = () => screenRotation() % 180 !== 0 || (windowState()?.contentBounds.size.width ?? 1200) < 820;
+
+/** The box of a small page. In the strip below the page it is lower, so that all of it is seen, its number too. */
+const smallPage = () => sidebarBelow() ? { width: 62, height: 80 } : { width: 108, height: 140 };
+
 function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
   const size = () => {
     const turned = rotation() % 180 !== 0;
     const width = turned ? props.item().height : props.item().width;
     const height = turned ? props.item().width : props.item().height;
-    const scale = Math.min(108 / width, 140 / height);
+    const scale = Math.min(smallPage().width / width, smallPage().height / height);
     return { width: Math.round(width * scale), height: Math.round(height * scale) };
   };
   return (
@@ -689,12 +696,12 @@ function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
       selected={currentSpread().includes(props.index())}
       onPress={() => goToPage(props.index() + 1)}
       accessibilityLabel={t("跳到第 {0} 页", props.index() + 1)}
-      style={{ width: 132, height: 176 }}
+      style={{ width: smallPage().width + 24, height: smallPage().height + (sidebarBelow() ? 30 : 36) }}
     >
-      <View class="items-center gap-2 p-1">
-        <View class="h-[140px] w-[108px] items-center justify-center">
+      <View class={sidebarBelow() ? "items-center gap-1 p-1" : "items-center gap-2 p-1"}>
+        <View class="items-center justify-center" style={smallPage()}>
           <PageImage
-            page={props.index()} width={108} height={140} rotation={rotation()} pixelRatio={pixelRatio()}
+            page={props.index()} width={smallPage().width} height={smallPage().height} rotation={rotation()} pixelRatio={pixelRatio()}
             colors={drawnColors()} version={pageVersion()}
             style={{ width: size().width, height: size().height, backgroundColor: paperColor() }}
           />
@@ -706,17 +713,17 @@ function Thumbnail(props: { item: () => PageInfo; index: () => number }) {
 }
 
 function Thumbnails() {
-  const bottom = () => screenRotation() % 180 !== 0 || (windowState()?.contentBounds.size.width ?? 1200) < 820;
   return (
     <List
       ref={(node) => readerRefs.thumbnails = node}
-      horizontal={bottom()}
+      horizontal={sidebarBelow()}
       each={pages()}
-      initialScrollIndex={Math.max(0, currentPage() - 1)}
+      // At the first page the list starts with its margin.
+      initialScrollIndex={currentPage() > 1 ? currentPage() - 1 : undefined}
       style={{ flex: 1, minHeight: 0 }}
-      estimatedItemSize={188}
+      estimatedItemSize={sidebarBelow() ? smallPage().width + 36 : smallPage().height + 48}
       keyExtractor={(_, index) => `${documentVersion()}:${index}`}
-      contentClass="gap-3 p-3 items-center"
+      contentClass={sidebarBelow() ? "gap-3 px-3 items-center" : "gap-3 p-3 items-center"}
     >
       {(item, index) => <Thumbnail item={item} index={index} />}
     </List>
@@ -853,7 +860,7 @@ function PageList() {
 }
 
 export function Reader() {
-  const bottomThumbnails = () => screenRotation() % 180 !== 0 || (windowState()?.contentBounds.size.width ?? 1200) < 820;
+  const bottomThumbnails = sidebarBelow;
   return (
     <ResizablePanelGroup layout={bottomThumbnails() ? "vertical" : "horizontal"} onResize={({ sizes }) => {
       // Only the width beside the document is kept. Below it the sidebar has a height.
@@ -887,6 +894,9 @@ export function Reader() {
           <GestureHud />
           <SelectionBar />
           <SearchBar />
+          <If when={marking() !== "off"}><MarkPrompt /></If>
+          <If when={capturing()}><CapturePrompt /></If>
+          <If when={drawing() !== "off"}><DrawBar /></If>
         </View>
       </ResizablePanel>
       <If when={besidePage() > 0 && !presenting()}>
@@ -895,7 +905,7 @@ export function Reader() {
         </ResizablePanel>
       </If>
       <If when={showSidebar() && !presenting() && bottomThumbnails()}>
-        <ResizablePanel size={180} minSize={120} maxSize={260}>
+        <ResizablePanel size={180} minSize={168} maxSize={260}>
           <Sidebar />
         </ResizablePanel>
       </If>

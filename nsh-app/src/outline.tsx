@@ -84,7 +84,7 @@ export function Outline() {
             </If>
           </View>
           <If when={foldable().length > 0}>
-            <IconButton
+            <IconButton class="self-center"
               size="small" icon={folded().size > 0 ? "chevron-down" : "chevron-up"} label={folded().size > 0 ? t("全部展开") : t("全部折叠")}
               onPress={() => folded.set(folded().size > 0 ? new Set() : new Set(foldable()))}
             />

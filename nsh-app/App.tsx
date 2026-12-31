@@ -4,6 +4,7 @@ import { Pdf } from "ultra-reader-native";
 import { Toaster } from "nsh-omarchy";
 import { loadLanguage } from "./src/i18n";
 import { loadTheme } from "./src/themes";
+import { TOP_BAR_HEIGHT } from "./src/parts";
 import { Reader } from "./src/reader";
 import {
   DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen,
@@ -23,11 +24,11 @@ import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
-import { DrawBar, drawing, toggleDrawing } from "./src/draw";
-import { CapturePrompt, capturing, toggleCapture } from "./src/capture";
+import { drawing, toggleDrawing } from "./src/draw";
+import { capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
 import { DictionaryCard, dictionaryOpen, explain, loadDictionaries, lookUp, saveWords, toggleDictionary } from "./src/dictionary";
-import { loadMarks, MarkPrompt, marking, startMark } from "./src/marks";
+import { loadMarks, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
 import { InfoDialog, infoOpen, openInfo } from "./src/info";
 import { watchDocument, watchLeaving } from "./src/watch";
@@ -240,9 +241,6 @@ function App() {
           </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={settingsOpen()}><SettingsPanel /></If>
-          <If when={marking() !== "off"}><MarkPrompt /></If>
-          <If when={capturing()}><CapturePrompt /></If>
-          <If when={drawing() !== "off"}><DrawBar /></If>
           <If when={shownPicture() !== null}><PictureView /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>
@@ -291,7 +289,8 @@ mount(() => (
   <Window
     id="main"
     title="UltraReader"
-    titleBar={{ style: "hidden" }}
+    // As far from the window's side as from its top.
+    titleBar={{ style: "hidden", height: TOP_BAR_HEIGHT, controlsOffset: { x: 15, y: 15 } }}
     defaultSize={{ width: 1200, height: 800 }}
     minSize={{ width: 640, height: 480 }}
     restoreBounds

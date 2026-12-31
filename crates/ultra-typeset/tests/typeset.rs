@@ -733,6 +733,26 @@ fn the_cover_is_the_first_page() {
 }
 
 #[test]
+fn a_cover_in_the_text_fills_its_page_and_a_picture_alone_stands_in_the_middle() {
+    let cover = books::png(400, 600, |_, _| [10, 120, 60, 255]);
+    let wide = books::png(600, 200, |_, _| [200, 0, 0, 255]);
+    let picture = |index| Section { blocks: vec![Block { kind: BlockKind::Picture(index), ..Block::default() }], ..Section::default() };
+    let mut book = one_section(vec![Block::paragraph(ENGLISH)]);
+    book.sections.insert(0, picture(1));
+    book.sections.insert(0, picture(0));
+    let pages = typeset(Book { pictures: Arc::new(books::Memory(vec![cover, wide])), cover: Some(0), ..book });
+    assert_eq!(pages.page_count(), 3);
+    let bitmap = pages.render(0, 210, 297, &Colors::LIGHT);
+    for (x, y) in [(3, 150), (206, 150), (105, 3), (105, 293)] {
+        assert_eq!(pixel(&bitmap, 210, x, y), [10, 120, 60, 255], "the cover at {x}, {y}");
+    }
+    let bitmap = pages.render(1, 420, 594, &Colors::LIGHT);
+    let red: Vec<u32> = (0..594).filter(|y| pixel(&bitmap, 420, 210, *y) == [200, 0, 0, 255]).collect();
+    let (above, below) = (red[0], 593 - red[red.len() - 1]);
+    assert!(above > 100 && above.abs_diff(below) <= 2, "{above} above, {below} below");
+}
+
+#[test]
 fn settings_that_cannot_be_are_survived() {
     let book = Arc::new(books::sample());
     for settings in [

@@ -151,7 +151,7 @@ export function WordsDialog(props: { explain: (word: string) => Promise<Article[
                     <View class={step < (item().known ?? 0) ? "bg-primary" : "bg-accent"} style={{ width: 5, height: 5 }} />
                   ))}
                 </View>
-                <IconButton icon="x" size="small" label={t("移除 {0}", item().word)} onPress={() => remove(item())} />
+                <IconButton class="self-center" icon="x" size="small" label={t("移除 {0}", item().word)} onPress={() => remove(item())} />
               </View>
             )}
           </List>

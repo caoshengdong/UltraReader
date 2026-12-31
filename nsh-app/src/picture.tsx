@@ -87,10 +87,10 @@ export function PictureView() {
         }}
       />
       <View class="absolute flex-row items-center gap-1 border border-border bg-background p-1" style={{ right: 16, top: 16 }}>
-        <IconButton icon="minus" label={t("缩小图片")} onPress={() => enlarge(0.8)} />
+        <IconButton class="self-center" icon="minus" label={t("缩小图片")} onPress={() => enlarge(0.8)} />
         <Caption>{`${Math.round(enlarged() * 100)}%`}</Caption>
-        <IconButton icon="plus" label={t("放大图片")} onPress={() => enlarge(1.25)} />
-        <IconButton icon="x" label={t("关闭图片")} onPress={closePicture} />
+        <IconButton class="self-center" icon="plus" label={t("放大图片")} onPress={() => enlarge(1.25)} />
+        <IconButton class="self-center" icon="x" label={t("关闭图片")} onPress={closePicture} />
       </View>
     </View>
   );
