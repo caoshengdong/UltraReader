@@ -1,13 +1,13 @@
-import { keymap, mount, View } from "nsh";
+import { effect, keymap, mount, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
 import { Pdf } from "ultra-reader-native";
 import { Toaster } from "nsh-omarchy";
 import { loadLanguage } from "./src/i18n";
-import { loadTheme } from "./src/themes";
+import { loadTheme, setGround } from "./src/themes";
 import { TOP_BAR_HEIGHT } from "./src/parts";
 import { Reader } from "./src/reader";
 import {
-  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen,
+  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, showsShelf,
 } from "./src/chrome";
 import { activeHighlight, copySelection, highlightSelection, selectShownPages } from "./src/reader";
 import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
@@ -32,16 +32,21 @@ import { loadMarks, marking, startMark } from "./src/marks";
 import { closePicture, PictureView, shownPicture } from "./src/picture";
 import { InfoDialog, infoOpen, openInfo } from "./src/info";
 import { watchDocument, watchLeaving } from "./src/watch";
-import { loadShelf, Shelf, shelfOpen, toggleShelf } from "./src/shelf";
+import { loadShelf, rescan, shelfOpen, toggleShelf } from "./src/shelf";
+import { Shelf } from "./src/bookshelf";
+import { AppearanceCard, appearanceOpen } from "./src/appearance";
+import { PAPER, PAPER_INK } from "./src/types";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, toggleRuler } from "./src/autoread";
-import { loadSpeech, SpeechBar, stopSpeech, toggleSpeech } from "./src/speech";
+import { loadSpeech, stopSpeech, toggleSpeech } from "./src/speech";
+import { ListenPage, listenOpen, SpeechBar, VoicesDialog } from "./src/listen";
 import { keepPreferences, loadPreferences } from "./src/preferences";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
   applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, jumpToPage, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
   setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
+  documentKind, nearBars, ownColors, pageColors,
 } from "./src/store";
 
 function App() {
@@ -146,6 +151,10 @@ function App() {
       void closeGestureSetup(false);
     else if (searchOpen())
       closeSearch();
+    else if (listenOpen())
+      listenOpen.set(false);
+    else if (appearanceOpen())
+      appearanceOpen.set(false);
     else if (activeHighlight() !== "")
       activeHighlight.set("");
     else if (selection())
@@ -178,6 +187,8 @@ function App() {
       await Promise.all(keeping.map((save) => save()));
       await sync();
     };
+    // The library may be what the window shows since before its folders were known.
+    void rescan();
     // Before any book opens: it is laid out as the reader left the settings.
     keepInStep();
     return Promise.all([applyTypeset(), rustEngine() ? applyEngine() : undefined]);
@@ -191,6 +202,35 @@ function App() {
   watchDocument();
   watchLeaving();
   watchBeside();
+  // A book is read on its own paper, up to the sides of the window.
+  effect(() => {
+    const reading = documentKind() === "book" && pages().length > 0 && !shelfOpen() && !gestureSetupOpen();
+    const colors = pageColors();
+    const ground = !reading ? null : colors === "own" ? { ...ownColors(), plain: false } : { paper: PAPER[colors], ink: PAPER_INK[colors], plain: colors === "original" };
+    queueMicrotask(() => setGround(ground));
+  });
+  // What is read aloud next starts in the bar again.
+  effect(() => {
+    if (speech() === "off")
+      queueMicrotask(() => listenOpen.set(false));
+  });
+  // The bars show while the pointer is at the top, and a moment longer.
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  const watchPointer = (y: number) => {
+    if (y < TOP_BAR_HEIGHT * 2) {
+      clearTimeout(leaving);
+      leaving = undefined;
+      nearBars.set(true);
+    }
+    else if (nearBars() && !leaving) {
+      leaving = setTimeout(() => {
+        leaving = undefined;
+        // What was opened from them still belongs to them.
+        if (!appearanceOpen() && !settingsOpen() && !searchOpen())
+          nearBars.set(false);
+      }, 900);
+    }
+  };
   const launch = Application.launch();
   const screenStyle = () => {
     const size = win.state()?.contentBounds.size ?? { width: 1200, height: 800 };
@@ -223,9 +263,9 @@ function App() {
     });
 
   return (
-    <View testID="app" class="flex-1 bg-background" style={screenStyle()} onFileDrop={({ uris }) => openDropped(uris)}>
+    <View testID="app" class="flex-1 bg-background" style={screenStyle()} onMouseMove={({ position }) => watchPointer(position.y)} onFileDrop={({ uris }) => openDropped(uris)}>
       <If when={!gestureSetupOpen()} else={<GestureSetupPage />}>
-        <If when={!presenting()}>
+        <If when={!presenting() && !showsShelf()}>
           <ReaderToolbar />
           <DocumentTabs />
         </If>
@@ -233,24 +273,34 @@ function App() {
           <If when={pages().length > 0} else={<ReaderEmpty />}>
             <Reader />
           </If>
-          <If when={shelfOpen() && pages().length > 0}>
-            <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Shelf /></View>
-          </If>
           <If when={overviewOpen() && pages().length > 0}>
             <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Overview /></View>
           </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
-          <If when={settingsOpen()}><SettingsPanel /></If>
+          <If when={appearanceOpen() && pages().length > 0}><AppearanceCard onMore={() => settingsOpen.set(true)} /></If>
+          <If when={settingsOpen() && !shelfOpen()}><SettingsPanel /></If>
           <If when={shownPicture() !== null}><PictureView /></If>
         </View>
-        <If when={pages().length > 0 && speech() !== "off"}><SpeechBar /></If>
+        <If when={pages().length > 0 && speech() !== "off" && !shelfOpen()}><SpeechBar /></If>
         <If when={pages().length > 0 && autoRead() !== "off"}><AutoReadBar /></If>
         <If when={pages().length > 0 && !presenting()}><StatusLine /></If>
+        {/* The library fills the window. The document stays as it is behind it. */}
+        <If when={shelfOpen() && pages().length > 0}>
+          <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0, zIndex: 20 }}>
+            <Shelf onSettings={() => settingsOpen.update((open) => !open)} />
+            <If when={settingsOpen()}><SettingsPanel /></If>
+            <If when={speech() !== "off"}><SpeechBar /></If>
+          </View>
+        </If>
+        <If when={listenOpen() && speech() !== "off"}>
+          <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, zIndex: 25 }}><ListenPage /></View>
+        </If>
       </If>
       <ShortcutsDialog />
       <PasswordDialog />
       <LinkDialog />
       <StatsDialog />
+      <VoicesDialog />
         <PrintDialog />
         <WordsDialog explain={explain} save={saveWords} onLookUp={(word) => {
           wordsOpen.set(false);

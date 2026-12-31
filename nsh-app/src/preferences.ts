@@ -3,7 +3,7 @@ import { keepRecord } from "./keep";
 import { FIT_MODES, PAGE_LAYOUTS, placeTime, recall, remember, VIEW_MODES } from "./library";
 import {
   currentPage, likedColors, ownColors, setOwnColors, dailyGoal, documentId, documentVersion, GOALS, ink, INKS, rightToLeft, documentPath, documentTitle, fitMode, pageColors,
-  presenting, pageLayout, partIndex, documentKind, pagePlaces, pagePosition, pages, reopenLast, bookTypeset, commonTypeset, knownTypeset, lastTabs, openDocuments, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, viewMode, zoom, showsText, textOrigins, plainId,
+  calmBars, presenting, pageLayout, partIndex, documentKind, pagePlaces, pagePosition, pages, reopenLast, bookTypeset, commonTypeset, knownTypeset, lastTabs, openDocuments, rotation, rustEngine, sourceEditor, showSidebar, showStatus, sidebarSize, sidebarTab, viewMode, zoom, showsText, textOrigins, plainId,
 } from "./store";
 import type { PageColors, SidebarTab } from "./types";
 
@@ -37,6 +37,7 @@ export async function loadPreferences() {
       restore(saved.reopenLast, [true, false], (value) => reopenLast.set(value));
       if (typeof saved.sourceEditor === "string")
         sourceEditor.set(saved.sourceEditor.slice(0, 500));
+      restore(saved.calmBars, [true, false], (value) => calmBars.set(value));
       restore(saved.rustEngine, [true, false], (value) => rustEngine.set(value));
       restore(saved.sidebarTab, SIDEBAR_TABS, (value) => sidebarTab.set(value));
       if (saved.sidebarSize >= 140 && saved.sidebarSize <= 300)
@@ -80,7 +81,7 @@ export function keepPreferences() {
     const value = {
       fitMode: fitMode(), viewMode: viewMode(), pageLayout: pageLayout(), pageColors: pageColors(),
       ownColors: ownColors(), likedColors: likedColors(),
-      showSidebar: showSidebar(), showStatus: showStatus(), sidebarSize: Math.round(sidebarSize()),
+      showSidebar: showSidebar(), showStatus: showStatus(), calmBars: calmBars(), sidebarSize: Math.round(sidebarSize()),
       sidebarTab: sidebarTab() === "search" ? "pages" : sidebarTab(), reopenLast: reopenLast(),
       rustEngine: rustEngine(), dailyGoal: dailyGoal(), ink: ink(), typeset: commonTypeset(), sourceEditor: sourceEditor(),
       tabs: openDocuments().map(({ id, path, title }) => ({ id: plainId(id), path, title })), shown: plainId(documentId()),

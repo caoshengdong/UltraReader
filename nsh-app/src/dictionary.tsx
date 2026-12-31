@@ -201,7 +201,7 @@ const showFolders = () => void Menu.popup([
 export function DictionaryCard() {
   return (
     <View
-      testID="dictionary" class="absolute gap-3 border border-border bg-background p-4 shadow-lg"
+      testID="dictionary" class="absolute gap-3 rounded-xl border border-border bg-popover p-4 shadow-lg"
       style={{ top: 16, right: 16, width: Math.min(380, interfaceWidth() - 32), maxHeight: "80%" }}
     >
       <View class="flex-row items-center gap-2">

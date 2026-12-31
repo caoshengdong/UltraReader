@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { Text, View } from "nsh";
+import { colorScheme, Text, View } from "nsh";
 import { currentWindow, windowState } from "nsh/desktop";
 import type { ViewProps } from "nsh";
 import { screenRotation } from "./store";
@@ -11,13 +11,13 @@ export function Choices<T extends string>(props: {
   tabs?: boolean;
 }) {
   return (
-    <View role={props.tabs ? "tablist" : "radiogroup"} accessibilityLabel={props.label} class="flex-row flex-wrap self-start border border-border bg-muted p-0.5" style={{ maxWidth: "100%" }}>
+    <View role={props.tabs ? "tablist" : "radiogroup"} accessibilityLabel={props.label} class="flex-row flex-wrap self-start rounded-lg bg-foreground/5 p-0.5" style={{ maxWidth: "100%" }}>
       {props.items.map((item) => {
         const chosen = () => props.value === item.value;
         return (
           <View
             role={props.tabs ? "tab" : "radio"} accessibilityLabel={item.label} accessibilityState={props.tabs ? { selected: chosen() } : { checked: chosen() }}
-            class={`justify-center ${props.small ? "px-2" : "px-3"} ${chosen() ? "bg-accent" : "hover:bg-accent/50"}`} style={{ height: props.small ? 22 : 28 }}
+            class={`justify-center rounded-md ${props.small ? "px-2" : "px-3"} ${chosen() ? colorScheme() === "dark" ? "bg-foreground/15" : "bg-background shadow-sm" : "hover:bg-foreground/5"}`} style={{ height: props.small ? 22 : 28 }}
             onPress={() => {
               if (!chosen())
                 props.onChange(item.value);
@@ -43,10 +43,10 @@ export function Toggle(props: { label: string; accessibilityLabel?: string; chec
       }}
     >
       <View
-        class={`flex-row border p-0.5 ${props.checked ? "border-primary bg-primary" : "border-border bg-muted"}`}
-        style={{ width: 36, height: 20, flexShrink: 0, justifyContent: props.checked ? "flex-end" : "flex-start" }}
+        class={`flex-row rounded-full p-0.5 transition-colors duration-150 ${props.checked ? "bg-primary" : "bg-foreground/15"}`}
+        style={{ width: 38, height: 22, flexShrink: 0, justifyContent: props.checked ? "flex-end" : "flex-start" }}
       >
-        <View class={props.checked ? "bg-primary-foreground" : "bg-muted-foreground"} style={{ width: 14, height: 14 }} />
+        <View class="rounded-full shadow-sm" style={{ width: 18, height: 18, backgroundColor: "#ffffff" }} />
       </View>
       <Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0 }}>{props.label}</Text>
     </View>

@@ -16,5 +16,8 @@ ultra-pdf = { path = "../../../crates/ultra-pdf" }
 ultra-book = { path = "../../../crates/ultra-book" }
 ultra-typeset = { path = "../../../crates/ultra-typeset" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
+
 [build-dependencies]
 cc = "1"

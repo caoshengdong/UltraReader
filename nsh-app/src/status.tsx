@@ -5,7 +5,7 @@ import { Tooltip } from "nsh/base";
 import { chapterAt, chapters, lastShownPage, pagesLeft } from "./chapters";
 import { library } from "./library";
 import { chapterTitle, everyDay, forgetStats, lastDays, stats, statsOpen, streak, dayKey, timeLeft } from "./stats";
-import { currentPage, dailyGoal, GOALS, jumpToPage, openKnown, pages, showStatus, STATUS_HEIGHT } from "./store";
+import { currentPage, dailyGoal, GOALS, jumpToPage, openKnown, tidyLabel, pages, pageIsGround, showStatus, STATUS_HEIGHT } from "./store";
 
 /** A time in the words of the interface: minutes, and hours once there are some. */
 export function formatTime(seconds: number) {
@@ -58,7 +58,7 @@ export function ProgressLine() {
       </View>
       <If when={open()}>
         <View
-          class="absolute border border-border bg-background px-2 py-1 shadow-md"
+          class="absolute rounded-md border border-border bg-popover px-2 py-1 shadow-md"
           style={{
             top: 8, maxWidth: 320, pointerEvents: "none",
             // The label stays inside the window.
@@ -94,12 +94,12 @@ export function StatusLine() {
     <If when={showStatus()}>
       <View
         testID="status-line" role="button" accessibilityLabel={t("阅读统计")}
-        class="flex-row items-center gap-4 border-t border-border bg-background px-3 hover:bg-accent/50"
+        class={`flex-row items-center gap-4 border-t bg-background px-4 hover:bg-foreground/5 ${pageIsGround() ? "border-transparent" : "border-border"}`}
         style={{ height: STATUS_HEIGHT }} onPress={() => statsOpen.set(true)}
       >
         <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>{chapterTitle()}</Text>
-        <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, flexShrink: 1 }}>{left()}</Text>
-        <Text class="text-xs text-muted-foreground">{`${Math.round(share() * 100)}%`}</Text>
+        <Text class="text-xs text-muted-foreground">{`${tidyLabel(currentPage()) || currentPage()} / ${pages().length} · ${Math.round(share() * 100)}%`}</Text>
+        <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1, textAlign: "right" }}>{left()}</Text>
       </View>
     </If>
   );
@@ -133,7 +133,7 @@ function DaysRead() {
 
 function Figure(props: { value: string; label: string }) {
   return (
-    <View class="flex-1 gap-1 border border-border p-3" style={{ minWidth: 0 }}>
+    <View class="flex-1 gap-1 rounded-xl bg-foreground/5 p-3" style={{ minWidth: 0 }}>
       <Text class="text-lg font-semibold text-foreground" style={{ numberOfLines: 1 }}>{props.value}</Text>
       <Caption>{props.label}</Caption>
     </View>

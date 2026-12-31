@@ -231,8 +231,10 @@ headless("a chosen file is listed, and can be removed or brought back", async ()
   const storage = app.storage();
   const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage });
   await again.waitFor("打开 Geometry 几何");
-  expect(again.texts().some((text) => /^17% · 今天 \d+:\d\d$/.test(text))).toBe(true);
-  await again.press("清除阅读记录");
+  expect(again.texts().some((text) => /^今天 \d+:\d\d$/.test(text)) && again.texts().includes("17%")).toBe(true);
+  await again.press("全部");
+  await again.press("更多书架操作");
+  await again.chooseMenuItem("清除阅读记录");
   await again.waitUntil(() => again.count("打开 Geometry 几何") === 0 && documents(again).length === 0);
   await again.press("撤销");
   await again.waitFor("打开 Geometry 几何");

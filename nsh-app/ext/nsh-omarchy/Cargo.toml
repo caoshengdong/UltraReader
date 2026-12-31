@@ -1,0 +1,32 @@
+[package]
+name = "nsh-omarchy"
+version = "0.5.0"
+edition = "2024"
+license = "MIT"
+description = "An NSH component library designed for the Omarchy system and its UI and UX conventions"
+repository = "https://github.com/native-shell/nsh-omarchy"
+publish = false
+keywords = ["nsh", "omarchy", "ui", "components", "nshm"]
+categories = ["gui"]
+
+[workspace]
+
+[lib]
+name = "nsh_omarchy"
+doctest = false
+
+[dependencies]
+nsh-core = "0.10.0"
+nsh-base = { version = "0.10.0", default-features = false }
+log = "0.4"
+toml = "0.8"
+# Calendar days (`Date`); the version nsh-base uses.
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+
+[features]
+default = ["chart"]
+# The line, area, bar and pie charts, drawn with nsh-base's plot.
+chart = ["nsh-base/plot"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }

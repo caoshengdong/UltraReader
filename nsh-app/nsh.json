@@ -6,8 +6,12 @@
     "application": true,
     "windows": true,
     "clipboard": true,
+    "audio": true,
+    "fs": {
+      "read": ["${cacheDir}/voices"]
+    },
     "network": {
-      "http": [{ "host": "*", "methods": ["GET"] }]
+      "http": [{ "host": "*", "methods": ["GET", "POST"] }]
     },
     "openUrl": {
       "schemes": ["https", "http", "mailto"]
@@ -22,6 +26,8 @@
     "ultra-reader-native": {
       "path": "ext/ultra-reader-native"
     },
-    "nsh-omarchy": "^0.5.0"
+    "nsh-omarchy": {
+      "path": "ext/nsh-omarchy"
+    }
   }
 }

@@ -55,7 +55,7 @@ export function FoundInAll(props: { onOpen: () => void }) {
   const count = () => rows().filter((row) => "count" in row).length;
   return (
     <View testID="found-in-all" class="flex-1" style={{ minHeight: 0 }}>
-      <View class="flex-row items-center gap-3 px-6 pb-2">
+      <View class="flex-row items-center gap-3 px-8 pb-2">
         <Text class="text-sm text-foreground">
           {looking() ? t("正在书里搜索“{0}”：{1} / {2}", wantedWords(), progress().done, progress().all) : t("{0} 本书里有“{1}”", count(), wantedWords())}
         </Text>

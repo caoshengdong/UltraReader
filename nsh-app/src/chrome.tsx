@@ -2,7 +2,8 @@ import { language, LANGUAGES, languageChoice, setLanguage, t, tn, tr } from "./i
 import { openBackup, saveBackup } from "./backup";
 import { chooseSyncFolder, endSync, sync, syncFolder } from "./sync";
 import { catalogsOpen } from "./catalogs";
-import { addFolder, books, Shelf, shelfOpen, toggleShelf } from "./shelf";
+import { addFolder, books, shelfOpen, toggleShelf } from "./shelf";
+import { Shelf } from "./bookshelf";
 import { stopSpeech, toggleSpeech } from "./speech";
 import { effect, openUrl, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps, ViewRef } from "nsh";
@@ -18,7 +19,7 @@ import {
   passwordRequest, refusePassword, typesetting,
   pickPdf, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation,
   setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showStatus, speech, spreadIndexOf, spreads, viewMode, zoom, showsText, toggleText,
-  hasSource, sourceEditor,
+  barsShown, calmBars, hasSource, pageIsGround, sourceEditor,
 } from "./store";
 import { forget, forgetAll, recentDocuments } from "./library";
 import { bookmarkOn, notes } from "./notes";
@@ -29,6 +30,7 @@ import { statsOpen } from "./stats";
 import { Logo } from "./logo";
 import { Choices, formatDay, interfaceWidth, Toggle, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import { GlyphButton } from "./icons";
+import { appearanceOpen } from "./appearance";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import type { FitMode, PageLayout, ViewMode } from "./types";
@@ -83,7 +85,7 @@ function LayoutButtons() {
         const selected = () => pageLayout() === layout;
         return (
           <View
-            class={`flex-row items-center justify-center hover:bg-accent ${selected() ? "bg-accent" : ""}`}
+            class={`flex-row items-center justify-center rounded-md hover:bg-foreground/10 ${selected() ? "bg-foreground/10" : ""}`}
             style={{ width: 28, height: 28, gap: 1 }}
             role="button" accessibilityLabel={t(label)} accessibilityState={{ selected: selected() }}
             tooltip={<Hint label={t(label)} shortcut={shortcut} />} onPress={() => setPageLayout(layout)}
@@ -105,11 +107,13 @@ export function ReaderToolbar() {
   const hasDocument = () => pages().length > 0;
   const wide = () => interfaceWidth() >= 1000;
   const narrow = () => interfaceWidth() < 720;
+  // A book needs no more than its place: how large and how many pages are chosen in the card for its look.
+  const isBook = () => documentKind() === "book";
   return (
-    <View>
+    <View style={{ opacity: barsShown() ? 1 : 0, transitionProperty: "opacity", transitionDuration: 220 }} testID="toolbar">
       <View
         desktop={{ windowDrag: true }}
-        class="flex-row items-center gap-3 border-b border-border px-3"
+        class={`flex-row items-center gap-3 border-b px-3 ${pageIsGround() ? "border-transparent" : "border-border"}`}
         style={{ height: TOP_BAR_HEIGHT }}
       >
         <View class="flex-1 flex-row items-center gap-2" style={{ minWidth: 0 }}>
@@ -141,7 +145,7 @@ export function ReaderToolbar() {
             <Caption>{tidyLabel(currentPage()) ? `(${currentPage()} / ${pages().length})` : `/ ${pages().length}`}</Caption>
             <ToolButton icon="chevron-right" label={t("下一页")} shortcut="right" disabled={() => spreadIndexOf(currentPage()) >= spreads().length - 1} onPress={() => changePage(1)} />
           </View>
-          <If when={!narrow()}>
+          <If when={!narrow() && !isBook()}>
             <Divider />
             <View class="flex-row items-center">
               <ToolButton icon="minus" label={t("缩小")} shortcut="minus" disabled={() => zoom() <= 0.5} onPress={() => changeZoom(-0.25)} />
@@ -149,10 +153,14 @@ export function ReaderToolbar() {
               <ToolButton icon="plus" label={t("放大")} shortcut="plus" disabled={() => zoom() >= 4} onPress={() => changeZoom(0.25)} />
             </View>
           </If>
-          <If when={wide()}><Divider /><LayoutButtons /></If>
+          <If when={wide() && !isBook()}><Divider /><LayoutButtons /></If>
         </If>
         <View class="flex-1 flex-row items-center justify-end gap-2">
           <If when={hasDocument()}>
+            <GlyphButton
+              name="letters" testID="look" label={t("主题与版式")} selected={appearanceOpen()} tooltip={appearanceOpen() ? undefined : <Hint label={t("主题与版式")} />}
+              onPress={() => appearanceOpen.update((open) => !open)}
+            />
             <ToolButton
               icon="star" label={bookmarkOn(currentPage() - 1) ? t("移除本页书签") : t("为本页添加书签")} shortcut="mod-d"
               selected={() => bookmarkOn(currentPage() - 1) !== undefined} onPress={toggleCurrentBookmark}
@@ -360,6 +368,7 @@ export function SettingsPanel() {
         </Section>
         <Section title={t("窗口")}>
           <Toggle label={t("侧栏")} checked={showSidebar()} onChange={({ checked }) => showSidebar.set(checked)} />
+          <Toggle label={t("看书时收起工具栏")} checked={calmBars()} onChange={({ checked }) => calmBars.set(checked)} />
           <Toggle label={t("状态栏：章节和剩余时间")} checked={showStatus()} onChange={({ checked }) => showStatus.set(checked)} />
           <Toggle label={t("全屏")} checked={fullScreen()} onChange={({ checked }) => win.setMode(checked ? "fullScreen" : "normal")} />
         </Section>
@@ -440,8 +449,8 @@ function RecentDocuments(props: { onOpen?: () => void }) {
             <Text class="text-sm text-foreground" style={{ numberOfLines: 1 }}>{item.title}</Text>
             <View class="flex-row items-center gap-2">
               {/* How far the reading has come, as the line below the toolbar tells it. */}
-              <View class="bg-accent" style={{ width: 48, height: 2 }}>
-                <View class="bg-primary" style={{ height: 2, width: `${Math.min(100, item.page / Math.max(1, item.pageCount) * 100)}%` }} />
+              <View class="rounded-full bg-foreground/10" style={{ width: 48, height: 3 }}>
+                <View class="rounded-full bg-primary" style={{ height: 3, width: `${Math.min(100, item.page / Math.max(1, item.pageCount) * 100)}%` }} />
               </View>
               <Caption>{[t("第 {0} / {1} 页", item.page, item.pageCount), formatDay(item.readAt)].filter(Boolean).join(" · ")}</Caption>
             </View>
@@ -516,9 +525,12 @@ export function LinkDialog() {
   );
 }
 
+/** Whether the library is what the window shows, as no document is open. */
+export const showsShelf = () => pages().length === 0 && !loading() && documentError() === "" && (books().length > 0 || catalogsOpen());
+
 export function ReaderEmpty() {
   return (
-    <If when={!loading() && documentError() === "" && (books().length > 0 || catalogsOpen())} else={<NoDocument />}><Shelf /></If>
+    <If when={showsShelf()} else={<NoDocument />}><Shelf onSettings={() => settingsOpen.update((open) => !open)} /></If>
   );
 }
 

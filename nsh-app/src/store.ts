@@ -1,5 +1,5 @@
 import { t, tn } from "./i18n";
-import { batch, computed, createAnimatedValue, reduceMotion, signal, untracked } from "nsh";
+import { colorScheme, batch, computed, createAnimatedValue, reduceMotion, signal, untracked } from "nsh";
 import { windowState } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
 import type { ListRef, ScrollRef } from "nsh";
@@ -135,6 +135,14 @@ export const paperColor = () => {
   const colors = pageColors();
   return colors === "own" ? ownColors().paper : PAPER[colors];
 };
+/** Whether a page has the ground of the window: a book in its own colors, not a sheet that lies on a desk. */
+export const pageIsGround = () => documentKind() === "book" && pages().length > 0 && (pageColors() !== "original" || colorScheme() === "light");
+/** Whether the bars fade away while a book is read, until the pointer comes near them. */
+export const calmBars = signal(true);
+/** Whether the pointer was near the window's top or bottom last. */
+export const nearBars = signal(true);
+/** Whether the bars are seen. They keep their place, so that nothing moves when they come and go. */
+export const barsShown = () => !calmBars() || nearBars() || !pageIsGround();
 export const showSidebar = signal(true);
 export const sidebarTab = signal<SidebarTab>("pages");
 export const sidebarSize = signal(180);
@@ -327,6 +335,8 @@ export const speech = signal<"off" | "playing" | "paused">("off");
 export const autoRead = signal<"off" | "playing" | "paused">("off");
 /** The bar with the controls of one of them, below the pages. */
 export const BAR_HEIGHT = 40;
+/** The height of the one with what is read aloud. */
+export const SPEECH_BAR_HEIGHT = 64;
 /** The reader's window, for what is not called while a component renders. */
 export const readerWindow: { current: WindowRef | null } = { current: null };
 export function toggleFullScreen() {
@@ -1174,7 +1184,7 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const viewportHeight = screenRotated ? viewport.width : viewport.height;
   const bottomThumbnails = screenRotated || (bounds?.width ?? 1200) < 820;
   const previewVisible = showSidebar() && !presenting();
-  const bar = speech() !== "off" || autoRead() !== "off" ? BAR_HEIGHT : 0;
+  const bar = speech() !== "off" ? SPEECH_BAR_HEIGHT : autoRead() !== "off" ? BAR_HEIGHT : 0;
   if (presenting()) {
     const scale = Math.min((viewportWidth - gaps) / spreadWidth, (viewportHeight - 32 - bar) / spreadHeight);
     return { width: Math.round(width * scale), height: Math.round(height * scale) };
@@ -1195,6 +1205,8 @@ export function pageDimensions(page: PageInfo, spread: PageInfo[] = [page]) {
   const scale = (fitMode() === "width" || beside ? horizontal
     : fitMode() === "height" ? vertical
     : fitMode() === "page" ? Math.min(horizontal, vertical)
+    // The page of a book is made for the window: it is seen whole, as the page of a book in the hand is.
+    : documentKind() === "book" ? Math.min(horizontal, vertical)
     // Without the thumbnails a page takes the width, unless it then lacks only a strip of its height.
     : previewVisible || Math.max(horizontal, vertical) <= Math.min(horizontal, vertical) * WHOLE_PAGE ? Math.min(horizontal, vertical)
     : Math.max(horizontal, vertical)) * zoom();

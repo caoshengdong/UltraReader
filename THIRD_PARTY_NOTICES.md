@@ -4,8 +4,8 @@ UltraReader uses these projects and models:
 
 - Starter files from the Omarchy app templates (Omacut, Monologue, and other Omarchy apps), Copyright (c) David Heinemeier Hansson, MIT license.
 - [Native Shell (NSH)](https://github.com/longbridge/nsh), Apache-2.0 license, native TSX/Rust UI framework.
-- [nsh-omarchy](https://github.com/huacnlee/nsh-omarchy), Omarchy native components and live system theme.
-- The hand icon in `nsh-app/src/icons.tsx` is from [Lucide](https://github.com/lucide-icons/lucide), Copyright (c) Lucide Contributors, ISC license.
+- The controls in `nsh-app/ext/nsh-omarchy` are [nsh-omarchy](https://github.com/native-shell/nsh-omarchy) with another look, Copyright (c) 2026 Jason Lee, MIT license (its text is beside them).
+- The hand and some other icons in `nsh-app/src/icons.tsx` are from [Lucide](https://github.com/lucide-icons/lucide), Copyright (c) Lucide Contributors, ISC license.
 - The colors of the named themes in `nsh-app/src/themes.ts` are those their projects publish: [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme), [One Dark](https://github.com/atom/one-dark-syntax), [Nord](https://www.nordtheme.com), [Dracula](https://draculatheme.com), [Catppuccin](https://catppuccin.com), [Gruvbox](https://github.com/morhetz/gruvbox), [Rosé Pine](https://rosepinetheme.com) and [Solarized](https://ethanschoonover.com/solarized/), all under the MIT license.
 - [SDL3](https://github.com/libsdl-org/SDL), zlib license, supplied by the host system.
 - [PDFium](https://pdfium.googlesource.com/pdfium/), distributed through [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries). See `third_party/pdfium/LICENSE` and `third_party/pdfium/licenses/`.

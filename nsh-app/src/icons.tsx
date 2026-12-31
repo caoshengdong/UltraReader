@@ -3,7 +3,7 @@ import type { JSX } from "nsh";
 
 /**
  * Icons the component set has none of, drawn as its own are: on a square of 24 with strokes of 2.
- * The hand is Lucide's (ISC, see THIRD_PARTY_NOTICES.md).
+ * The hand and those named so below are Lucide's (ISC, see THIRD_PARTY_NOTICES.md).
  */
 const HAND = [
   "M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2",
@@ -21,6 +21,23 @@ const LINES = {
   back: ["M18 5v14L8 12Z", "M5 5v14"],
   forward: ["M6 5v14l10-7Z", "M19 5v14"],
   close: ["M6 6l12 12", "M18 6 6 18"],
+  // Lucide's.
+  library: ["m16 6 4 14", "M12 6v14", "M8 8v12", "M4 4v16"],
+  book: ["M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"],
+  bookmark: ["m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"],
+  contents: ["M3 12h.01", "M3 18h.01", "M3 6h.01", "M8 12h13", "M8 18h13", "M8 6h13"],
+  letters: ["M21 14h-5", "M16 16v-3.5a2.5 2.5 0 0 1 5 0V16", "M4.5 13h6", "m3 16 4.5-9 4.5 9"],
+  headphones: ["M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"],
+  globe: ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0", "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20"],
+  marker: ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"],
+  unread: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0"],
+  finished: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0", "m9 12 2 2 4-4"],
+  previous: ["M19 20 9 12l10-8z", "M5 19V5"],
+  next: ["m5 4 10 8-10 8z", "M19 5v14"],
+  rewind: ["m11 19-9-7 9-7z", "m22 19-9-7 9-7z"],
+  ahead: ["m13 19 9-7-9-7z", "m2 19 9-7-9-7z"],
+  timer: ["M10 2h4", "M12 14l3-3", "M4 14a8 8 0 1 0 16 0a8 8 0 1 0-16 0"],
+  list: ["M4 6h16", "M4 12h16", "M4 18h10"],
 };
 
 export type GlyphName = "hand" | "record" | "recording" | keyof typeof LINES;
@@ -64,12 +81,13 @@ export function GlyphButton(props: {
   label: string;
   selected?: boolean;
   tooltip?: JSX.Element;
+  testID?: string;
   onPress: () => void;
 }) {
   return (
     <View
-      role="button" accessibilityLabel={props.label} accessibilityState={{ selected: props.selected ?? false }}
-      class={`items-center justify-center hover:bg-accent ${props.selected ? "bg-accent" : ""}`}
+      testID={props.testID} role="button" accessibilityLabel={props.label} accessibilityState={{ selected: props.selected ?? false }}
+      class={`items-center justify-center rounded-md hover:bg-foreground/10 active:bg-foreground/15 ${props.selected ? "bg-foreground/10" : ""}`}
       style={{ width: 28, height: 28 }} tooltip={props.tooltip} onPress={props.onPress}
     >
       <Glyph name={props.name} color={props.selected && (props.name === "hand" || props.name === "speech") ? token("primary") : undefined} />

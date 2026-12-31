@@ -7,7 +7,7 @@ import { Choices } from "./parts";
 import { Clipboard, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
 import type { ViewRef } from "nsh";
 import { Menu, windowState } from "nsh/desktop";
-import { Button, Caption, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, toast } from "nsh-omarchy";
+import { Button, Caption, Icon, IconButton, Input, ListItem, Progress, ResizablePanel, ResizablePanelGroup, toast } from "nsh-omarchy";
 import { PageImage, Pdf } from "ultra-reader-native";
 import { Beside, besidePage, besideWidth, showBeside } from "./beside";
 import { captureFrame, CapturePrompt, capturing, finishCapture, frameBetween } from "./capture";
@@ -15,9 +15,10 @@ import { marking, MarkPrompt } from "./marks";
 import {
   besideSpace, canGoBack, changePage, documentKind, changeZoom, columnBox, cropBox, currentPage, findColumns, readsColumns, showPart, turnOn, currentSpread, documentVersion, errorText, fitMode,
   goBack, goToPage, pageVersion, keepPosition, outline, drawnColors, paperColor, pageDimensions, pages, pageShift,
-  presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
+  pageIsGround, presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
   hasSource,
+  rightToLeft,
 } from "./store";
 import {
   addHighlight, bookmarkOn, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, HIGHLIGHT_STYLES, highlightColor, highlightStyle,
@@ -29,7 +30,7 @@ import type { PageLink, PointedLink } from "./links";
 import { DrawBar, drawing, Drawings, drawnUnder, drawTo, finishLine, putNote, toggleDrawing } from "./draw";
 import { clearForm, fieldUnder, filledIn, finishField, FormFields, pressField, saveFilledCopy } from "./forms";
 import { NotesList } from "./notebook";
-import { saidOn } from "./speech";
+import { listenFrom, saidOn } from "./speech";
 import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
@@ -517,7 +518,7 @@ function SelectionBar() {
     <If when={selection() !== null || highlight() !== undefined}>
       <View class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "box-none" }}>
         <If when={highlight() !== undefined} else={
-          <View testID="selection-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
+          <View testID="selection-bar" class="flex-row items-center gap-3 rounded-xl border border-border bg-popover px-3 py-2 shadow-lg">
             <Button class="self-center" label={t("复制")} icon="copy" variant="ghost" size="small" onPress={() => void copySelection()} />
             <Button class="self-center" label={t("查词")} icon="search" variant="ghost" size="small" onPress={openDictionary} />
             <IconButton class="self-center" icon="external-link" label={t("到网上查")} onPress={() => void Menu.popup(webMenu(selection()?.text ?? ""))} />
@@ -526,7 +527,7 @@ function SelectionBar() {
           </View>
         }>
           <View
-            testID="highlight-editor" class="gap-3 border border-border bg-background p-3 shadow-lg"
+            testID="highlight-editor" class="gap-3 rounded-xl border border-border bg-popover p-3 shadow-lg"
             style={{ width: Math.min(420, readerSize().width - 32) }}
           >
             <View class="flex-row items-center gap-2">
@@ -590,6 +591,7 @@ async function showPageMenu(at: { x: number; y: number }) {
     },
     text !== "" && { label: t("到网上查"), submenu: webMenu(text) },
     text !== "" && { type: "separator" as const },
+    place !== null && { label: t("从这里开始朗读"), onSelect: () => void listenFrom(place.page, place) },
     target >= 0 && { label: t("在旁边打开第 {0} 页", target + 1), onSelect: () => showBeside(target + 1) },
     cited !== "" && { label: t("在 Google 学术中找这篇文献"), onSelect: () => findPaper(cited) },
     target < 0 && { label: t("在旁边对照本页"), onSelect: () => showBeside(currentPage()) },
@@ -615,7 +617,7 @@ function PdfPage(props: { item: () => PageInfo; index: () => number }) {
     <View
       accessibilityLabel={t("第 {0} 页", props.index() + 1)}
       style={{ width: size().width, height: size().height, backgroundColor: paperColor(), overflow: "hidden" }}
-      class="shadow-md"
+      class={pageIsGround() ? "" : "rounded-sm shadow-lg"}
     >
       <PageImage
         testID={`page-image-${props.index() + 1}`}
@@ -859,6 +861,26 @@ function PageList() {
   );
 }
 
+/** An arrow at a side of the page that shows under the pointer: the page can be turned with the mouse alone. */
+function TurnButton(props: { direction: 1 | -1 }) {
+  const near = signal(false);
+  const last = () => props.direction > 0 ? spreadIndexOf(currentPage()) >= spreads().length - 1 : spreadIndexOf(currentPage()) <= 0;
+  const left = () => (props.direction < 0) !== rightToLeft();
+  return (
+    <If when={viewMode() === "single" && !presenting() && !last() && readerSize().width > 560}>
+      <View
+        testID={props.direction > 0 ? "turn-next" : "turn-previous"} class="absolute items-center justify-center" focusable={false}
+        style={{ [left() ? "left" : "right"]: 0, top: "50%", marginTop: -60, width: 52, height: 120, opacity: near() ? 1 : 0, transitionProperty: "opacity", transitionDuration: 160 }}
+        onMouseMove={() => near.set(true)} onMouseLeave={() => near.set(false)} onPressDown={() => undefined} onPress={() => changePage(props.direction)}
+      >
+        <View class="items-center justify-center rounded-full bg-foreground/10 active:bg-foreground/20" style={{ width: 36, height: 36 }}>
+          <Icon name={left() ? "chevron-left" : "chevron-right"} size={20} class="text-foreground" />
+        </View>
+      </View>
+    </If>
+  );
+}
+
 export function Reader() {
   const bottomThumbnails = sidebarBelow;
   return (
@@ -875,7 +897,7 @@ export function Reader() {
       </If>
       <ResizablePanel minSize={320}>
         <View
-          class="flex-1 bg-muted" style={{ minHeight: 0, minWidth: 0 }}
+          class={`flex-1 ${pageIsGround() ? "bg-background" : "bg-muted"}`} style={{ minHeight: 0, minWidth: 0 }}
           onLayout={({ bounds }) => queueMicrotask(() => readerSize.set({ width: bounds.size.width, height: bounds.size.height }))}
           onWheel={({ delta, deltaMode, modifiers }) => {
             const distance = delta.y * (deltaMode === "lines" ? 40 : 1);
@@ -889,6 +911,8 @@ export function Reader() {
           onContextMenu={({ pagePosition }) => void showPageMenu(pagePosition)}
         >
           <If when={viewMode() === "single"} else={<PageList />}><SinglePage /></If>
+          <TurnButton direction={-1} />
+          <TurnButton direction={1} />
           <If when={rulerOn()}><ReadingRuler /></If>
           <GesturePointer />
           <GestureHud />
