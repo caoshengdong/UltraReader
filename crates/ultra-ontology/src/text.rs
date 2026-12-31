@@ -108,13 +108,29 @@ pub fn size(text: &str) -> usize {
     east + other.div_ceil(4)
 }
 
+/// Leaves out what Project Gutenberg writes before and after a book: it is not the book, and
+/// to have it read costs as much as a chapter. Passages keep their numbers.
+fn without_notices(passages: &mut Vec<Passage>) {
+    let find = |passages: &[Passage], start: &str| passages.iter().position(|passage| {
+        let text = passage.text.trim_start().trim_start_matches(['*', ' ']).to_uppercase();
+        text.starts_with(start) && text.contains("PROJECT GUTENBERG")
+    });
+    if let Some(end) = find(passages, "END OF TH") {
+        passages.truncate(end);
+    }
+    if let Some(start) = find(passages, "START OF TH") {
+        passages[..=start].iter_mut().for_each(|passage| passage.text.clear());
+    }
+}
+
 /// Cuts a book in parts of at most about `most` tokens. `chapters` tells with which passage each
 /// chapter starts, in order. Short chapters go with the next, under both names; one that is nearly
 /// empty (a cover, a dedication) leaves no name.
-pub fn parts(passages: Vec<Passage>, chapters: &[(usize, String)], most: usize) -> Vec<Part> {
+pub fn parts(mut passages: Vec<Passage>, chapters: &[(usize, String)], most: usize) -> Vec<Part> {
+    without_notices(&mut passages);
     let mut starts: Vec<(usize, &str)> = Vec::new();
-    for (at, title) in chapters {
-        let at = (*at).min(passages.len());
+    for (at, title) in chapters.iter().filter(|(at, _)| *at == 0 || *at < passages.len()) {
+        let at = *at;
         match starts.last_mut() {
             // Of several at one place the last is the innermost, but the first is the chapter.
             Some((last, _)) if *last == at => {}
@@ -334,6 +350,20 @@ mod tests {
 
     fn passages(texts: &[&str]) -> Vec<Passage> {
         texts.iter().enumerate().map(|(index, text)| Passage { spot: Spot(0, index as u32), text: (*text).to_owned(), ..Passage::default() }).collect()
+    }
+
+    #[test]
+    fn notices_around_a_book_are_not_read() {
+        let texts = ["The Project Gutenberg eBook of Emma", "*** START OF THE PROJECT GUTENBERG EBOOK EMMA ***", "Chapter I", "Emma Woodhouse was handsome.", "Chapter II", "Mr. Weston was a native of Highbury.",
+            "*** END OF THE PROJECT GUTENBERG EBOOK EMMA ***", "THE FULL PROJECT GUTENBERG LICENSE", "Please read this before you distribute."];
+        let passages: Vec<Passage> = texts.iter().enumerate().map(|(block, text)| Passage { spot: Spot(0, block as u32), text: (*text).into(), ..Passage::default() }).collect();
+        let chapters = [(2, "Chapter I".to_owned()), (4, "Chapter II".to_owned()), (7, "LICENSE".to_owned())];
+        let cut = parts(passages.clone(), &chapters, 20);
+        assert_eq!(cut.iter().map(|part| part.title.as_str()).collect::<Vec<_>>(), ["Chapter I", "Chapter II"]);
+        assert_eq!((cut[0].passages[0].spot, cut[1].passages.last().unwrap().spot), (Spot(0, 2), Spot(0, 5)));
+        // A book that only tells of it is whole.
+        let told = vec![Passage { text: "At the end of the day Project Gutenberg was founded.".into(), ..Passage::default() }];
+        assert_eq!(parts(told, &[], 100)[0].passages.len(), 1);
     }
 
     #[test]
