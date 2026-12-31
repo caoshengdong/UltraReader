@@ -8,6 +8,11 @@ publish = false
 
 [workspace]
 
+[features]
+default = ["pdfium"]
+# Links PDFium, whose library an iPhone app cannot bring along. Without it pdfium-rs does the work alone.
+pdfium = []
+
 [dependencies]
 # PDFium rewritten in Rust, the second engine.
 pdfium-rs = { git = "https://github.com/caoshengdong/pdfium-rs", rev = "3ffff551ec5d6258d945e07f82ff737ff91269a0" }
@@ -25,3 +30,7 @@ opt-level = 1
 
 [profile.test]
 opt-level = 2
+
+[[example]]
+name = "timing"
+required-features = ["pdfium"]

@@ -3,9 +3,12 @@
 use std::path::PathBuf;
 
 use ultra_pdf::{
-    Document, Engine, Image, Mark, MarkKind, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
+    Document, Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
     apply_page_colors, shared, unicode, warm_up_renderer,
 };
+
+#[cfg(feature = "pdfium")]
+use ultra_pdf::{Mark, MarkKind};
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/data").join(name)
@@ -59,7 +62,8 @@ fn a_pdf_is_opened_and_drawn() {
     let (width, height) = (filled.width as usize, filled.height as usize);
     let at = ((height * 175 / 300) * width + width * 280 / 400) * 4;
     let field = &filled.pixels[at..at + 4];
-    assert!(field[0] > 180 && field[2] < 120, "A form field should be drawn in its own color");
+    // pdfium-rs does not draw the fields of a form.
+    assert!(cfg!(not(feature = "pdfium")) || field[0] > 180 && field[2] < 120, "A form field should be drawn in its own color");
     let red_first_form = form.render(0, 400, 300, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
     let red_first_field = &red_first_form.pixels[at..at + 4];
     assert!(red_first_field[2] == field[0] && red_first_field[0] == field[2] && red_first_field[3] == 255,
@@ -237,7 +241,7 @@ fn one_document_is_shared_by_the_process() {
     // The engine is chosen for the open document and for those opened later.
     let answers = || (search_all("golden"), (shared::link_json(0, 0.25, 0.49), shared::links_json(0)), shared::content_box_json(1));
     let by_pdfium = answers();
-    assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, Engine::Pdfium));
+    assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, if cfg!(feature = "pdfium") { Engine::Pdfium } else { Engine::PdfiumRs }));
     shared::set_engine(Engine::PdfiumRs);
     assert_eq!(shared::document().unwrap().engine_of_page(1), Engine::PdfiumRs);
     let by_the_other = answers();
@@ -246,7 +250,8 @@ fn one_document_is_shared_by_the_process() {
     assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::PdfiumRs);
     assert!(!shared::render(0, 400, 700, 0, 1.0, 0).unwrap().is_empty());
     shared::set_engine(Engine::Pdfium);
-    assert_eq!(shared::document().unwrap().engine_of_page(0), Engine::Pdfium);
+    let expected = if cfg!(feature = "pdfium") { Engine::Pdfium } else { Engine::PdfiumRs };
+    assert_eq!(shared::document().unwrap().engine_of_page(0), expected);
 
     assert_eq!(shared::page_count(), 6);
     shared::close();
@@ -385,6 +390,7 @@ fn documents_are_used_from_several_threads() {
 
 /// The second engine is chosen for the open document too, and PDFium takes over what it leaves out.
 #[test]
+#[cfg(feature = "pdfium")]
 fn the_engine_can_be_changed() {
     let book = Document::open(fixture("book.pdf"), "").unwrap();
     assert_eq!((book.engine(), book.engine_of_page(0)), (Engine::Pdfium, Engine::Pdfium));
@@ -439,7 +445,7 @@ fn what_a_document_says_of_itself() {
     let document = Document::open(&file, "").unwrap();
     assert_eq!(document.labels(), ["i", "ii", "1", "2", "A-7"]);
     assert!(document.right_to_left());
-    assert_eq!((document.meta(c"Author"), document.version()), ("A. Writer".to_owned(), Some("1.6".to_owned())));
+    assert_eq!((document.meta(c"Author"), document.version()), ("A. Writer".to_owned(), cfg!(feature = "pdfium").then(|| "1.6".to_owned())));
     drop(document);
     std::fs::remove_file(file).unwrap();
 
@@ -448,6 +454,7 @@ fn what_a_document_says_of_itself() {
 }
 
 #[test]
+#[cfg(feature = "pdfium")]
 fn marks_are_written_into_a_copy() {
     let folder = std::env::temp_dir().join(format!("ultrareader-marks-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -504,6 +511,7 @@ fn marks_are_written_into_a_copy() {
 }
 
 #[test]
+#[cfg(feature = "pdfium")]
 fn a_form_is_filled_in_and_saved_as_a_copy() {
     use ultra_pdf::{Answer, FieldKind};
 
@@ -566,6 +574,7 @@ fn a_paper_is_read_column_by_column() {
 }
 
 #[test]
+#[cfg(feature = "pdfium")]
 fn a_turned_and_cut_page_tells_where_a_word_was_set() {
     let folder = std::env::temp_dir().join(format!("ultrareader-sheet-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();

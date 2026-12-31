@@ -4,9 +4,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::document::{Document, Page, PageText, pdfium};
+use crate::document::Document;
 use crate::flow::{PageLines, TextLine, is_wording, numbered};
-use crate::words::Words;
 use crate::{PageLink, PageRect, PlacedLink};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -209,13 +208,17 @@ impl Document {
         if places.named.is_empty() && places.lists.is_empty() {
             return Vec::new();
         }
-        let pdfium = pdfium();
-        let Some(loaded) = Page::load(&pdfium, self, page) else { return Vec::new() };
-        let Some(text) = PageText::load(&loaded) else { return Vec::new() };
-        let signs: Vec<char> = (0..text.count()).map(|index| char::from_u32(text.unicode(index)).unwrap_or('\u{fffd}')).collect();
-        names_in(&signs).into_iter().filter_map(|(kind, number, start, length)| {
+        let signs: Vec<char> = self.with_text(page, |text| {
+            (0..text.count()).map(|index| char::from_u32(text.unicode(index)).unwrap_or('\u{fffd}')).collect()
+        }).unwrap_or_default();
+        let names = names_in(&signs);
+        let spots: Vec<(i32, i32)> = names.iter().map(|(_, _, start, length)| (*start as i32, *length as i32)).collect();
+        let rects: Vec<Vec<PageRect>> = self.with_text(page, move |text| {
+            spots.into_iter().map(|(start, length)| text.rects(start, length)).collect()
+        }).unwrap_or_default();
+        names.into_iter().zip(rects).filter_map(|((kind, number, _, _), rects)| {
             let (target, y, x) = places.find(kind, &number, page)?;
-            let rects: Vec<PageRect> = text.rects(start as i32, length as i32).into_iter().filter(|rect| rect.width > 0.0 && rect.height > 0.0).collect();
+            let rects: Vec<PageRect> = rects.into_iter().filter(|rect| rect.width > 0.0 && rect.height > 0.0).collect();
             // A caption does not lead to itself.
             let first = rects.first()?;
             let itself = target == page && match kind {

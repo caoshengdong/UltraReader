@@ -6,51 +6,8 @@ use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use crate::document::{Document, Page, Pdfium, pdfium};
+use crate::kinds::{Answer, Field, FieldKind};
 use crate::sys;
-use crate::PageRect;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FieldKind {
-    Text,
-    Check,
-    /// One of several, of which one is chosen.
-    Radio,
-    /// A list that drops down. With `editable` it takes other text too.
-    Choice,
-    List,
-}
-
-/// A field where it lies on its page. One that is on several pages is several of these.
-#[derive(Clone, Debug)]
-pub struct Field {
-    /// Names it on its page, for as long as the file stays the same.
-    pub index: i32,
-    pub kind: FieldKind,
-    /// In 0..1 of the page as it is shown.
-    pub rect: PageRect,
-    /// What the form says that it is for, else its name.
-    pub label: String,
-    pub value: String,
-    pub options: Vec<String>,
-    /// The places of the chosen ones in `options`.
-    pub chosen: Vec<usize>,
-    pub checked: bool,
-    pub multiline: bool,
-    pub secret: bool,
-    pub editable: bool,
-    /// Several of `options` may be chosen.
-    pub several: bool,
-    /// The most letters it takes, or 0.
-    pub most: u32,
-}
-
-/// What is filled into a field.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Answer {
-    Text(String),
-    Checked(bool),
-    Chosen(Vec<usize>),
-}
 
 /// Closes the annotation, which stays on its page.
 struct Annotation<'a>(*mut sys::Annotation, &'a Page<'a>);

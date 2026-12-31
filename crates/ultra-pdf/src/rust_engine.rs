@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use pdfium_rs::crates::fxcrt::{FloatRect, PointF, Rect};
 use pdfium_rs::{Document, Page, Rotation, Target, Text};
 
-use crate::document::{MAX_LINKS, PAGE_UNITS, Viewport, image_size, until_zero, warm_up_pdf};
+use crate::common::{MAX_LINKS, PAGE_UNITS, Viewport, image_size, until_zero, warm_up_pdf};
 use crate::unicode::to_utf8;
 use crate::words::{Cut, LineBox, TOLERANCE, Words};
-use crate::{Image, PageLink, PagePoint, PageRect, PixelOrder, PlacedLink, TextMatch, TextSelection};
+use crate::{Image, OpenError, OpenFailure, PageLink, PagePoint, PageRect, PixelOrder, PlacedLink, TextMatch, TextSelection};
 
 /// How long a page may be drawn before PDFium draws it instead.
 const DRAWING_TIME: Duration = Duration::from_secs(8);
@@ -138,30 +138,55 @@ fn insert(set: &Mutex<HashSet<i32>>, page: i32) {
 }
 
 impl RustDocument {
+    #[cfg(any(feature = "pdfium", test))]
     pub fn open(path: &Path, password: &str) -> Option<Self> {
+        Self::try_open(path, password).ok()
+    }
+
+    /// The document, or why there is none.
+    pub fn try_open(path: &Path, password: &str) -> Result<Self, OpenError> {
+        let failed = |message: &str| OpenError { failure: OpenFailure::Failed, message: message.to_owned() };
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        let worker = Worker::current()?;
+        let worker = Worker::current().ok_or_else(|| failed("无法打开 PDF"))?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let (path, password) = (path.to_owned(), password.to_owned());
-        let pages = worker.ask(id, move |documents| {
-            let document = Document::open_with_password(path, &password).ok()?;
-            let pages = i32::try_from(document.page_count()).ok()?;
+        let opened = worker.ask(id, move |documents| {
+            let document = Document::open_with_password(path, &password).map_err(|error| match error {
+                pdfium_rs::Error::Password if password.is_empty() =>
+                    OpenError { failure: OpenFailure::PasswordMissing, message: "需要密码才能打开这个 PDF".to_owned() },
+                pdfium_rs::Error::Password =>
+                    OpenError { failure: OpenFailure::PasswordWrong, message: "密码不正确，请重新输入".to_owned() },
+                pdfium_rs::Error::Io(_) => failed("找不到文件，或文件无法读取"),
+                pdfium_rs::Error::Format => failed("文件不是有效的 PDF，或 PDF 已损坏"),
+                pdfium_rs::Error::Encryption => failed("PDF 的安全设置不受支持"),
+            })?;
+            let pages = i32::try_from(document.page_count()).map_err(|_| failed("无法打开 PDF"))?;
             documents.insert(id, Open { document, shown: None });
-            Some(pages)
-        })??;
-        Some(Self { worker, id, pages, undrawn: Mutex::default(), unread: Mutex::default() })
+            Ok(pages)
+        });
+        let pages = opened.ok_or_else(|| failed("无法打开 PDF"))??;
+        Ok(Self { worker, id, pages, undrawn: Mutex::default(), unread: Mutex::default() })
     }
 
     pub fn page_count(&self) -> i32 {
         self.pages
     }
 
+    /// What `read` makes of the document itself.
+    #[cfg(not(feature = "pdfium"))]
+    pub fn whole<T: Send + 'static>(&self, read: impl FnOnce(&Document) -> T + Send + 'static) -> Option<T> {
+        let id = self.id;
+        self.worker.ask(id, move |documents| documents.get(&id).map(|open| read(&open.document)))?
+    }
+
     /// Whether the text of a page may be asked for.
+    #[cfg(any(feature = "pdfium", test))]
     pub fn can_read(&self, page: i32) -> bool {
         (0..self.pages).contains(&page) && !contains(&self.unread, page)
     }
 
     /// Whether the engine draws a page as PDFium does.
+    #[cfg(feature = "pdfium")]
     pub fn can_draw(&self, page: i32) -> bool {
         if contains(&self.undrawn, page) {
             return false;
@@ -214,7 +239,7 @@ impl RustDocument {
         image?
     }
 
-    fn read<T: Send + 'static>(&self, page: i32, read: impl FnOnce(&RustText<'_>) -> T + Send + 'static) -> Option<T> {
+    pub fn read<T: Send + 'static>(&self, page: i32, read: impl FnOnce(&RustText<'_>) -> T + Send + 'static) -> Option<T> {
         let id = self.id;
         let answer = self.worker.ask(id, move |documents| {
             let shown = documents.get_mut(&id)?.page(page)?;
@@ -260,14 +285,15 @@ impl RustDocument {
 
 /// Whether PDFium shows something on a page that this engine does not: the fields of a form.
 fn needs_pdfium(page: &Page) -> bool {
-    page.inner().get_dict().get_array_for("Annots").is_some_and(|annotations| {
+    // Where there is no PDFium, the page without the fields is better than none.
+    cfg!(feature = "pdfium") && page.inner().get_dict().get_array_for("Annots").is_some_and(|annotations| {
         (0..annotations.size())
             .filter_map(|index| annotations.get_dict_at(index))
             .any(|annotation| annotation.get_byte_string_for("Subtype") == "Widget")
     })
 }
 
-struct RustText<'a> {
+pub(crate) struct RustText<'a> {
     page: &'a Page,
     text: &'a Text,
 }
@@ -382,6 +408,15 @@ impl Words for RustText<'_> {
     fn line_box(&self, index: i32) -> Option<LineBox> {
         let area = self.text.inner().get_loose_char_box(usize::try_from(index).ok()?)?;
         Some(LineBox { left: area.left, bottom: area.bottom, right: area.right, top: area.top })
+    }
+
+    fn shown(&self, area: &LineBox) -> PageRect {
+        self.rect(&FloatRect { left: area.left, bottom: area.bottom, right: area.right, top: area.top })
+    }
+
+    fn font(&self, index: i32) -> (String, i32) {
+        let found = usize::try_from(index).ok().and_then(|index| self.text.inner().get_font_info(index));
+        found.map(|(name, flags)| (String::from_utf8_lossy(name.as_bytes()).into_owned(), flags as i32)).unwrap_or_default()
     }
 
     fn find(&self, wanted: &[u16]) -> Vec<(i32, i32)> {

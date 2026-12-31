@@ -70,8 +70,8 @@ const SERIF_TC: &[&str] = &["Songti TC", "Noto Serif CJK TC", "Source Han Serif 
 const SERIF_JP: &[&str] = &["Hiragino Mincho ProN", "Noto Serif CJK JP", "Source Han Serif", "Source Han Serif JP", "IPAMincho"];
 const SERIF_KR: &[&str] = &["AppleMyungjo", "Noto Serif CJK KR", "Source Han Serif K", "Source Han Serif KR", "NanumMyeongjo"];
 const SANS_LATIN: &[&str] = &["Helvetica Neue", "Inter", "Noto Sans", "DejaVu Sans", "Liberation Sans"];
-const SANS_SC: &[&str] = &["PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei"];
-const SANS_TC: &[&str] = &["PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC"];
+const SANS_SC: &[&str] = &["PingFang SC", ".PingFang UI SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei"];
+const SANS_TC: &[&str] = &["PingFang TC", ".PingFang UI TC", "Noto Sans CJK TC", "Source Han Sans TC"];
 const SANS_JP: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Source Han Sans", "Source Han Sans JP", "IPAGothic"];
 const SANS_KR: &[&str] = &["Apple SD Gothic Neo", "Noto Sans CJK KR", "Source Han Sans K", "Source Han Sans KR", "NanumGothic"];
 const MONO: &[&str] = &["Menlo", "SF Mono", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"];
@@ -111,6 +111,9 @@ pub(crate) struct Face {
     outlines: RwLock<HashMap<u16, Option<Arc<Outline>>>>,
     /// The face has pictures for glyphs: an emoji font.
     pub pictures: bool,
+    /// The same font as the system has it, which draws the outlines where the file is not understood.
+    #[cfg(target_vendor = "apple")]
+    system: Option<crate::system_font::SystemFont>,
     bitmaps: RwLock<Bitmaps>,
 }
 
@@ -185,6 +188,8 @@ impl Face {
         let hyphen = advance('-').or_else(|| advance('\u{2010}'));
         let space = advance(' ').map(|(_, width)| width).filter(|width| *width > 0.05).unwrap_or(0.28);
         let pictures = hb.tables().sbix.is_some() || hb.tables().cbdt.is_some();
+        #[cfg(target_vendor = "apple")]
+        let system = Self::of_the_system(&hb, &family, weight.is_some_and(|weight| weight >= 600.0), upem);
         Some(Self {
             family,
             hb,
@@ -197,8 +202,21 @@ impl Face {
             space,
             outlines: RwLock::default(),
             pictures,
+            #[cfg(target_vendor = "apple")]
+            system,
             bitmaps: RwLock::default(),
         })
+    }
+
+    /// The Chinese font of Apple's newer systems, whose outlines are in a table only the system reads.
+    #[cfg(target_vendor = "apple")]
+    fn of_the_system(hb: &rustybuzz::Face, family: &str, bold: bool, upem: f32) -> Option<crate::system_font::SystemFont> {
+        hb.raw_face().table(ttf_parser::Tag::from_bytes(b"hvgl"))?;
+        let region = family.strip_prefix(".PingFang UI ").or_else(|| family.strip_prefix("PingFang "))?;
+        let name = format!("PingFang{region}-{}", if bold { "Semibold" } else { "Regular" });
+        // Its glyphs are asked for by the numbers they have in the file: both have to be the same font.
+        crate::system_font::SystemFont::named(&name, upem)
+            .filter(|font| ['一', '的', '。', 'a'].into_iter().all(|c| font.glyph(c) == hb.glyph_index(c).map(|glyph| glyph.0)))
     }
 
     /// The picture of a glyph for type of `size` pixels, where the face has one.
@@ -246,8 +264,10 @@ impl Face {
         let outline = self
             .hb
             .outline_glyph(ttf_parser::GlyphId(glyph), &mut builder)
-            .and_then(|_| builder.0.finish())
-            .map(|path| Arc::new(Outline { path }));
+            .and_then(|_| builder.0.finish());
+        #[cfg(target_vendor = "apple")]
+        let outline = outline.or_else(|| self.system.as_ref()?.outline(glyph));
+        let outline = outline.map(|path| Arc::new(Outline { path }));
         self.outlines.write().unwrap_or_else(|e| e.into_inner()).insert(glyph, outline.clone());
         outline
     }
@@ -382,7 +402,14 @@ pub(crate) fn fonts() -> &'static Fonts {
 impl Fonts {
     fn load() -> Self {
         let mut db = fontdb::Database::new();
+        #[cfg(not(target_os = "ios"))]
         db.load_system_fonts();
+        #[cfg(target_os = "ios")]
+        {
+            let (folders, files) = crate::system_font::phone_fonts();
+            folders.iter().for_each(|folder| db.load_fonts_dir(folder));
+            files.iter().for_each(|file| { let _ = db.load_font_file(file); });
+        }
         // What `load_system_fonts` leaves out on some systems; a directory read twice costs
         // nothing, its files are skipped.
         let known = |db: &fontdb::Database, name: &str| db.faces().any(|face| face.families.iter().any(|f| f.0 == name));

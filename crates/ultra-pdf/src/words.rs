@@ -1,6 +1,6 @@
 //! What the interface asks of the text of a page, whichever engine reads it.
 
-use crate::document::greater;
+use crate::common::greater;
 use crate::unicode::to_utf8;
 use crate::{PagePoint, PageRect, TextMatch, TextSelection};
 
@@ -58,6 +58,10 @@ pub(crate) trait Words {
     /// The character at a point in the page's own measure, or a negative number.
     fn index_at(&self, x: f64, y: f64) -> i32;
     fn line_box(&self, index: i32) -> Option<LineBox>;
+    /// Where an area of the page's own measure is on the page as it is shown.
+    fn shown(&self, area: &LineBox) -> PageRect;
+    /// The name of the font of a character and its flags, as the file tells them.
+    fn font(&self, index: i32) -> (String, i32);
     /// The first character and the length of every place where `wanted` is, whatever its case.
     fn find(&self, wanted: &[u16]) -> Vec<(i32, i32)>;
 

@@ -10,11 +10,24 @@ use nsh_core::prelude::*;
 
 use ultra_pdf::{OpenFailure, shared as pdf};
 
+#[cfg(target_os = "ios")]
+use no_camera::*;
+#[cfg(target_os = "ios")]
+use phone::speech as system_voice;
+#[cfg(not(target_os = "ios"))]
+use speech_program as system_voice;
+
 mod books;
+#[cfg(target_os = "ios")]
+mod no_camera;
 mod print;
 mod shelf;
 mod source;
+#[cfg(target_os = "ios")]
+mod phone;
 mod speech;
+#[cfg(not(target_os = "ios"))]
+mod speech_program;
 mod voices;
 mod sync;
 mod words;
@@ -64,6 +77,7 @@ unsafe extern "C" {
     fn ultra_gesture_size() -> usize;
 }
 
+#[cfg(not(target_os = "ios"))]
 unsafe extern "C" {
     fn ultra_image_free(image: *mut RawImage);
     fn ultra_gesture_start(palm: *const c_char, landmark: *const c_char,
@@ -246,7 +260,7 @@ static DRAWING: Mutex<Vec<PageKey>> = Mutex::new(Vec::new());
 static DRAWN: Condvar = Condvar::new();
 static DOCUMENT: AtomicU64 = AtomicU64::new(0);
 /// Thumbnails are small: this is a few pages at the size of the window, or one on a large screen.
-const PAGE_CACHE_BYTES: usize = 320 << 20;
+const PAGE_CACHE_BYTES: usize = if cfg!(target_os = "ios") { 72 << 20 } else { 320 << 20 };
 
 fn cached_page(key: &PageKey) -> Option<RenderedPage> {
     let mut pages = PAGES.lock().unwrap();
@@ -558,8 +572,17 @@ impl Pdf {
 
     /// Shows the system's folder dialog. Returns the chosen path, or an empty text.
     pub async fn pick_folder(title: String) -> Result<String, String> {
-        let picked = pick_paths(OpenDialog::folders().title(title)).await?;
-        Ok(picked.into_iter().flatten().next().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
+        #[cfg(target_os = "ios")]
+        {
+            // The system's own screen says what is chosen there. The answer is no path but what leads back to the folder.
+            drop(title);
+            phone::folder::pick().await
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let picked = pick_paths(OpenDialog::folders().title(title)).await?;
+            Ok(picked.into_iter().flatten().next().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default())
+        }
     }
 
     /// Reads a page of an OPDS catalog. Returns JSON, `{title, next, search, searchDescription,
@@ -589,6 +612,21 @@ impl Pdf {
             let bytes = STANDARD.decode(content).map_err(|error| error.to_string())?;
             shelf::keep(std::path::Path::new(&folder), &name, &extension, &bytes).map(|path| path.to_string_lossy().into_owned())
         }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns the folder a phone keeps its books in, which its app for files shows too. It is made
+    /// where there is none.
+    pub async fn own_folder() -> Result<String, String> {
+        blocking(|| {
+            let folder = PathBuf::from(std::env::var("HOME").map_err(|error| error.to_string())?).join("Documents");
+            std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+            Ok(folder.to_string_lossy().into_owned())
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// Deletes the file of a book in the folder a phone keeps its books in.
+    pub async fn remove_book(folder: String, path: String) -> Result<(), String> {
+        blocking(move || shelf::remove(std::path::Path::new(&folder), std::path::Path::new(&path))).await.map_err(|error| error.to_string())?
     }
 
     /// Opens a PDF as `open` does, but with its text set anew like that of a book. The answer also
@@ -958,18 +996,37 @@ pub struct Speech;
 impl Speech {
     /// Returns the voices of the system as JSON: `[{name, language}]`.
     pub async fn voices() -> Result<String, String> {
-        blocking(speech::voices).await.map_err(|error| error.to_string())
+        blocking(system_voice::voices).await.map_err(|error| error.to_string())
     }
 
     /// Says a text and answers when it is over: `true` when it was said to its end, `false` when
     /// it was stopped. An empty `voice` leaves the choice to the system; `language` is as `zh`.
     pub async fn speak(text: String, voice: String, language: String, rate: f64) -> Result<bool, String> {
-        blocking(move || speech::speak(&text, &voice, &language, rate)).await.map_err(|error| error.to_string())?
+        blocking(move || system_voice::speak(&text, &voice, &language, rate)).await.map_err(|error| error.to_string())?
     }
 
     /// Ends what is being said.
     pub async fn stop() -> Result<(), String> {
-        blocking(speech::stop).await.map_err(|error| error.to_string())
+        blocking(system_voice::stop).await.map_err(|error| error.to_string())
+    }
+
+    /// Tells the lock screen and the headphones of a phone what is read aloud: `{title, author, chapter,
+    /// cover, playing}` as JSON, or an empty text once nothing is. A computer has no such place.
+    pub async fn show(what: String) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        phone::player::show(what);
+        #[cfg(not(target_os = "ios"))]
+        drop(what);
+        Ok(())
+    }
+
+    /// Waits for what is asked for there: `play`, `pause`, `toggle`, `next`, `previous`, `interrupted`
+    /// or `resume`. A computer answers with an empty text at once: nothing is ever asked for there.
+    pub async fn asked() -> Result<String, String> {
+        #[cfg(target_os = "ios")]
+        return phone::player::COMMANDS.next().await.map(str::to_owned);
+        #[cfg(not(target_os = "ios"))]
+        Ok(String::new())
     }
 
     /// Where a sentence that a service said before is kept, or an empty text.
@@ -1053,7 +1110,7 @@ fn data_home() -> PathBuf {
         return PathBuf::from(place);
     }
     let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
-    if cfg!(target_os = "macos") {
+    if cfg!(target_vendor = "apple") {
         home.join("Library/Application Support")
     } else {
         std::env::var("XDG_DATA_HOME").ok().filter(|path| !path.is_empty())

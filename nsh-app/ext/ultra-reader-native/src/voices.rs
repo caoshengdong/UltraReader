@@ -104,7 +104,7 @@ pub fn key(service: &str) -> Result<String, String> {
     store::get(service)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 mod store {
     use security_framework::passwords;
 
@@ -131,7 +131,7 @@ mod store {
 
 /// The Secret Service, through the program that comes with libsecret. The key goes through its input:
 /// what stands in a command line can be read by other programs.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 mod store {
     use std::io::Write as _;
     use std::process::{Command, Stdio};

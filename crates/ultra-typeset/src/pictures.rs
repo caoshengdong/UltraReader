@@ -45,7 +45,10 @@ fn svg_fonts() -> Arc<resvg::usvg::fontdb::Database> {
     FONTS
         .get_or_init(|| {
             let mut db = resvg::usvg::fontdb::Database::new();
+            #[cfg(not(target_os = "ios"))]
             db.load_system_fonts();
+            #[cfg(target_os = "ios")]
+            crate::system_font::phone_fonts().0.iter().for_each(|folder| db.load_fonts_dir(folder));
             for (generic, names) in [
                 ("serif", ["Georgia", "Times New Roman", "Noto Serif", "DejaVu Serif"]),
                 ("sans", ["Helvetica Neue", "Helvetica", "Noto Sans", "DejaVu Sans"]),
