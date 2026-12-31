@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import type { LayoutTreeNode } from "nsh/test";
 import { fixturePath, fixtureUri, headless, openFixture, picking } from "./src/test-support";
 
 headless("two pages lie side by side, with or without a cover", async () => {
@@ -47,6 +48,16 @@ headless("a page shows once it is drawn, at every zoom and after a turn", async 
   await app.keyboard.press("n");
   await app.wait(50);
   await app.waitUntil(() => drawn(2));
+});
+
+headless("a page that is not drawn has no picture", async () => {
+  const app = await open("./src/test-page.tsx", { width: 400, height: 400, platform: "linux" });
+  // No document has this page, so it stays as every page is before it is drawn.
+  await app.waitFor("text:failed");
+  const types = (nodes: LayoutTreeNode[]): string[] => nodes.flatMap((node) => [node.type, ...types(node.children)]);
+  expect(app.count("id:page")).toBe(1);
+  // A picture without a source counts as one that failed to load.
+  expect(types(app.layoutTree())).not.toContain("image");
 });
 
 headless("switching to continuous scrolling keeps the page", async () => {

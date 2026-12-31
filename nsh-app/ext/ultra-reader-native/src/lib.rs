@@ -314,7 +314,9 @@ pub enum PageImageEvent {
 /// showing what it showed while the page is drawn anew, at another size for example.
 #[component]
 pub fn PageImage(props: PageImageProps, cx: Scope<PageImageEvent>) -> impl IntoElement {
-    let shown = signal(ImageSrc::from(""));
+    // Nothing until the page is drawn for the first time: a picture without a source is one that
+    // failed to load, and is logged as such.
+    let shown = signal(None::<ImageSrc>);
     effect(move || {
         props.version.get();
         let key = page_key(props.page.get(), props.width.get(), props.height.get(), props.rotation.get(),
@@ -323,7 +325,7 @@ pub fn PageImage(props: PageImageProps, cx: Scope<PageImageEvent>) -> impl IntoE
         spawn(async move {
             match blocking(move || rendered_page(key)).await {
                 Ok(Ok(page)) => {
-                    shown.set(page.source);
+                    shown.set(Some(page.source));
                     cx.emit(PageImageEvent::Load(page.width, page.height));
                 }
                 Ok(Err(message)) => cx.emit(PageImageEvent::Error(message.into())),
@@ -331,7 +333,10 @@ pub fn PageImage(props: PageImageProps, cx: Scope<PageImageEvent>) -> impl IntoE
             }
         });
     });
-    view().child(image(move || shown.get()).absolute().inset_0())
+    view().child(when(
+        move || shown.get().is_some(),
+        move || image(move || shown.get().unwrap_or_else(|| ImageSrc::from(""))).absolute().inset_0(),
+    ))
 }
 
 /// Documents and their pages: PDFs through PDFium (the `ultra-pdf` package calls it), books

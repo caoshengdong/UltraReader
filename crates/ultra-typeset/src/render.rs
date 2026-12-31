@@ -111,7 +111,24 @@ struct Job {
     mask: Arc<Mask>,
     x: i32,
     y: i32,
-    color: [u8; 3],
+    link: bool,
+}
+
+/// How much darker the edges of dark letters get. Coverage alone draws a thin stroke that falls
+/// between two rows of pixels as two rows of light grey, and small type looks faint and out of
+/// focus. Skia, which draws the text of Chrome, does the same by 0.5; the text of macOS is heavier.
+const CONTRAST: f32 = 0.75;
+
+/// What a pixel takes of a color, by how much of it a letter covers. Light letters on a dark page
+/// look heavy as they are, and get little of it.
+fn contrast_table(color: [u8; 3]) -> [u8; 256] {
+    let linear = |channel: u8| (channel as f32 / 255.0).powf(2.2);
+    let luminance = 0.2126 * linear(color[0]) + 0.7152 * linear(color[1]) + 0.0722 * linear(color[2]);
+    let contrast = CONTRAST * (1.0 - luminance);
+    std::array::from_fn(|cover| {
+        let cover = cover as f32 / 255.0;
+        ((cover + (1.0 - cover) * contrast * cover) * 255.0).round() as u8
+    })
 }
 
 /// A rectangle of whole pixels in one color.
@@ -326,9 +343,11 @@ fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, 
         .filter_map(|wanted| {
             let face = faces.get(wanted.key.face as usize)?;
             let mask = cache.get(wanted.key, face)?;
-            Some(Job { x: wanted.x + mask.left, y: wanted.y + mask.top, mask, color: if wanted.link { colors.link } else { colors.ink } })
+            Some(Job { x: wanted.x + mask.left, y: wanted.y + mask.top, mask, link: wanted.link })
         })
         .collect();
+
+    let (ink_table, link_table) = (contrast_table(colors.ink), contrast_table(colors.link));
 
     // The page in bands of rows, each drawn by one thread.
     let band = 96usize;
@@ -358,12 +377,13 @@ fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, 
             }
             let y0 = job.y.max(first_row);
             let y1 = (job.y + mask.height as i32).min(first_row + row_count);
-            let [r, g, b] = job.color.map(|channel| channel as u32);
+            let (color, table) = if job.link { (colors.link, &link_table) } else { (colors.ink, &ink_table) };
+            let [r, g, b] = color.map(|channel| channel as u32);
             for y in y0..y1 {
                 let cover = &mask.cover[(y - job.y) as usize * mask.width as usize..][(x0 - job.x) as usize..(x1 - job.x) as usize];
                 let row = &mut rows[(y - first_row) as usize * stride..][x0 as usize * 4..x1 as usize * 4];
                 for (pixel, cover) in row.as_chunks_mut::<4>().0.iter_mut().zip(cover) {
-                    let a = *cover as u32;
+                    let a = table[*cover as usize] as u32;
                     if a == 0 {
                         continue;
                     }
@@ -389,4 +409,21 @@ fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, 
         pictures::draw(out, width, height, x, y, w, h, &bitmap.picture, crop, 1.0);
     }
     fill_bars(out, width, height, &over);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_edges_of_dark_letters_are_darkened() {
+        let dark = contrast_table([24, 24, 26]);
+        let light = contrast_table([255, 255, 255]);
+        for table in [&dark, &light] {
+            assert_eq!((table[0], table[255]), (0, 255));
+            assert!(table.is_sorted());
+        }
+        assert!(dark[128] > 165 && dark[128] < 180, "{}", dark[128]);
+        assert!(light.iter().enumerate().all(|(cover, drawn)| cover == *drawn as usize));
+    }
 }
