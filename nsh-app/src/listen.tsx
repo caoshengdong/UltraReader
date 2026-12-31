@@ -13,7 +13,7 @@ import {
 } from "./speech";
 import { documentPath, documentTitle, pages, readerSize, speech, SPEECH_BAR_HEIGHT } from "./store";
 import { spokenLanguage, voiceChoice, voiceName } from "./voice-choice";
-import { SERVICES } from "./voices";
+import { OTHER_ADDRESS, SERVICES } from "./voices";
 import type { ServiceId } from "./voices";
 
 /** The player over the whole window. */
@@ -213,7 +213,7 @@ function Field(props: { label: string; children?: ViewProps["children"] }) {
 
 /** Where the voice is chosen, and where a service gets its key. */
 export function VoicesDialog() {
-  const { chosen, draft, key, hasKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget } = voiceChoice(() => voicesOpen.set(false));
+  const { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget } = voiceChoice(() => voicesOpen.set(false));
   effect(() => {
     if (voicesOpen())
       queueMicrotask(begin);
@@ -256,6 +256,7 @@ export function VoicesDialog() {
                 onChange={({ value }) => key.set(value)}
               />
             </Field>
+            <If when={losesKey()}><Caption>{t(OTHER_ADDRESS)}</Caption></If>
           </If>
           <If when={chosen() !== "azure"}>
             <Field label={t("模型")}>

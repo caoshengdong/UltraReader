@@ -156,7 +156,18 @@ fn expect_layout(typeset: &str) {
     }
 }
 
+/// While another document takes the place of the one before, neither is shown: what reads its text must know.
 fn open_file(source: &str, password: &str) -> Result<String, String> {
+    let before = std::mem::take(&mut *SHOWN.lock().unwrap());
+    let opened = open_shown(source, password);
+    let mut shown = SHOWN.lock().unwrap();
+    if shown.is_empty() {
+        *shown = before;
+    }
+    opened
+}
+
+fn open_shown(source: &str, password: &str) -> Result<String, String> {
     if !is_pdf(source) && books::reads(source) {
         let book = books::open(source)?;
         forget_pages();
@@ -761,6 +772,7 @@ impl Pdf {
     /// Closes the current document.
     pub async fn shutdown() -> Result<(), String> {
         blocking(|| {
+            SHOWN.lock().unwrap().clear();
             books::close();
             pdf::close();
             Ok(())
@@ -873,6 +885,7 @@ impl Pdf {
     /// Closes the open document, when the reader closed its last tab.
     pub async fn close() -> Result<(), String> {
         blocking(|| {
+            SHOWN.lock().unwrap().clear();
             forget_pages();
             books::close();
             pdf::close();

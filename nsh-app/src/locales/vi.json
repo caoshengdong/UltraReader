@@ -1006,5 +1006,8 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Dung lượng đĩa còn lại dưới 5 GB. Không ghi hình",
   "无法开始录制": "Không thể bắt đầu ghi hình",
   "录制中断：视频无法写入": "Ghi hình bị gián đoạn: không thể ghi video",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Dung lượng đĩa còn lại dưới 5 GB. Đã dừng ghi hình",
+  "你在这台服务器上的贡献已经到了上限，先撤回一些，或等管理者看过之后再试": "Bạn đã đạt giới hạn đóng góp trên máy chủ này. Hãy rút lại bớt, hoặc thử lại sau khi người quản lý đã xem qua",
+  "服务器的管理者看过这份内容，没有收下。": "Người quản lý máy chủ đã xem nội dung này và không nhận.",
+  "换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。": "Địa chỉ đã thay đổi: khóa đã lưu không được gửi đến địa chỉ mới. Hãy nhập lại nếu cần; khóa cũ sẽ bị quên sau khi bạn xác nhận."
 }

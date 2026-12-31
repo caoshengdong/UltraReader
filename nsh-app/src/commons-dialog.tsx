@@ -68,16 +68,20 @@ export function commonsChoice() {
     await takeBack(gift);
     toast({ id: "commons", title: t("已撤回"), kind: "success", timeout: 2500 });
   });
-  return { address, offer, found, draft, nothing, busy, failure, begin, look, take, send, back };
+  return { address, offer, found, draft, nothing, busy, failure, begin, redraw, look, take, send, back };
 }
 
 export function CommonsDialog() {
-  const { address, offer, found, draft, nothing, busy, failure, begin, look, take, send, back } = commonsChoice();
+  const { address, offer, found, draft, nothing, busy, failure, begin, redraw, look, take, send, back } = commonsChoice();
   effect(() => {
-    if (!commonsOpen())
-      return;
+    if (commonsOpen())
+      queueMicrotask(begin);
+  });
+  // The book may be read meanwhile. What the reader has typed and found stays.
+  effect(() => {
     void known();
-    queueMicrotask(begin);
+    if (commonsOpen())
+      queueMicrotask(redraw);
   });
   return (
     <Dialog

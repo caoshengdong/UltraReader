@@ -243,6 +243,9 @@ export async function readParts(wanted: number[]) {
     stop.abort();
   }
   const take = async (part: number, text: string) => {
+    // The reader may have had it forgotten meanwhile.
+    if (stop.signal.aborted)
+      return false;
     const kept = parse<{ kept: number; dropped: number; about: Known }>(await Knowledge.answer(id, part, text, model));
     if (!kept)
       return false;
@@ -297,7 +300,7 @@ export async function readParts(wanted: number[]) {
   });
   // Its own page shows it anyway, and the notice would lie over it.
   const isSeen = host.isShown() && theDocument() === id;
-  if (ended && !isSeen && ended.state !== "pausing" && broken === "" && failed.length === 0)
+  if (ended && !isSeen && !stop.signal.aborted && ended.state !== "pausing" && broken === "" && failed.length === 0)
     toast({ id: "knowledge", title: t("读完了《{0}》", ended.title), description: t("找到 {0} 项、{1} 条关系", latest.entities, latest.relations), kind: "success", timeout: 4000 });
 }
 
@@ -345,6 +348,9 @@ export async function uniteEntities(one: string, other: string) {
 }
 
 export async function forgetKnowledge() {
+  // What is being read of it would only fill it again.
+  if (reading()?.id === theDocument())
+    stopping?.abort();
   await Knowledge.forget(theDocument());
   batch(() => {
     known.set(null);

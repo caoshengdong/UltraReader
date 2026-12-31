@@ -1006,5 +1006,8 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Diskte 5 GB'tan az boş alan var. Kayıt yapılmadı",
   "无法开始录制": "Kayıt başlatılamıyor",
   "录制中断：视频无法写入": "Kayıt kesildi: video yazılamıyor",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Diskte 5 GB'tan az boş alan var. Kayıt durduruldu",
+  "你在这台服务器上的贡献已经到了上限，先撤回一些，或等管理者看过之后再试": "Bu sunucudaki katkı sınırınıza ulaştınız. Bazılarını geri çekin veya sunucuyu işletenler inceledikten sonra yeniden deneyin",
+  "服务器的管理者看过这份内容，没有收下。": "Sunucuyu işletenler bu içeriği inceledi ve kabul etmedi.",
+  "换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。": "Adres değişti: kayıtlı anahtar yeni adrese gönderilmez. Gerekiyorsa yeniden girin; onayladığınızda eskisi unutulur."
 }

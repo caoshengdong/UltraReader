@@ -1,10 +1,12 @@
 //! The server readers give their findings to. It has no accounts: whoever gives something gets a
 //! secret to take it back with. Nothing is handed out before someone looked at it, unless the
-//! server is told otherwise. Addresses are held in memory for an hour, to count, and are written nowhere.
+//! server is told otherwise. Addresses are held in memory for an hour, to count. What stands for one
+//! after that is a number that means nothing without this run of the program. Neither is written anywhere.
 
 pub mod shelf;
 
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,7 +20,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use shelf::{Book, Given, Shelf, State};
+use shelf::{Book, Given, Giver, Shelf, State};
 use tokio::sync::Semaphore;
 use ultra_ontology::share::Contribution;
 
@@ -44,15 +46,18 @@ struct App {
     shelf: Mutex<Shelf>,
     settings: Settings,
     seen: Mutex<HashMap<IpAddr, Vec<Instant>>>,
+    /// Makes numbers of addresses, others with every start.
+    numbers: RandomState,
     /// Few are taken in at a time, for each may be large, and few are joined or searched.
-    coming: Semaphore,
-    working: Semaphore,
+    /// Whoever computes something holds its place until that is done, also when nobody waits for it any more.
+    coming: Arc<Semaphore>,
+    working: Arc<Semaphore>,
 }
 
-/// What one sender is counted by. Everyone with IPv6 has more addresses than could be counted.
+/// What one sender is counted by. A home with IPv6 has more addresses than could be counted, mostly those of a /56.
 fn sender(address: IpAddr) -> IpAddr {
     match address.to_canonical() {
-        IpAddr::V6(address) => IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & !u128::from(u64::MAX))),
+        IpAddr::V6(address) => IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & !(u128::MAX >> 56))),
         address => address,
     }
 }
@@ -116,23 +121,32 @@ async fn give(Shared(app): Shared<Arc<App>>, request: Request) -> Response {
     if !app.may_give(address(&app, request.extensions(), request.headers())) {
         return no(StatusCode::TOO_MANY_REQUESTS, "too_often");
     }
-    let Ok(_turn) = app.coming.acquire().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
+    let hash = request.headers().get("x-secret-sha256").and_then(|value| value.to_str().ok()).map(str::to_owned);
+    if hash.as_ref().is_some_and(|hash| hash.len() != 64 || !hash.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))) {
+        return no(StatusCode::BAD_REQUEST, "format");
+    }
+    let from = address(&app, request.extensions(), request.headers()).map(|from| app.numbers.hash_one(sender(from)));
+    let Ok(turn) = app.coming.clone().acquire_owned().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
     let given: Contribution = match Json::from_request(request, &()).await {
         Ok(Json(given)) => given,
         Err(error) if error.status() == StatusCode::PAYLOAD_TOO_LARGE => return no(StatusCode::PAYLOAD_TOO_LARGE, "too_much"),
         Err(_) => return no(StatusCode::BAD_REQUEST, "format"),
     };
     let open = app.settings.open;
-    let checked = tokio::task::spawn_blocking(move || given.check().map(|()| given)).await;
+    let checked = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        given.check().map(|()| given)
+    }).await;
     let given = match checked {
         Ok(Ok(given)) => given,
         Ok(Err(refused)) => return no(StatusCode::UNPROCESSABLE_ENTITY, refused.name()),
         Err(error) => return failed(std::io::Error::other(error)),
     };
-    match app.shelf(move |shelf| shelf.take(given, open)).await.flatten() {
+    match app.shelf(move |shelf| shelf.take(given, open, Giver { from, hash })).await.flatten() {
         Ok(Given::New { id, secret, state }) => (StatusCode::CREATED, Json(json!({"id": id, "secret": secret, "state": state}))).into_response(),
-        Ok(Given::Known { id, state }) => Json(json!({"id": id, "state": state})).into_response(),
+        Ok(Given::Known { id, state, yours }) => Json(json!({"id": id, "state": state, "yours": yours})).into_response(),
         Ok(Given::Full) => no(StatusCode::INSUFFICIENT_STORAGE, "full"),
+        Ok(Given::Enough) => no(StatusCode::TOO_MANY_REQUESTS, "enough"),
         Err(error) => failed(error),
     }
 }
@@ -204,16 +218,20 @@ async fn book(Shared(app): Shared<Arc<App>>, Path(key): Path<String>, Query(want
     };
     let mut found = look().await;
     if matches!(found, Ok(Some(Book::Join(_)))) {
-        let Ok(_turn) = app.working.acquire().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
+        let Ok(turn) = app.working.clone().acquire_owned().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
         // Another one may have asked for the same while this one waited.
         found = look().await;
         if let Ok(Some(Book::Join(joining))) = found {
-            let joined = tokio::task::spawn_blocking(move || (joining.join(), joining)).await;
-            let Ok((Some(book), joining)) = joined else { return no(StatusCode::INTERNAL_SERVER_ERROR, "failed") };
-            let ready = book.clone();
-            return match app.shelf(move |shelf| shelf.joined(joining, &ready)).await {
-                Ok(()) => Json(&*book).into_response(),
-                Err(error) => failed(error),
+            // It is held ready even when whoever asked has gone: the next one need not wait for it.
+            let joined = tokio::task::spawn_blocking(move || {
+                let _turn = turn;
+                let book = joining.join()?;
+                app.shelf.lock().unwrap_or_else(|broken| broken.into_inner()).joined(joining, &book);
+                Some(book)
+            }).await;
+            return match joined {
+                Ok(Some(book)) => Json(&*book).into_response(),
+                _ => no(StatusCode::INTERNAL_SERVER_ERROR, "failed"),
             };
         }
     }
@@ -225,24 +243,28 @@ async fn book(Shared(app): Shared<Arc<App>>, Path(key): Path<String>, Query(want
 }
 
 async fn entities(Shared(app): Shared<Arc<App>>, Query(wanted): Query<Wanted>) -> Response {
-    let Ok(_turn) = app.working.acquire().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
+    let Ok(turn) = app.working.clone().acquire_owned().await else { return no(StatusCode::SERVICE_UNAVAILABLE, "failed") };
     let all = match app.shelf(|shelf| shelf.all()).await {
         Ok(all) => all,
         Err(error) => return failed(error),
     };
-    match tokio::task::spawn_blocking(move || shelf::entities(&all, &wanted.query, 100)).await {
+    match tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        shelf::entities(&all, &wanted.query, 100)
+    }).await {
         Ok(found) => Json(json!({"entities": found})).into_response(),
         Err(error) => failed(std::io::Error::other(error)),
     }
 }
 
 pub fn router(shelf: Shelf, settings: Settings) -> Router {
-    let app = Arc::new(App { shelf: Mutex::new(shelf), settings, seen: Mutex::default(), coming: Semaphore::new(16), working: Semaphore::new(2) });
+    let app = Arc::new(App { shelf: Mutex::new(shelf), settings, seen: Mutex::default(), numbers: RandomState::new(),
+        coming: Arc::new(Semaphore::new(16)), working: Arc::new(Semaphore::new(2)) });
     Router::new()
         .route("/v1/health", get(health))
         .route("/v1/contributions", post(give).get(pending))
         .route("/v1/contributions/{id}", get(look))
-        .route("/v1/contributions/{id}/withdraw", post(withdraw))
+        .route("/v1/contributions/{id}/withdraw", post(withdraw).layer(DefaultBodyLimit::max(1024)))
         .route("/v1/contributions/{id}/accept", post(|Shared(app): Shared<Arc<App>>, headers: HeaderMap, Path(id): Path<String>| judge(app, headers, id, State::Accepted)))
         .route("/v1/contributions/{id}/reject", post(|Shared(app): Shared<Arc<App>>, headers: HeaderMap, Path(id): Path<String>| judge(app, headers, id, State::Rejected)))
         .route("/v1/books", get(books))

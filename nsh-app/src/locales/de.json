@@ -1006,5 +1006,8 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Weniger als 5 GB freier Speicherplatz. Es wurde nichts aufgenommen",
   "无法开始录制": "Die Aufnahme kann nicht gestartet werden",
   "录制中断：视频无法写入": "Aufnahme unterbrochen: Das Video kann nicht geschrieben werden",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Weniger als 5 GB freier Speicherplatz. Die Aufnahme wurde beendet"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Weniger als 5 GB freier Speicherplatz. Die Aufnahme wurde beendet",
+  "你在这台服务器上的贡献已经到了上限，先撤回一些，或等管理者看过之后再试": "Du hast die Grenze für Beiträge auf diesem Server erreicht. Zieh einige zurück oder versuche es erneut, sobald die Betreiber sie geprüft haben",
+  "服务器的管理者看过这份内容，没有收下。": "Die Betreiber des Servers haben diesen Inhalt geprüft und nicht angenommen.",
+  "换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。": "Die Adresse hat sich geändert: Der gespeicherte Schlüssel wird nicht an die neue gesendet. Gib bei Bedarf einen neuen ein; der alte wird nach dem Bestätigen vergessen."
 }

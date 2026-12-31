@@ -1006,5 +1006,8 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Ruang disk tersisa kurang dari 5 GB. Tidak ada yang direkam",
   "无法开始录制": "Tidak dapat memulai perekaman",
   "录制中断：视频无法写入": "Perekaman terputus: video tidak dapat ditulis",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Ruang disk tersisa kurang dari 5 GB. Perekaman dihentikan",
+  "你在这台服务器上的贡献已经到了上限，先撤回一些，或等管理者看过之后再试": "Kontribusi Anda di server ini sudah mencapai batas. Tarik kembali sebagian, atau coba lagi setelah diperiksa pengelola server",
+  "服务器的管理者看过这份内容，没有收下。": "Pengelola server sudah memeriksa isi ini dan tidak menerimanya.",
+  "换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。": "Alamat berubah: kunci yang tersimpan tidak dikirim ke alamat baru. Isi lagi jika perlu; kunci lama dilupakan setelah Anda mengonfirmasi."
 }

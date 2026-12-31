@@ -204,14 +204,19 @@ headless("what was found is given without a word of the book, got by others and 
 headless("a contribution is sent and withdrawn", async () => {
   const server = "https://commons.test";
   const sent: string[] = [];
+  const hashes: string[] = [];
   const { network } = model();
   const app = await openChronicle({
     storage: { ...chosen, commons: JSON.stringify({ address: server }) },
     network: {
       ...network,
-      [`POST ${server}/v1/contributions`]: (request: { body?: string | null }) => {
+      [`POST ${server}/v1/contributions`]: (request: { body?: string | null; headers: Record<string, string> }) => {
         sent.push(request.body ?? "");
-        return sent.length === 1 ? { status: 429, body: JSON.stringify({ error: "too_often" }) } : { status: 201, body: JSON.stringify({ id: "one", secret: "mine", state: "pending" }) };
+        hashes.push(Object.entries(request.headers).find(([name]) => name.toLowerCase() === "x-secret-sha256")?.[1] ?? "");
+        // Refused, then taken with the answer lost on its way, then known.
+        return [
+          { status: 429, body: JSON.stringify({ error: "too_often" }) }, { status: 502, body: "" }, { body: JSON.stringify({ id: "one", state: "pending", yours: true }) },
+        ][sent.length - 1];
       },
       [`POST ${server}/v1/contributions/one/withdraw`]: (request: { body?: string | null }) => {
         sent.push(request.body ?? "");
@@ -228,12 +233,44 @@ headless("a contribution is sent and withdrawn", async () => {
   await app.press("按 CC0 公开贡献");
   await app.waitFor("贡献得太频繁，请过一小时再试");
   await app.press("按 CC0 公开贡献");
+  await app.waitFor("服务器的回答无法识别（502）");
+  expect(app.count("已贡献《楚汉纪事》")).toBe(0);
+  await app.press("按 CC0 公开贡献");
   await app.waitFor("已贡献《楚汉纪事》");
   expect(JSON.parse(sent[1]).licence).toBe("CC0-1.0");
   expect(sent[1].includes("quote")).toBe(false);
   await app.press("撤回");
   await app.waitUntil(() => app.count("已贡献《楚汉纪事》") === 0);
-  expect(JSON.parse(sent[2])).toEqual({ secret: "mine" });
+  // What takes it back was made here, and the server had only its hash. The one refused is done with.
+  const { secret } = JSON.parse(sent[3]) as { secret: string };
+  expect(crypto.createHash("sha256").update(secret).digest("hex")).toBe(hashes[2]);
+  expect(hashes[1]).toBe(hashes[2]);
+  expect(hashes[0] === hashes[1]).toBe(false);
+});
+
+headless("a book can be forgotten while it is read, and what is typed meanwhile stays", async () => {
+  const server = "https://commons.test";
+  // The second chapter and what goes across all are to be asked for again after a while.
+  const { asked, network } = model((_, turn) => turn === 2 || turn === 4 ? { status: 429, body: "{}", headers: { "retry-after": "2" } } : undefined);
+  const app = await openChronicle({ network });
+  await app.press("开始读…");
+  await app.press("开始读");
+  await app.waitUntil(() => app.count("id:entities") > 0 && asked.length === 2);
+  await app.press("贡献和获取…");
+  await app.waitFor("id:commons");
+  await app.type("服务器地址", server);
+  await app.waitUntil(() => asked.length === 4);
+  expect(app.value("服务器地址")).toBe(server);
+  await app.press("关闭");
+
+  await app.press("更多");
+  await app.chooseMenuItem("清除这本书的知识图谱…");
+  await app.press("清除");
+  await app.waitUntil(() => app.count("id:reading") === 0 && app.count("开始读…") > 0);
+  await app.wait(2500);
+  expect(asked.length).toBe(4);
+  expect((await app.parts()).parts.some((part) => part.read)).toBe(false);
+  expect(app.count("text:读完了《楚汉纪事》")).toBe(0);
 });
 
 headless("Claude is asked in its own way", async () => {

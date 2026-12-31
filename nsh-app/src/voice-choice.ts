@@ -32,6 +32,8 @@ export function voiceChoice(done: () => void) {
   const kept = signal(0);
   const service = () => chosen() === "system" ? undefined : serviceOf(chosen());
   const hasKey = () => isKept() && chosen() !== "system" && isVoiceKeyFor(chosen() as ServiceId, draft().address);
+  /** The key that is kept will be given up: it is for the address before. */
+  const losesKey = () => isKept() && chosen() !== "system" && !isVoiceKeyFor(chosen() as ServiceId, draft().address) && key().trim() === "";
   let shown = 0;
   const show = (id: "system" | ServiceId) => {
     const own = ++shown;
@@ -69,7 +71,10 @@ export function voiceChoice(done: () => void) {
   };
   const refresh = () => attempt(async () => {
     const id = chosen() as ServiceId;
+    const own = shown;
     const list = await voicesAt(id, draft(), await theKey(id));
+    if (own !== shown)
+      return;
     found.set(list);
     if (list.length > 0 && !list.some((voice) => voice.id === draft().voice))
       edit({ voice: list[0].id });
@@ -86,11 +91,14 @@ export function voiceChoice(done: () => void) {
     if (id === "system") {
       chooseSystem();
     } else {
-      if (serviceOf(id)!.needsKey && await theKey(id) === "")
+      // All of one moment: the fields may show another service before the key is there.
+      const settings = draft();
+      const mine = await theKey(id);
+      if (serviceOf(id)!.needsKey && mine === "")
         throw new Error(t("还没有填密钥"));
-      if (draft().voice === "")
+      if (settings.voice === "")
         throw new Error(t("还没有选声音"));
-      await chooseService(id, draft(), await theKey(id));
+      await chooseService(id, settings, mine);
     }
     done();
     restart();
@@ -107,5 +115,5 @@ export function voiceChoice(done: () => void) {
     kept.set(0);
     toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
   }, () => undefined);
-  return { chosen, draft, key, hasKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget };
+  return { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget };
 }

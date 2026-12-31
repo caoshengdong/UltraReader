@@ -5,6 +5,7 @@ import { t } from "./i18n";
 import { chooseModel, isKeyFor, MODEL_SERVICES, modelKeyOf, modelsAt, modelService, modelServiceOf, modelSettingsOf } from "./models";
 import type { ModelServiceId, ModelSettings } from "./models";
 import { errorText } from "./store";
+import { OTHER_ADDRESS } from "./voices";
 
 export const modelOpen = signal(false);
 
@@ -15,6 +16,8 @@ export function modelChoice(done: () => void) {
   const key = signal("");
   const isKept = signal(false);
   const hasKey = () => isKept() && isKeyFor(service(), draft().address);
+  /** The key that is kept will be given up: it is for the address before. */
+  const losesKey = () => isKept() && !isKeyFor(service(), draft().address) && key().trim() === "";
   const found = signal<string[]>([]);
   const busy = signal(false);
   const failure = signal("");
@@ -47,7 +50,11 @@ export function modelChoice(done: () => void) {
   };
   /** Asks the service for its models, which also shows that the key is right. */
   const refresh = () => attempt(async () => {
+    const own = shown;
     const list = await modelsAt(service(), draft(), await theKey());
+    // Another service may be shown by now.
+    if (own !== shown)
+      return;
     found.set(list);
     if (list.length === 0)
       throw new Error(service() === "ollama" ? t("Ollama 里还没有模型，请先下载一个") : t("这个服务没有列出模型，请手动填写名称"));
@@ -55,26 +62,28 @@ export function modelChoice(done: () => void) {
       edit({ model: list[0] });
   });
   const use = () => attempt(async () => {
-    const id = service();
+    // All of one moment: the fields may show another service before the answer comes.
+    const [id, own, settings] = [service(), shown, { address: draft().address.trim(), model: draft().model.trim() }];
+    const mine = await theKey();
     // A mistake shows here, and not in the middle of a book.
-    const list = await modelsAt(id, draft(), await theKey()).catch((error: unknown) => {
+    const list = await modelsAt(id, settings, mine).catch((error: unknown) => {
       if (id === "other")
         return [];
       throw error;
     });
-    if (list.length > 0)
+    if (list.length > 0 && own === shown)
       found.set(list);
-    if (draft().model.trim() === "")
+    if (settings.model === "")
       throw new Error(t("还没有选模型"));
-    await chooseModel(id, { address: draft().address.trim(), model: draft().model.trim() }, await theKey());
-    toast({ id: "model", title: t("已连接 {0}", t(modelServiceOf(id)!.name)), description: draft().model, kind: "success", timeout: 2500 });
+    await chooseModel(id, settings, mine);
+    toast({ id: "model", title: t("已连接 {0}", t(modelServiceOf(id)!.name)), description: settings.model, kind: "success", timeout: 2500 });
     done();
   });
   const offered = () => {
     const list = [...new Set([...(modelServiceOf(service())?.models ?? []), ...found()])];
     return (draft().model === "" || list.includes(draft().model) ? list : [draft().model, ...list]).map((value) => ({ value, label: value }));
   };
-  return { service, draft, key, hasKey, busy, failure, show, begin, edit, refresh, use, offered };
+  return { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered };
 }
 
 function Field(props: { label: string; children?: ViewProps["children"] }) {
@@ -83,7 +92,7 @@ function Field(props: { label: string; children?: ViewProps["children"] }) {
 
 /** The fields of the choice, for the dialog of a computer and the page of a phone. */
 export function ModelFields(props: { choice: ReturnType<typeof modelChoice> }) {
-  const { service, draft, key, hasKey, busy, failure, show, edit, refresh, offered } = props.choice;
+  const { service, draft, key, hasKey, losesKey, busy, failure, show, edit, refresh, offered } = props.choice;
   const about = () => modelServiceOf(service())?.about ?? "";
   return (
     <View class="gap-3" testID="models">
@@ -104,6 +113,7 @@ export function ModelFields(props: { choice: ReturnType<typeof modelChoice> }) {
             onChange={({ value }) => key.set(value)}
           />
         </Field>
+        <If when={losesKey()}><Caption>{t(OTHER_ADDRESS)}</Caption></If>
       </If>
       <Field label={t("模型")}>
         <View class="flex-row items-center gap-2">

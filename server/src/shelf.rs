@@ -68,11 +68,23 @@ pub struct Found {
 }
 
 pub enum Given {
-    New { id: String, secret: String, state: State },
-    /// The very same was given before.
-    Known { id: String, state: State },
+    /// The secret is told where the giver did not bring the hash of one.
+    New { id: String, secret: Option<String>, state: State },
+    /// The very same was given before. It is `yours` where the same secret takes it back.
+    Known { id: String, state: State, yours: bool },
     /// There is no room for more.
     Full,
+    /// There is no room for more of this giver.
+    Enough,
+}
+
+/// Who gives something.
+#[derive(Clone, Debug, Default)]
+pub struct Giver {
+    /// Stands for their address, and is held in memory only.
+    pub from: Option<u64>,
+    /// The hash of a secret they made themselves. They still have it when the answer gets lost.
+    pub hash: Option<String>,
 }
 
 /// How much is kept at most.
@@ -90,6 +102,8 @@ impl Default for Room {
     }
 }
 
+/// One giver has at most this part of the room.
+const SHARE: u64 = 8;
 /// Of one book at most so many are joined: the most complete ones.
 const MOST_JOINED: usize = 24;
 /// So many joined books are held ready.
@@ -99,6 +113,7 @@ struct Entry {
     about: About,
     secret: String,
     bytes: u64,
+    from: Option<u64>,
     /// Of an accepted one. What waits is only on the disk: it may never be wanted.
     content: Option<Arc<Contribution>>,
 }
@@ -112,8 +127,8 @@ pub struct Shelf {
     bytes: u64,
     entries: BTreeMap<String, Entry>,
     ready: VecDeque<(Wanted, Arc<Contribution>)>,
-    /// Counts the changes of what is handed out.
-    changes: u64,
+    /// Counts for every book the changes of what is handed out.
+    changes: HashMap<String, u64>,
 }
 
 /// A joined book, or what it is to be joined from. That takes a while and is done without the shelf.
@@ -156,7 +171,7 @@ fn about(id: &str, state: State, given: u64, one: &Contribution) -> About {
 impl Shelf {
     pub fn open(folder: &Path, room: Room) -> std::io::Result<Self> {
         std::fs::create_dir_all(folder)?;
-        let mut shelf = Self { folder: folder.to_owned(), room, bytes: 0, entries: BTreeMap::new(), ready: VecDeque::new(), changes: 0 };
+        let mut shelf = Self { folder: folder.to_owned(), room, bytes: 0, entries: BTreeMap::new(), ready: VecDeque::new(), changes: HashMap::new() };
         for entry in std::fs::read_dir(folder)? {
             let path = entry?.path();
             let (Some(id), true) = (path.file_stem().and_then(|name| name.to_str()), path.extension().is_some_and(|kind| kind == "json")) else { continue };
@@ -166,7 +181,7 @@ impl Shelf {
                     let content = (one.state == State::Accepted).then(|| Arc::new(one.contribution.clone()));
                     let about = about(id, one.state, one.given, &one.contribution);
                     shelf.bytes += bytes.len() as u64;
-                    shelf.entries.insert(id.to_owned(), Entry { about, secret: one.secret, bytes: bytes.len() as u64, content });
+                    shelf.entries.insert(id.to_owned(), Entry { about, secret: one.secret, bytes: bytes.len() as u64, from: None, content });
                 }
                 // One that is damaged must not keep the others from being had.
                 Err(error) => eprintln!("left out {}: {error}", path.display()),
@@ -187,55 +202,88 @@ impl Shelf {
         file.write_all(&bytes)?;
         file.sync_all()?;
         std::fs::rename(partial, self.file(id))?;
-        self.gone(id);
+        let from = self.gone(id);
         let about = about(id, state, given, &contribution);
         self.bytes += bytes.len() as u64;
-        let key = about.key.clone();
-        self.entries.insert(id.to_owned(), Entry { about, secret, bytes: bytes.len() as u64, content: (state == State::Accepted).then(|| Arc::new(contribution)) });
-        self.changed(&key);
+        if state == State::Accepted {
+            self.changed(&about.key);
+        }
+        self.entries.insert(id.to_owned(), Entry { about, secret, bytes: bytes.len() as u64, from, content: (state == State::Accepted).then(|| Arc::new(contribution)) });
         Ok(())
     }
 
-    fn gone(&mut self, id: &str) {
-        if let Some(entry) = self.entries.remove(id) {
-            self.bytes -= entry.bytes;
+    /// Takes it off the shelf, and tells who gave it.
+    fn gone(&mut self, id: &str) -> Option<u64> {
+        let entry = self.entries.remove(id)?;
+        self.bytes -= entry.bytes;
+        if entry.content.is_some() {
+            self.changed(&entry.about.key);
         }
+        entry.from
     }
 
     /// What is handed out of a book is another now.
     fn changed(&mut self, key: &str) {
-        self.changes += 1;
+        *self.changes.entry(key.to_owned()).or_default() += 1;
         self.ready.retain(|((other, _), _)| other != key);
     }
 
-    fn waiting(&self) -> usize {
-        self.entries.values().filter(|entry| entry.about.state == State::Pending).count()
+    fn changes(&self, key: &str) -> u64 {
+        self.changes.get(key).copied().unwrap_or_default()
+    }
+
+    /// How many wait to be looked at, and what they take. Where nobody looks, all count.
+    fn waiting<'a>(&'a self, open: bool, whose: impl Fn(&Entry) -> bool + 'a) -> (usize, u64) {
+        self.entries.values().filter(|entry| whose(entry) && (entry.about.state == State::Pending || (open && entry.about.state == State::Accepted)))
+            .fold((0, 0), |(count, bytes), entry| (count + 1, bytes + entry.bytes))
     }
 
     /// Takes what was checked before. `open` has it handed out at once.
-    pub fn take(&mut self, contribution: Contribution, open: bool) -> std::io::Result<Given> {
+    pub fn take(&mut self, contribution: Contribution, open: bool, giver: Giver) -> std::io::Result<Given> {
         let bytes = serde_json::to_vec(&contribution)?;
         let id = digest(&bytes)[..32].to_owned();
         if let Some(known) = self.entries.get(&id) {
-            return Ok(Given::Known { id, state: known.about.state });
+            return Ok(Given::Known { id, state: known.about.state, yours: giver.hash.is_some_and(|hash| hash == known.secret) });
         }
-        if self.bytes + bytes.len() as u64 > self.room.bytes || (!open && self.waiting() >= self.room.pending) {
+        let size = bytes.len() as u64;
+        if self.bytes + size > self.room.bytes || (!open && self.waiting(false, |_| true).0 >= self.room.pending) {
             return Ok(Given::Full);
         }
-        let mut random = [0u8; 24];
-        getrandom::fill(&mut random).map_err(std::io::Error::other)?;
-        let secret = hex(&random);
+        if giver.from.is_some() {
+            let (count, bytes) = self.waiting(open, |entry| entry.from == giver.from);
+            // One may always be given: a small room is not cut into parts nothing fits in.
+            if count > 0 && (bytes + size > self.room.bytes / SHARE || (!open && count >= (self.room.pending / SHARE as usize).max(2))) {
+                return Ok(Given::Enough);
+            }
+        }
+        let (secret, hash) = match giver.hash {
+            Some(hash) => (None, hash),
+            None => {
+                let mut random = [0u8; 24];
+                getrandom::fill(&mut random).map_err(std::io::Error::other)?;
+                let secret = hex(&random);
+                let hash = digest(secret.as_bytes());
+                (Some(secret), hash)
+            }
+        };
         let state = if open { State::Accepted } else { State::Pending };
-        self.keep(&id, state, now(), digest(secret.as_bytes()), contribution)?;
+        self.keep(&id, state, now(), hash, contribution)?;
+        if let Some(entry) = self.entries.get_mut(&id) {
+            entry.from = giver.from;
+        }
         Ok(Given::New { id, secret, state })
     }
 
     /// Takes something back. The answer does not tell whether the id or the secret was wrong.
     pub fn withdraw(&mut self, id: &str, secret: &str) -> std::io::Result<bool> {
-        let Some(key) = self.entries.get(id).filter(|one| one.secret == digest(secret.as_bytes())).map(|one| one.about.key.clone()) else { return Ok(false) };
+        let Some(one) = self.entries.get(id).filter(|one| one.secret == digest(secret.as_bytes())) else { return Ok(false) };
+        if one.about.state == State::Rejected {
+            // That it was refused stays known, or it could be given again and again. Which book it was of does not.
+            self.keep(id, State::Rejected, one.about.given, String::new(), Contribution::default())?;
+            return Ok(true);
+        }
         std::fs::remove_file(self.file(id))?;
         self.gone(id);
-        self.changed(&key);
         Ok(true)
     }
 
@@ -298,12 +346,12 @@ impl Shelf {
         }
         given.sort_by_key(|one| (one.book.file != file, std::cmp::Reverse(one.findings.claims.len())));
         given.truncate(MOST_JOINED);
-        Some(Book::Join(Joining { wanted, given, changes: self.changes }))
+        Some(Book::Join(Joining { given, changes: self.changes(key), wanted }))
     }
 
     /// Holds a joined book ready, unless something was given or taken back meanwhile.
     pub fn joined(&mut self, joining: Joining, book: &Arc<Contribution>) {
-        if joining.changes != self.changes || self.ready.iter().any(|(ready, _)| *ready == joining.wanted) {
+        if joining.changes != self.changes(&joining.wanted.0) || self.ready.iter().any(|(ready, _)| *ready == joining.wanted) {
             return;
         }
         self.ready.push_back((joining.wanted, book.clone()));

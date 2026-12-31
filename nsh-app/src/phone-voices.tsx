@@ -7,7 +7,7 @@ import { Glyph } from "./icons";
 import { panel } from "./phone";
 import { Sheet } from "./phone-sheet";
 import { spokenLanguage, voiceChoice } from "./voice-choice";
-import { SERVICES, source } from "./voices";
+import { OTHER_ADDRESS, SERVICES, source } from "./voices";
 import type { ServiceId } from "./voices";
 
 /** Whose voice reads aloud on a phone: one of the system, or one of a service the reader has a key for. */
@@ -70,7 +70,7 @@ export function Act(props: { label: string; primary?: boolean; disabled: boolean
 
 export function VoicesPanel() {
   const back = () => panel.set("listen");
-  const { chosen, draft, key, hasKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
+  const { chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
   queueMicrotask(begin);
   const spoken = () => source() === "system" ? voiceFor(spokenLanguage(), voices(), chosenVoices()) : "";
   const take = (name: string) => {
@@ -86,6 +86,7 @@ export function VoicesPanel() {
             <Text class="text-sm text-muted-foreground">{t(service()?.about ?? "")}</Text>
             <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
             <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
+            <If when={losesKey()}><Text class="text-sm text-muted-foreground">{t(OTHER_ADDRESS)}</Text></If>
             <If when={chosen() !== "azure"}>
               <If when={(service()?.models.length ?? 0) > 1} else={<Field label={t("模型")} value={draft().model} onChange={(value) => edit({ model: value })} />}>
                 <Choose label={t("模型")} value={draft().model} items={(service()?.models ?? []).map((value) => ({ value, label: value }))} onChange={(value) => edit({ model: value })} />

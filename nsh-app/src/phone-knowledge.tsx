@@ -16,6 +16,7 @@ import { asText, barsShown, books, documentId, documentTitle, jump, open, origin
 import { Choice, Sheet } from "./phone-sheet";
 import { Act, Choose, Field } from "./phone-voices";
 import { errorText, plainId } from "./store";
+import { OTHER_ADDRESS } from "./voices";
 
 /** Who and what a book tells of, on a phone. */
 
@@ -196,7 +197,7 @@ export function KnowledgePanel() {
 
 export function ModelPanel() {
   const back = () => panel.set("knowledge");
-  const { service, draft, key, hasKey, busy, failure, show, begin, edit, refresh, use, offered } = modelChoice(back);
+  const { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered } = modelChoice(back);
   queueMicrotask(begin);
   return (
     <Sheet title={t("连接模型")} testID="phone-model" toTheEdge onClose={back}>
@@ -204,6 +205,7 @@ export function ModelPanel() {
         <Choose label={t("模型服务")} value={service()} items={MODEL_SERVICES.filter(({ id }) => id !== "ollama").map(({ id, name }) => ({ value: id, label: t(name) }))} onChange={(value) => show(value as ModelServiceId)} />
         <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
         <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
+        <If when={losesKey()}><Text class="text-sm text-muted-foreground">{t(OTHER_ADDRESS)}</Text></If>
         <If when={offered().length > 0} else={<Field label={t("模型")} value={draft().model} onChange={(value) => edit({ model: value })} />}>
           <Choose label={t("模型")} value={draft().model} items={offered()} onChange={(value) => edit({ model: value })} />
         </If>

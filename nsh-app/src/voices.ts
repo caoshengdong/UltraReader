@@ -185,6 +185,9 @@ export function isSameHost(one: string, other: string) {
   }
 }
 
+/** Said where a key is kept for an address the reader has changed. */
+export const OTHER_ADDRESS = tr("换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。");
+
 /** Whether the key that is kept belongs to an address: what one service gave must not be told to another. */
 export const isVoiceKeyFor = (id: ServiceId, address: string) => isSameHost(address, settingsOf(id).address);
 

@@ -1006,5 +1006,8 @@
   "磁盘剩余空间不足 5 GB，没有录制": "Minder dan 5 GB vrije schijfruimte. Er is niets opgenomen",
   "无法开始录制": "Kan de opname niet starten",
   "录制中断：视频无法写入": "Opname onderbroken: de video kan niet worden weggeschreven",
-  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt"
+  "磁盘剩余空间不足 5 GB，录制已停止": "Minder dan 5 GB vrije schijfruimte. De opname is gestopt",
+  "你在这台服务器上的贡献已经到了上限，先撤回一些，或等管理者看过之后再试": "Je hebt de limiet voor bijdragen op deze server bereikt. Trek er een paar terug of probeer het opnieuw zodra de beheerders ze hebben bekeken",
+  "服务器的管理者看过这份内容，没有收下。": "De beheerders van de server hebben deze inhoud bekeken en niet aangenomen.",
+  "换了地址：已保存的密钥不会发给新地址。要用请重新填写，确定后原来的会被忘掉。": "Het adres is gewijzigd: de bewaarde sleutel wordt niet naar het nieuwe adres gestuurd. Vul er zo nodig opnieuw een in; de oude wordt na bevestigen vergeten."
 }

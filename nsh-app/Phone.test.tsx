@@ -380,7 +380,7 @@ headless("a phone reads a book with a model and leads to the places of its peopl
   const network = {
     [`POST ${server}/v1/contributions`]: ({ body }: { body?: string | null }) => {
       sent.push(body ?? "");
-      return { status: 201, body: JSON.stringify({ id: "one", secret: "mine", state: "pending" }) };
+      return { status: 201, body: JSON.stringify({ id: "one", state: "pending" }) };
     },
     [`POST ${server}/v1/contributions/one/withdraw`]: ({ body }: { body?: string | null }) => {
       sent.push(body ?? "");
@@ -406,7 +406,7 @@ headless("a phone reads a book with a model and leads to the places of its peopl
   await giver.press("撤回");
   await giver.waitUntil(() => sent.length === 2 && giver.count("撤回") === 0);
   expect(sent[0]).toBe(gift);
-  expect(JSON.parse(sent[1])).toEqual({ secret: "mine" });
+  expect(JSON.parse(sent[1]).secret.length).toBe(48);
   await Knowledge.forget(id);
   const taker = await begin();
   await taker.press("获取别人贡献的…");

@@ -153,7 +153,7 @@ async fn nobody_fills_the_server() {
     // One with IPv6 is counted once, whatever address of theirs they come from.
     for (from, model, wanted) in [
         ("2001:db8::1", "a", StatusCode::CREATED), ("2001:db8::2", "b", StatusCode::CREATED), ("2001:db8::3", "c", StatusCode::TOO_MANY_REQUESTS),
-        ("2001:db8:0:1::1", "c", StatusCode::CREATED), ("10.0.0.2", "d", StatusCode::INSUFFICIENT_STORAGE), ("::ffff:10.0.0.2", "a", StatusCode::OK), ("10.0.0.2", "e", StatusCode::TOO_MANY_REQUESTS),
+        ("2001:db8:0:ff::1", "c", StatusCode::TOO_MANY_REQUESTS), ("2001:db8:0:100::1", "c", StatusCode::CREATED), ("10.0.0.2", "d", StatusCode::INSUFFICIENT_STORAGE), ("::ffff:10.0.0.2", "a", StatusCode::OK), ("10.0.0.2", "e", StatusCode::TOO_MANY_REQUESTS),
     ] {
         assert_eq!(ask_from(&server, from, "POST", "/v1/contributions", "", Some(given(model, "f"))).await.0, wanted, "{from} {model}");
     }
@@ -167,6 +167,77 @@ async fn nobody_fills_the_server() {
     // The room is counted after a new start too.
     let server = folder.small_server(settings(), Room { bytes: 1024, pending: 9 });
     assert_eq!(ask_from(&server, "10.0.0.4", "POST", "/v1/contributions", "", Some(given("e", "f"))).await.0, StatusCode::INSUFFICIENT_STORAGE);
+}
+
+#[tokio::test]
+async fn one_giver_leaves_room_for_others() {
+    let folder = Folder::new("share");
+    let server = folder.small_server(Settings { hourly: 50, ..settings() }, Room { bytes: 1024 * 1024, pending: 24 });
+    for (number, wanted) in [StatusCode::CREATED, StatusCode::CREATED, StatusCode::CREATED, StatusCode::TOO_MANY_REQUESTS].into_iter().enumerate() {
+        assert_eq!(ask(&server, "POST", "/v1/contributions", "", Some(given(&format!("model {number}"), "f"))).await.0, wanted);
+    }
+    assert_eq!(ask(&server, "POST", "/v1/contributions", "", Some(given("more", "f"))).await.1["error"], "enough");
+    assert_eq!(ask_from(&server, "10.0.0.2", "POST", "/v1/contributions", "", Some(given("other", "f"))).await.0, StatusCode::CREATED);
+    // One that was looked at does not count any more.
+    let id = ask(&server, "GET", "/v1/contributions", "an admin", None).await.1["contributions"].as_array().unwrap().iter()
+        .find(|one| one["model"] == "model 0").unwrap()["id"].as_str().unwrap().to_owned();
+    ask(&server, "POST", &format!("/v1/contributions/{id}/accept"), "an admin", None).await;
+    assert_eq!(ask(&server, "POST", "/v1/contributions", "", Some(given("more", "f"))).await.0, StatusCode::CREATED);
+    // Where nobody looks it is the room that is shared.
+    let folder = Folder::new("share-open");
+    let server = folder.small_server(Settings { open: true, hourly: 50, ..settings() }, Room { bytes: 4 * 1024, pending: 24 });
+    assert_eq!(ask(&server, "POST", "/v1/contributions", "", Some(given("a", "f"))).await.0, StatusCode::CREATED);
+    assert_eq!(ask(&server, "POST", "/v1/contributions", "", Some(given("b", "f"))).await.1["error"], "enough");
+    assert_eq!(ask_from(&server, "10.0.0.2", "POST", "/v1/contributions", "", Some(given("b", "f"))).await.0, StatusCode::CREATED);
+}
+
+async fn give_with(server: &Router, hash: &str, body: Value) -> (StatusCode, Value) {
+    let request = Request::builder().method("POST").uri("/v1/contributions").header("content-type", "application/json").header("x-secret-sha256", hash)
+        .body(Body::from(body.to_string())).unwrap();
+    let answer = server.clone().oneshot(request).await.unwrap();
+    let status = answer.status();
+    (status, serde_json::from_slice(&answer.into_body().collect().await.unwrap().to_bytes()).unwrap())
+}
+
+#[tokio::test]
+async fn what_was_given_is_taken_back_though_the_answer_was_lost() {
+    let folder = Folder::new("lost");
+    let server = folder.server(settings());
+    // Of "my secret".
+    let hash = "8d3f8ea5d5a6e7c4";
+    assert_eq!(give_with(&server, hash, given("a", "f")).await.0, StatusCode::BAD_REQUEST);
+    let hash = { use sha2::Digest; sha2::Sha256::digest("my secret").iter().map(|byte| format!("{byte:02x}")).collect::<String>() };
+    let (status, first) = give_with(&server, &hash, given("a", "f")).await;
+    assert_eq!((status, &first["secret"]), (StatusCode::CREATED, &Value::Null));
+    let (status, again) = give_with(&server, &hash, given("a", "f")).await;
+    assert_eq!((status, &again["id"], &again["yours"]), (StatusCode::OK, &first["id"], &json!(true)));
+    assert_eq!(give_with(&server, &"0".repeat(64), given("a", "f")).await.1["yours"], json!(false));
+
+    // It was refused, and stays so when it is taken back and given again. Of which book it was is not kept.
+    let id = first["id"].as_str().unwrap();
+    ask(&server, "POST", &format!("/v1/contributions/{id}/reject"), "an admin", None).await;
+    let path = format!("/v1/contributions/{id}/withdraw");
+    let long = json!({"secret": "x".repeat(2000)});
+    assert_eq!(ask(&server, "POST", &path, "", Some(long)).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(ask(&server, "POST", &path, "", Some(json!({"secret": "my secret"}))).await.0, StatusCode::OK);
+    assert!(!std::fs::read_to_string(folder.0.join(format!("{id}.json"))).unwrap().contains("史记"));
+    for server in [server, folder.server(settings())] {
+        assert_eq!(give_with(&server, &hash, given("a", "f")).await.1["state"], "rejected");
+        assert_eq!(ask(&server, "POST", &path, "", Some(json!({"secret": ""}))).await.0, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn those_who_do_not_wait_hold_up_nobody() {
+    let folder = Folder::new("gone");
+    let server = folder.server(Settings { open: true, hourly: 50, ..settings() });
+    ask(&server, "POST", "/v1/contributions", "", Some(given("a", "f"))).await;
+    let path = format!("/v1/books/{}?file=f", ultra_ontology::share::book_key("史记", "司马迁"));
+    for _ in 0..300 {
+        let _ = tokio::time::timeout(std::time::Duration::from_micros(20), ask(&server, "GET", &path, "", None)).await;
+    }
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(5), ask(&server, "GET", &path, "", None)).await.expect("it answers");
+    assert_eq!(answer.0, StatusCode::OK);
 }
 
 #[tokio::test]

@@ -181,7 +181,9 @@ pub fn is_known(id: &str) -> bool {
 /// Opens what is known of the open document and tells of it.
 pub fn open(id: &str, title: &str) -> Result<Value, String> {
     let file = file_of(id)?;
-    if let Ok(about) = with(id, |known| Ok(known.about())) {
+    // One whose text could not be read is looked at again.
+    let is_whole = |known: &Known| !known.parts.is_empty() || known.record.parts.is_empty();
+    if let Ok(Some(about)) = with(id, |known| Ok(is_whole(known).then(|| known.about()))) {
         return Ok(about);
     }
     // Another document may be open by now. Its text must not be taken for that of this one.
@@ -209,8 +211,8 @@ pub fn open(id: &str, title: &str) -> Result<Value, String> {
     all.retain(|other| other.record.book != id);
     all.push(known);
     if all.len() > MOST_KNOWN {
-        // One that is being read is needed for the answers to come.
-        let at = all.iter().position(|known| known.busy.is_none_or(|since| since.elapsed() > READING)).unwrap_or(0);
+        // One that is being read is needed for the answers to come, and the one just opened is what was asked for.
+        let at = all[..all.len() - 1].iter().position(|known| known.busy.is_none_or(|since| since.elapsed() > READING)).unwrap_or(0);
         all.remove(at);
     }
     Ok(about)
@@ -614,6 +616,23 @@ mod tests {
             }
             id.clone_into(&mut SHOWN.lock().unwrap());
             assert!(question(id, 0).is_ok() && question("other-0", 0).is_err());
+            // The one opened last is there also when all others are being read.
+            for number in 0..5 {
+                let other = format!("busy-{number}");
+                other.clone_into(&mut SHOWN.lock().unwrap());
+                open(&other, "").unwrap();
+                assert!(question(&other, 0).is_ok(), "{other}");
+            }
+            // One whose text was not there for a moment has it again when it is opened again.
+            id.clone_into(&mut SHOWN.lock().unwrap());
+            open(id, file).unwrap();
+            with(id, |known| {
+                known.parts = Arc::default();
+                Ok(())
+            }).unwrap();
+            assert!(question(id, 0).is_err());
+            open(id, file).unwrap();
+            assert!(question(id, 0).is_ok());
             // The answer about the whole book is about those the question told of, whoever is hidden since.
             question(id, -1).unwrap();
             let before = with(id, |known| Ok(known.record.clone())).unwrap();

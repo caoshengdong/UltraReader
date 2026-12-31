@@ -73,7 +73,8 @@ fn each_evidence(findings: &mut Findings, mut act: impl FnMut(&mut Evidence) -> 
     findings.links.iter_mut().for_each(|link| link.evidence.retain_mut(&mut act));
 }
 
-/// Looks for the words of a place in a text that is cut in another way now.
+/// Looks for the words of a place in a text that is cut in another way now. Words that stand
+/// there more than once are left without a place: it is not known which of them was meant.
 fn find_again(evidence: &mut Evidence, parts: &[Part]) -> bool {
     let same = parts.iter().position(|part| part.words(evidence.spot, evidence.from, evidence.to).is_some_and(|(_, words)| words == evidence.quote));
     if let Some(number) = same {
@@ -83,8 +84,9 @@ fn find_again(evidence: &mut Evidence, parts: &[Part]) -> bool {
     if evidence.quote.is_empty() {
         return false;
     }
-    let found = parts.iter().enumerate().find_map(|(number, part)| part.passages.iter().find_map(|passage| Some((number, passage, passage.text.find(&evidence.quote)?))));
-    let Some((number, passage, at)) = found else { return false };
+    let mut found = parts.iter().enumerate().flat_map(|(number, part)| part.passages.iter().map(move |passage| (number, passage)))
+        .flat_map(|(number, passage)| passage.text.match_indices(&evidence.quote).map(move |(at, _)| (number, passage, at)));
+    let (Some((number, passage, at)), None) = (found.next(), found.next()) else { return false };
     evidence.part = number as u32;
     evidence.spot = passage.spot;
     evidence.from = passage.start.0 + at as u32;
@@ -233,6 +235,13 @@ mod tests {
         again.suit(std::slice::from_ref(&whole));
         assert!(again.is_complete() && again.apart.is_empty());
         assert_eq!(again.found[&0].claims[1].evidence[0].part, 0);
+
+        // The text has moved too: words that stand there once are found, and of others no place is made up.
+        let moved = [part("序"), Part { passages: vec![passage(7, "项羽至。沛公旦日来。")], ..Part::default() }, Part { passages: vec![passage(9, "项羽去。")], ..Part::default() }];
+        let mut elsewhere = record.clone();
+        elsewhere.suit(&moved);
+        let places: Vec<_> = elsewhere.apart[0].1.claims.iter().map(|claim| claim.evidence.iter().map(|place| (place.part, place.spot, place.from)).collect::<Vec<_>>()).collect();
+        assert_eq!(places, [vec![], vec![(1, Spot(0, 7), 12)]]);
 
         // What was read anew takes its place, once all it told of is read.
         record.take(0, Findings { claims: vec![claim("项羽", 0, 6)], links: vec![] });
