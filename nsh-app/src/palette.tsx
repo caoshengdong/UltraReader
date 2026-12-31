@@ -20,6 +20,7 @@ import { allNotesOpen } from "./allnotes";
 import { wordsOpen } from "./words";
 import { openPrint, printable } from "./print";
 import { toggleBeside } from "./beside";
+import { toggleKnowledge } from "./knowledge-page";
 import { toggleOverview } from "./overview";
 import { toggleDrawing } from "./draw";
 import { toggleCapture } from "./capture";
@@ -60,6 +61,7 @@ export const COMMANDS: Command[] = [
   { title: tr("打开文件…"), shortcut: "mod-o", run: () => void pickPdf() },
   { title: tr("搜索文档"), shortcut: "mod-f", run: openSearch, when: reading },
   { title: tr("下一章"), shortcut: "mod-pagedown", run: () => changeChapter(1), when: reading },
+  { title: tr("知识图谱"), shortcut: "k", run: toggleKnowledge, when: reading },
   { title: tr("上一章"), shortcut: "mod-pageup", run: () => changeChapter(-1), when: reading },
   { title: tr("下一页"), shortcut: "right", run: () => changePage(1), when: reading },
   { title: tr("上一页"), shortcut: "left", run: () => changePage(-1), when: reading },

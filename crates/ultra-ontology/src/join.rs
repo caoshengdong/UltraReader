@@ -1,0 +1,399 @@
+//! Makes one graph of what several sources say: the same person under several names becomes one.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::record::{Across, Named};
+use crate::text::{Names, Part, folded, is_telling};
+use crate::{Claim, Entity, Evidence, Findings, Kind, Mention, Ontology, Relation, Spot, Tie, hash};
+
+type Key = (Kind, String);
+
+fn key(kind: Kind, name: &str) -> Key {
+    (kind, folded(name))
+}
+
+/// The same in every book that names one so.
+pub fn id_of(kind: Kind, name: &str) -> String {
+    format!("{:016x}", hash(&format!("{}:{}", kind.name(), folded(name))))
+}
+
+/// Groups that grow together.
+struct Groups(Vec<usize>);
+
+impl Groups {
+    fn root(&mut self, mut of: usize) -> usize {
+        while self.0[of] != of {
+            self.0[of] = self.0[self.0[of]];
+            of = self.0[of];
+        }
+        of
+    }
+
+    fn unite(&mut self, one: usize, other: usize) {
+        let (one, other) = (self.root(one), self.root(other));
+        // The earlier one stays, so that the outcome does not depend on the order of the names.
+        self.0[one.max(other)] = one.min(other);
+    }
+}
+
+fn longest<'a>(texts: impl Iterator<Item = &'a String>) -> String {
+    texts.fold("", |best, text| if text.chars().count() > best.chars().count() { text } else { best }).to_owned()
+}
+
+/// What most say, and of equals the first.
+fn commonest<'a>(texts: impl Iterator<Item = &'a String>) -> String {
+    let mut counts: Vec<(&String, usize)> = Vec::new();
+    for text in texts.filter(|text| !text.is_empty()) {
+        match counts.iter_mut().find(|(known, _)| *known == text) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((text, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+    counts.into_iter().find(|(_, count)| *count == most).map(|(text, _)| text.clone()).unwrap_or_default()
+}
+
+fn in_order(mut evidence: Vec<Evidence>) -> Vec<Evidence> {
+    evidence.sort_by_key(|one| (one.part, one.spot, one.from, one.to));
+    evidence.dedup_by_key(|one| (one.part, one.spot, one.from));
+    evidence
+}
+
+/// Joins what the sources say. `across` tells who is the same beyond what the names tell, and what
+/// belongs together across the sources. `hidden` are those the reader does not want.
+pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Ontology {
+    // Everyone of one kind and name is one, to begin with.
+    let mut keys: Vec<Key> = Vec::new();
+    let mut at: HashMap<Key, usize> = HashMap::new();
+    let mut claims: Vec<Vec<(usize, &Claim)>> = Vec::new();
+    for (source, findings) in sources.iter().enumerate() {
+        for claim in &findings.claims {
+            let key = key(claim.kind, &claim.name);
+            let index = *at.entry(key.clone()).or_insert_with(|| {
+                keys.push(key);
+                claims.push(Vec::new());
+                keys.len() - 1
+            });
+            claims[index].push((source, claim));
+        }
+    }
+    let mut groups = Groups((0..keys.len()).collect());
+
+    // Who goes by a name that is not the one they are listed under.
+    let mut called: HashMap<Key, HashSet<usize>> = HashMap::new();
+    for (index, claims) in claims.iter().enumerate() {
+        for (_, claim) in claims {
+            for alias in &claim.aliases {
+                called.entry(key(claim.kind, alias)).or_default().insert(index);
+            }
+        }
+    }
+    let mut aliases: Vec<(&Key, &HashSet<usize>)> = called.iter().collect();
+    aliases.sort_by_key(|(key, _)| *key);
+    for (alias, by) in aliases {
+        // `武王` may be the king of Zhou in one chapter and that of Qin in another: such a name joins nobody.
+        if let (Some(named), 1, true) = (at.get(alias), by.len(), is_telling(&alias.1)) {
+            groups.unite(*named, *by.iter().next().expect("there is one"));
+        }
+    }
+    let find = |named: &Named| at.get(&key(named.kind, &named.name)).copied();
+    for same in across.iter().flat_map(|across| &across.same) {
+        let found: Vec<usize> = same.iter().filter_map(find).collect();
+        for pair in found.windows(2) {
+            groups.unite(pair[0], pair[1]);
+        }
+    }
+    let unwanted: HashSet<usize> = hidden.iter().filter_map(find).map(|index| groups.root(index)).collect();
+
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); keys.len()];
+    for index in 0..keys.len() {
+        let root = groups.root(index);
+        members[root].push(index);
+    }
+    let mut ids: Vec<Option<String>> = vec![None; keys.len()];
+    let mut entities: Vec<Entity> = Vec::new();
+    for (root, members) in members.iter().enumerate() {
+        if members.is_empty() || unwanted.contains(&root) {
+            continue;
+        }
+        // The name that tells the most sources who it is, and which others are explained by.
+        let best = members.iter().copied().max_by_key(|index| {
+            let own = &claims[*index];
+            (own.len() + own.iter().map(|(_, claim)| claim.aliases.len()).sum::<usize>(), std::cmp::Reverse(*index))
+        }).expect("a group has a member");
+        let all: Vec<(usize, &Claim)> = members.iter().flat_map(|index| claims[*index].iter().copied()).collect();
+        let first = claims[best][0].1;
+        let mut names: Vec<&String> = Vec::new();
+        let mut told = HashSet::from([keys[best].1.clone()]);
+        for name in all.iter().map(|(_, claim)| &claim.name).chain(all.iter().flat_map(|(_, claim)| &claim.aliases)) {
+            if told.insert(folded(name)) {
+                names.push(name);
+            }
+        }
+        let id = id_of(first.kind, &first.name);
+        for index in members {
+            ids[*index] = Some(id.clone());
+        }
+        entities.push(Entity {
+            id, kind: first.kind, name: first.name.clone(), sort: commonest(all.iter().map(|(_, claim)| &claim.sort)), aliases: names.into_iter().cloned().collect(),
+            about: longest(all.iter().map(|(_, claim)| &claim.about)), time: commonest(all.iter().map(|(_, claim)| &claim.time)),
+            evidence: in_order(all.iter().flat_map(|(_, claim)| claim.evidence.iter().cloned()).collect()), mentions: Vec::new(), weight: 0,
+            support: all.iter().map(|(source, _)| source).collect::<HashSet<_>>().len() as u32,
+        });
+    }
+
+    let mut relations: Vec<(Relation, HashSet<usize>)> = Vec::new();
+    let mut known: HashMap<(String, String, Tie, String), usize> = HashMap::new();
+    let mut add = |source: usize, relation: Relation| {
+        let (mut from, mut to) = (relation.from.clone(), relation.to.clone());
+        if relation.from == relation.to {
+            return;
+        }
+        if relation.tie.is_mutual() && from > to {
+            std::mem::swap(&mut from, &mut to);
+        }
+        let key = (from, to, relation.tie, folded(&relation.label));
+        match known.get(&key) {
+            Some(index) => {
+                let (known, sources) = &mut relations[*index];
+                if relation.about.chars().count() > known.about.chars().count() {
+                    known.about = relation.about;
+                }
+                known.evidence.extend(relation.evidence);
+                known.concluded &= relation.concluded;
+                sources.insert(source);
+            }
+            None => {
+                known.insert(key, relations.len());
+                relations.push((relation, HashSet::from([source])));
+            }
+        }
+    };
+    for (source, findings) in sources.iter().enumerate() {
+        for link in &findings.links {
+            let end = |index: usize| {
+                let claim = findings.claims.get(index)?;
+                ids[at[&key(claim.kind, &claim.name)]].clone()
+            };
+            if let (Some(from), Some(to)) = (end(link.from), end(link.to)) {
+                add(source, Relation {
+                    from, to, tie: link.tie, label: link.label.clone(), about: link.about.clone(), evidence: link.evidence.clone(), support: 0, concluded: false,
+                });
+            }
+        }
+    }
+    for (index, across) in across.iter().enumerate() {
+        for link in &across.links {
+            let end = |named: &Named| ids[find(named)?].clone();
+            if let (Some(from), Some(to)) = (end(&link.from), end(&link.to)) {
+                add(sources.len() + index, Relation {
+                    from, to, tie: link.tie, label: link.label.clone(), about: link.about.clone(), evidence: Vec::new(), support: 0, concluded: true,
+                });
+            }
+        }
+    }
+    let relations: Vec<Relation> = relations.into_iter().map(|(relation, sources)| Relation {
+        evidence: in_order(relation.evidence), support: sources.len() as u32, ..relation
+    }).collect();
+    let mut book = Ontology { entities, relations };
+    weigh(&mut book);
+    book
+}
+
+fn weigh(book: &mut Ontology) {
+    let mut ties: HashMap<&str, u32> = HashMap::new();
+    for relation in &book.relations {
+        *ties.entry(&relation.from).or_default() += 1;
+        *ties.entry(&relation.to).or_default() += 1;
+    }
+    for entity in &mut book.entities {
+        // Names are cheap: the hundredth time says less than the first.
+        let named: u32 = entity.mentions.iter().map(|mention| mention.count).sum();
+        entity.weight = ties.get(entity.id.as_str()).copied().unwrap_or(0) * 2 + entity.support + (f64::from(named).sqrt() * 2.0) as u32;
+    }
+    let places: HashMap<String, (std::cmp::Reverse<u32>, usize)> =
+        book.entities.iter().enumerate().map(|(index, entity)| (entity.id.clone(), (std::cmp::Reverse(entity.weight), index))).collect();
+    book.entities.sort_by_key(|entity| places[&entity.id]);
+}
+
+/// Finds every place of the text that names someone. `sources` tells, by the number of the part,
+/// who a name means there that can mean several elsewhere.
+pub fn find_mentions(book: &mut Ontology, parts: &[Part], sources: &[(u32, &Findings)]) {
+    // Whom each name can mean.
+    let mut means: HashMap<String, HashSet<usize>> = HashMap::new();
+    for (index, entity) in book.entities.iter().enumerate().filter(|(_, entity)| entity.kind != Kind::Event) {
+        for name in std::iter::once(&entity.name).chain(&entity.aliases) {
+            means.entry(folded(name)).or_default().insert(index);
+        }
+    }
+    let of: HashMap<(Kind, String), usize> = book.entities.iter().enumerate()
+        .flat_map(|(index, entity)| std::iter::once(&entity.name).chain(&entity.aliases).map(move |name| ((entity.kind, folded(name)), index))).collect();
+    let everywhere: Vec<(String, usize)> = means.iter().filter(|(name, who)| who.len() == 1 && is_telling(name))
+        .map(|(name, who)| (name.clone(), *who.iter().next().expect("there is one"))).collect();
+
+    // Who is named in which passage: for the events, which are named in none.
+    let mut passages: Vec<Place> = Vec::new();
+    let mut named_in: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (number, part) in parts.iter().enumerate() {
+        let number = number as u32;
+        let mut names: HashMap<String, usize> = everywhere.iter().cloned().collect();
+        for claim in sources.iter().filter(|(of, _)| *of == number).flat_map(|(_, findings)| &findings.claims).filter(|claim| claim.kind != Kind::Event) {
+            let Some(who) = of.get(&(claim.kind, folded(&claim.name))) else { continue };
+            for name in std::iter::once(&claim.name).chain(&claim.aliases) {
+                names.insert(folded(name), *who);
+            }
+        }
+        let names = Names::new(names);
+        for passage in &part.passages {
+            let mut first = None;
+            names.each(&passage.text, |who, from, to| {
+                let (from, to) = passage.whole((from, to));
+                let at = *first.get_or_insert_with(|| {
+                    passages.push((number, passage.spot, from, to));
+                    passages.len() - 1
+                });
+                let places = named_in.entry(who).or_default();
+                if places.last() != Some(&at) {
+                    places.push(at);
+                }
+                let mentions = &mut book.entities[who].mentions;
+                match mentions.last_mut().filter(|mention| mention.part == number) {
+                    Some(mention) => mention.count += 1,
+                    None => mentions.push(Mention { part: number, count: 1, spot: passage.spot, from, to }),
+                }
+            });
+        }
+    }
+    place_events(book, &passages, &named_in);
+    weigh(book);
+}
+
+/// A passage: its part and spot, and the bytes of the first name in it.
+type Place = (u32, Spot, u32, u32);
+
+/// Events that came without a place in this text, from another edition say, are put where most of
+/// those with a part in them are named together.
+fn place_events(book: &mut Ontology, passages: &[Place], named_in: &HashMap<usize, Vec<usize>>) {
+    let at: HashMap<&str, usize> = book.entities.iter().enumerate().map(|(index, entity)| (entity.id.as_str(), index)).collect();
+    let mut with: HashMap<usize, HashSet<usize>> = HashMap::new();
+    for relation in book.relations.iter().filter(|relation| matches!(relation.tie, Tie::TakesPart | Tie::At)) {
+        let (Some(from), Some(to)) = (at.get(relation.from.as_str()), at.get(relation.to.as_str())) else { continue };
+        for (one, other) in [(*from, *to), (*to, *from)] {
+            if book.entities[one].kind == Kind::Event && book.entities[one].evidence.is_empty() {
+                with.entry(one).or_default().insert(other);
+            }
+        }
+    }
+    for (event, with) in with {
+        let mut counts: HashMap<usize, usize> = HashMap::new();
+        for passage in with.iter().filter_map(|who| named_in.get(who)).flatten() {
+            *counts.entry(*passage).or_default() += 1;
+        }
+        // The first of those where the most meet, and at least two.
+        let best = counts.into_iter().filter(|(_, count)| *count >= 2).max_by_key(|(passage, count)| (*count, std::cmp::Reverse(*passage)));
+        if let Some((passage, _)) = best {
+            let (part, spot, from, to) = passages[passage];
+            book.entities[event].mentions = vec![Mention { part, count: 1, spot, from, to }];
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Link;
+    use crate::record::AcrossLink;
+    use crate::text::Passage;
+
+    fn claim(kind: Kind, name: &str, aliases: &[&str]) -> Claim {
+        Claim { kind, name: name.into(), aliases: aliases.iter().map(|name| (*name).into()).collect(), ..Claim::default() }
+    }
+
+    fn person(name: &str, aliases: &[&str]) -> Claim {
+        claim(Kind::Person, name, aliases)
+    }
+
+    fn link(from: usize, to: usize, tie: Tie, label: &str) -> Link {
+        Link { from, to, tie, label: label.into(), ..Link::default() }
+    }
+
+    fn names(book: &Ontology) -> Vec<(&str, Vec<&str>)> {
+        let mut names: Vec<_> = book.entities.iter().map(|entity| (entity.name.as_str(), entity.aliases.iter().map(String::as_str).collect::<Vec<_>>())).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn one_under_several_names_becomes_one() {
+        let first = Findings { claims: vec![person("刘邦", &["沛公", "刘季"]), person("项羽", &["项王"])], links: vec![link(0, 1, Tie::Conflict, "对手")] };
+        let second = Findings { claims: vec![person("沛公", &[]), person("项羽", &["项籍"])], links: vec![link(1, 0, Tie::Conflict, "对手")] };
+        let book = join(&[&first, &second], &[], &[]);
+        assert_eq!(names(&book), [("刘邦", vec!["沛公", "刘季"]), ("项羽", vec!["项王", "项籍"])]);
+        assert_eq!(book.relations.len(), 1);
+        assert_eq!(book.relations[0].support, 2);
+        assert!(book.entities.iter().all(|entity| entity.support == 2));
+    }
+
+    #[test]
+    fn a_name_of_two_joins_nobody() {
+        let first = Findings { claims: vec![person("周武王", &["武王"])], links: vec![] };
+        let second = Findings { claims: vec![person("秦武王", &["武王"])], links: vec![] };
+        let third = Findings { claims: vec![person("武王", &[])], links: vec![] };
+        assert_eq!(join(&[&first, &second, &third], &[], &[]).entities.len(), 3);
+        // One kind has nothing to do with another: a ship may have the name of a queen.
+        let ship = Findings { claims: vec![claim(Kind::Thing, "周武王", &[])], links: vec![] };
+        assert_eq!(join(&[&first, &ship], &[], &[]).entities.len(), 2);
+    }
+
+    #[test]
+    fn what_was_concluded_across_the_parts_is_joined_too() {
+        let named = |name: &str| Named { kind: Kind::Person, name: name.into() };
+        let first = Findings { claims: vec![person("黥布", &[]), person("韩信", &[])], links: vec![link(0, 1, Tie::Social, "同袍")] };
+        let second = Findings { claims: vec![person("英布", &[]), person("萧何", &[])], links: vec![] };
+        let across = Across {
+            same: vec![vec![named("英布"), named("黥布")], vec![named("韩信"), named("谁")]],
+            links: vec![
+                AcrossLink { from: named("萧何"), to: named("韩信"), tie: Tie::Power, label: "举荐".into(), about: String::new() },
+                AcrossLink { from: named("英布"), to: named("韩信"), tie: Tie::Social, label: "同袍".into(), about: String::new() },
+            ],
+        };
+        let book = join(&[&first, &second], &[&across], &[]);
+        assert_eq!(book.entities.len(), 3);
+        let concluded: Vec<(&str, bool)> = book.relations.iter().map(|relation| (relation.label.as_str(), relation.concluded)).collect();
+        assert_eq!(concluded, [("同袍", false), ("举荐", true)]);
+        // Who was hidden is gone with all relations, under each of the names.
+        let book = join(&[&first, &second], &[&across], &[named("英布")]);
+        assert_eq!((book.entities.len(), book.relations.len()), (2, 1));
+    }
+
+    #[test]
+    fn every_place_that_names_someone_is_found() {
+        let part = |texts: &[&str]| Part {
+            passages: texts.iter().enumerate().map(|(index, text)| Passage { spot: Spot(0, index as u32), text: (*text).into(), ..Passage::default() }).collect(), ..Part::default()
+        };
+        let parts = [part(&["武王伐纣。", "太公佐之。武王克商。"]), part(&["武王举鼎。"]), part(&["周武王之后，羽。"])];
+        let first = Findings { claims: vec![person("周武王", &["武王"]), person("太公", &["羽"])], links: vec![] };
+        let second = Findings { claims: vec![person("秦武王", &["武王"])], links: vec![] };
+        let mut book = join(&[&first, &second], &[], &[]);
+        find_mentions(&mut book, &parts, &[(0, &first), (1, &second)]);
+        let of = |name: &str| book.entities.iter().find(|entity| entity.name == name).unwrap().mentions.iter()
+            .map(|mention| (mention.part, mention.count, mention.spot.1)).collect::<Vec<_>>();
+        assert_eq!(of("周武王"), [(0, 2, 0), (2, 1, 0)]);
+        assert_eq!(of("秦武王"), [(1, 1, 0)]);
+        assert_eq!(of("太公"), [(0, 1, 1)]);
+        assert_eq!(book.entities[0].name, "周武王");
+    }
+
+    #[test]
+    fn an_event_without_a_place_is_put_where_its_people_meet() {
+        let parts = [Part { passages: vec![Passage { spot: Spot(0, 0), text: "张良在此。".into(), ..Passage::default() }, Passage { spot: Spot(0, 1), text: "张良与樊哙入帐。".into(), ..Passage::default() }], ..Part::default() }];
+        let given = Findings {
+            claims: vec![person("张良", &[]), person("樊哙", &[]), claim(Kind::Event, "鸿门宴", &[])],
+            links: vec![link(0, 2, Tie::TakesPart, ""), link(1, 2, Tie::TakesPart, "")],
+        };
+        let mut book = join(&[&given], &[], &[]);
+        find_mentions(&mut book, &parts, &[]);
+        let event = book.entities.iter().find(|entity| entity.kind == Kind::Event).unwrap();
+        assert_eq!(event.mentions[0].spot, Spot(0, 1));
+    }
+}

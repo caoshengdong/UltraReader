@@ -18,7 +18,7 @@ import {
   pageIsGround, presenting, readerRefs, readerSize, rotation, screenRotation, scrollOffset, selection, showSidebar, sidebarSize, sidebarTab,
   SPREAD_GAP, spreadIndexOf, spreadPlaces, spreads, toggleCurrentBookmark, viewMode,
   hasSource,
-  rightToLeft,
+  rightToLeft, spotted,
 } from "./store";
 import {
   addHighlight, bookmarkOn, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, HIGHLIGHT_STYLES, highlightColor, highlightStyle,
@@ -34,6 +34,8 @@ import { listenFrom, saidOn } from "./speech";
 import { pointRuler, ReadingRuler, rulerOn } from "./autoread";
 import { Outline } from "./outline";
 import { GestureHud, GesturePointer } from "./gestures";
+import { KnowledgeSide } from "./entities";
+import { hasKnowledge } from "./knowledge";
 import { activeMatch, matches, matchesOn, openSearch, SearchBar, SearchResults, searchQuery } from "./search";
 import type { PageInfo, PagePlace, PageRect, SelectedPart, SidebarTab } from "./types";
 
@@ -450,6 +452,11 @@ function PageOverlay(props: { index: () => number; size: () => { width: number; 
           {saidOn(props.index()).map((rect) => <Mark rect={rect} testID="said" color="#0ea5e940" />)}
         </View>
       </If>
+      <If when={spotted()?.page === props.index()}>
+        <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>
+          {(spotted()?.rects ?? []).map((rect) => <Mark rect={rect} testID="spotted" color="#ff8a0059" />)}
+        </View>
+      </If>
       <If when={selected().length > 0}>
         <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }}>
           {selected().map((rect) => <Mark rect={rect} testID="selected-text" color="#3b82f659" />)}
@@ -735,9 +742,10 @@ function Thumbnails() {
 const hasNotes = () => notes().bookmarks.length > 0 || notes().highlights.length > 0;
 
 function Sidebar() {
-  const hasTabs = () => outline().length > 0 || matches().length > 0 || hasNotes();
+  const hasTabs = () => outline().length > 0 || matches().length > 0 || hasNotes() || hasKnowledge();
   const shown = (): SidebarTab => sidebarTab() === "outline" && outline().length > 0 ? "outline"
     : sidebarTab() === "notes" && hasNotes() ? "notes"
+    : sidebarTab() === "knowledge" && hasKnowledge() ? "knowledge"
     : sidebarTab() === "search" && matches().length > 0 ? "search" : "pages";
   return (
     <View class="flex-1" style={{ minHeight: 0 }}>
@@ -749,6 +757,7 @@ function Sidebar() {
               { value: "pages" as SidebarTab, label: t("页面") },
               ...(outline().length > 0 ? [{ value: "outline" as const, label: t("目录") }] : []),
               ...(hasNotes() ? [{ value: "notes" as const, label: t("笔记") }] : []),
+              ...(hasKnowledge() ? [{ value: "knowledge" as const, label: t("知识") }] : []),
               ...(matches().length > 0 ? [{ value: "search" as const, label: t("结果") }] : []),
             ]}
           />
@@ -756,6 +765,7 @@ function Sidebar() {
       </If>
       <If when={shown() === "outline"}><Outline /></If>
       <If when={shown() === "notes"}><NotesList /></If>
+      <If when={shown() === "knowledge"}><KnowledgeSide /></If>
       <If when={shown() === "search"}><SearchResults /></If>
       <If when={shown() === "pages"}><Thumbnails /></If>
     </View>

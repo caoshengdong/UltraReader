@@ -38,7 +38,7 @@ def source():
     # These know how chapters and figures are named in documents, and tell the reader nothing.
     native = [path for path in native if os.path.basename(path) not in ("flow.rs", "refs.rs")]
     for path in sorted(native):
-        text = open(path, encoding="utf-8").read().split("#[cfg(test)]\nmod tests")[0]
+        text = re.split(r"#\[cfg\(test\)\]\n(?:pub )?mod tests", open(path, encoding="utf-8").read())[0]
         for line in text.split("\n"):
             if line.lstrip().startswith(("//", "*", "/*")):
                 continue

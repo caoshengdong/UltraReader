@@ -13,6 +13,7 @@ miniz_oxide = "0.8"
 png = "0.18"
 serde_json = "1"
 ultra-book = { path = "../../../crates/ultra-book" }
+ultra-ontology = { path = "../../../crates/ultra-ontology" }
 ultra-typeset = { path = "../../../crates/ultra-typeset" }
 
 # An iPhone app cannot bring the library of PDFium along: pdfium-rs works alone there.

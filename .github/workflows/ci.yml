@@ -35,12 +35,12 @@ jobs:
       - name: Install Rust and the fonts the typesetter looks for
         run: pacman -Syu --noconfirm --needed base-devel git rust ttf-dejavu noto-fonts noto-fonts-cjk
       - uses: actions/checkout@v4
-      - name: Test the book model, the format readers, the typesetter and the PDF package
+      - name: Test the book model, the format readers, the typesetter, the PDF package, the knowledge graph and its server
         run: |
           # All of them, so that one run tells everything that is wrong.
           failed=""
-          for crate in ultra-book-model ultra-book ultra-typeset ultra-pdf; do
-            (cd crates/$crate && cargo test --locked --no-fail-fast) || failed="$failed $crate"
+          for crate in crates/ultra-book-model crates/ultra-book crates/ultra-typeset crates/ultra-pdf crates/ultra-ontology server; do
+            (cd $crate && cargo test --locked --no-fail-fast) || failed="$failed $crate"
           done
           if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi
       - name: The sample books are what their writer makes

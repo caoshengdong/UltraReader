@@ -24,6 +24,11 @@ import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
+import { loadCommons } from "./src/commons";
+import { pairing } from "./src/entities";
+import { knowledgeOpen, stopReading, watchKnowledge, watchOpened } from "./src/knowledge";
+import { KnowledgePage, toggleKnowledge } from "./src/knowledge-page";
+import { loadModels } from "./src/models";
 import { drawing, toggleDrawing } from "./src/draw";
 import { capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
@@ -115,6 +120,7 @@ function App() {
   bindKey("w", () => toggleDrawing("ink"));
   bindKey("e", () => toggleDrawing("note"));
   bindKey("o", toggleOverview);
+  bindKey("k", toggleKnowledge);
   bindKey("b", toggleBeside);
   bindKey("mod+p", () => void openPrint());
   bindKey("t", () => void toggleText());
@@ -141,6 +147,10 @@ function App() {
       catalogsOpen.set(false);
     else if (overviewOpen())
       overviewOpen.set(false);
+    else if (knowledgeOpen() && pairing())
+      pairing.set(null);
+    else if (knowledgeOpen())
+      knowledgeOpen.set(false);
     else if (shelfOpen())
       shelfOpen.set(false);
     else if (dictionaryOpen())
@@ -198,6 +208,10 @@ function App() {
   });
   void loadGestureSettings();
   void loadSpeech();
+  void loadModels();
+  void loadCommons();
+  watchOpened();
+  watchKnowledge();
   void loadAutoRead();
   watchDocument();
   watchLeaving();
@@ -276,6 +290,9 @@ function App() {
           <If when={overviewOpen() && pages().length > 0}>
             <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Overview /></View>
           </If>
+          <If when={knowledgeOpen() && pages().length > 0}>
+            <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><KnowledgePage /></View>
+          </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
           <If when={appearanceOpen() && pages().length > 0}><AppearanceCard onMore={() => settingsOpen.set(true)} /></If>
           <If when={settingsOpen() && !shelfOpen()}><SettingsPanel /></If>
@@ -319,6 +336,7 @@ let savePending = async () => {};
 
 const finish = async () => {
   stopSpeech();
+  stopReading();
   void Pdf.shutdown();
   void closeGestureSetup(false);
   await savePending();

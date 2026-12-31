@@ -149,7 +149,7 @@ export type PageLayout = "single" | "double" | "cover";
 export type PageColors = "original" | "sepia" | "green" | "gray" | "dark" | "black" | "own";
 /** Colors of the reader's own, as `#rrggbb`. */
 export interface OwnColors { paper: string; ink: string }
-export type SidebarTab = "pages" | "outline" | "notes" | "search";
+export type SidebarTab = "pages" | "outline" | "notes" | "search" | "knowledge";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";
 
 /** The paper of a page before it is drawn. */

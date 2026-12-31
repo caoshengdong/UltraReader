@@ -1,0 +1,25 @@
+[package]
+name = "ultra-reader-server"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Where readers give what they found in a book to others: takes it, checks it, joins it and hands it out"
+publish = false
+
+[workspace]
+
+[dependencies]
+ultra-ontology = { path = "../crates/ultra-ontology", default-features = false }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+getrandom = { version = "0.3", features = ["std"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[profile.dev]
+debug = 0

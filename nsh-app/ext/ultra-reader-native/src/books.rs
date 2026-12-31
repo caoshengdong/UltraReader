@@ -239,6 +239,38 @@ impl OpenBook {
         self.typeset.page_count()
     }
 
+    /// As it is in its file, and as it is shown.
+    pub fn source(&self) -> &Book {
+        &self.source
+    }
+
+    pub fn book(&self) -> &Book {
+        &self.book
+    }
+
+    /// It is a PDF that is set anew.
+    pub fn is_reflowed(&self) -> bool {
+        !self.origins.is_empty()
+    }
+
+    /// Where a text is in this layout: `{"page", "rects"}` of the page it starts on.
+    pub fn shown(&self, from: Place, to: Place) -> Value {
+        let found = self.typeset.rects_between(from, to);
+        found.first().map_or_else(|| json!({"page": self.typeset.page_of(from), "rects": []}), |(page, on_page)| json!({"page": page, "rects": rects(on_page)}))
+    }
+
+    /// Likewise a text of a page of the PDF this was made of. `find` tells the bytes of a block it is.
+    pub fn on_origin(&self, page: i32, find: impl Fn(&str) -> Option<(u32, u32)>) -> Value {
+        let blocks = || self.origins.iter().enumerate().filter(|(_, origin)| **origin == page).map(|(block, _)| block);
+        let place = |block: usize, offset: u32| Place { section: 0, block: block as u32, offset };
+        for block in blocks() {
+            if let Some((from, to)) = find(&self.book.sections[0].blocks[block].plain_text()) {
+                return self.shown(place(block, from), place(block, to));
+            }
+        }
+        blocks().next().map_or(Value::Null, |block| json!({"page": self.typeset.page_of(place(block, 0)), "rects": []}))
+    }
+
     /// The size of a page in points.
     pub fn page_size(&self, page: u32) -> Option<(f32, f32)> {
         ((page as usize) < self.typeset.page_count()).then(|| self.typeset.page_size(page as usize))
@@ -443,7 +475,7 @@ pub fn fonts() -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     fn sample(name: &str) -> String {
@@ -452,7 +484,7 @@ mod tests {
     }
 
     /// The books share the settings and the open book, so what uses them goes one after the other.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    pub static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     /// An image of any other size is stretched, which blurs the letters.
     #[test]

@@ -33,8 +33,8 @@ interface Service {
 }
 
 const JSON_TYPE = { "Content-Type": "application/json" };
-const bearer = (key: string): Record<string, string> => key === "" ? {} : { Authorization: `Bearer ${key}` };
-const post = (url: string, headers: Record<string, string>, body: unknown) =>
+export const bearer = (key: string): Record<string, string> => key === "" ? {} : { Authorization: `Bearer ${key}` };
+export const post = (url: string, headers: Record<string, string>, body: unknown) =>
   new Request(url, { method: "POST", headers: { ...JSON_TYPE, ...headers }, body: JSON.stringify(body) });
 const at = (settings: ServiceSettings, path: string) => settings.address.trim().replace(/\/+$/, "").replace(/\/v[12]$/, "") + path;
 
@@ -49,7 +49,7 @@ const speechOf = ({ settings, key, text }: Said) =>
   post(at(settings, "/v1/audio/speech"), bearer(key), { model: settings.model, input: text, voice: settings.voice, response_format: "mp3" });
 
 async function voicesOf(settings: ServiceSettings, key: string): Promise<ServiceVoice[]> {
-  const answer = await json(await fetch(at(settings, "/v1/audio/voices"), { headers: bearer(key) }));
+  const answer = await json(await fetch(at(settings, "/v1/audio/voices"), { headers: bearer(key), redirect: "error" }));
   return ((answer?.voices ?? []) as (string | { id?: string; name?: string })[])
     .map((voice) => typeof voice === "string" ? voice : voice.id ?? voice.name ?? "").filter(Boolean).map((id) => ({ id, name: id }));
 }
@@ -89,7 +89,7 @@ export const SERVICES: Service[] = [
       return bytesOfHex(answer?.data?.audio ?? "");
     },
     list: async (settings, key) => {
-      const answer = await json(await fetch(post(at(settings, "/v1/get_voice"), bearer(key), { voice_type: "system" })));
+      const answer = await json(await fetch(post(at(settings, "/v1/get_voice"), bearer(key), { voice_type: "system" }), { redirect: "error" }));
       if (answer?.base_resp && answer.base_resp.status_code !== 0)
         throw new Error(`MiniMax ${answer.base_resp.status_code}: ${answer.base_resp.status_msg ?? ""}`);
       return ((answer?.system_voice ?? []) as { voice_id: string; voice_name?: string }[]).map((voice) => ({ id: voice.voice_id, name: voice.voice_name || voice.voice_id }));
@@ -102,7 +102,7 @@ export const SERVICES: Service[] = [
       at(settings, `/v1/text-to-speech/${encodeURIComponent(settings.voice)}?output_format=mp3_44100_128`), { "xi-api-key": key }, { text, model_id: settings.model },
     ),
     list: async (settings, key) => {
-      const answer = await json(await fetch(at(settings, "/v2/voices?page_size=100"), { headers: { "xi-api-key": key } }));
+      const answer = await json(await fetch(at(settings, "/v2/voices?page_size=100"), { headers: { "xi-api-key": key }, redirect: "error" }));
       return ((answer?.voices ?? []) as { voice_id: string; name: string }[]).map((voice) => ({ id: voice.voice_id, name: voice.name }));
     },
   },
@@ -116,7 +116,7 @@ export const SERVICES: Service[] = [
       body: `<speak version="1.0" xml:lang="${escaped(settings.voice.split("-").slice(0, 2).join("-") || "en-US")}"><voice name="${escaped(settings.voice)}">${escaped(text)}</voice></speak>`,
     }),
     list: async (settings, key) => {
-      const answer = await json(await fetch(at(settings, "/cognitiveservices/voices/list"), { headers: { "Ocp-Apim-Subscription-Key": key } }));
+      const answer = await json(await fetch(at(settings, "/cognitiveservices/voices/list"), { headers: { "Ocp-Apim-Subscription-Key": key }, redirect: "error" }));
       return (answer as { ShortName: string; LocalName?: string }[]).map((voice) => ({ id: voice.ShortName, name: voice.LocalName ? `${voice.LocalName} · ${voice.ShortName}` : voice.ShortName }));
     },
   },
@@ -176,6 +176,18 @@ export function chooseSystem() {
   keep();
 }
 
+/** Whether two addresses are of one server. */
+export function isSameHost(one: string, other: string) {
+  try {
+    return new URL(one.trim()).origin === new URL(other.trim()).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the key that is kept belongs to an address: what one service gave must not be told to another. */
+export const isVoiceKeyFor = (id: ServiceId, address: string) => isSameHost(address, settingsOf(id).address);
+
 /** From now on this service reads: what is read aloud goes to it. */
 export async function chooseService(id: ServiceId, settings: ServiceSettings, key: string) {
   await setKey(id, key);
@@ -206,7 +218,7 @@ async function setKey(id: ServiceId, key: string) {
 }
 
 /** Why a service did not do as it was asked, without what was sent to it. */
-async function failureOf(response: Response) {
+export async function failureOf(response: Response) {
   const text = await response.text().catch(() => "");
   const detail = (() => {
     try {
@@ -245,7 +257,7 @@ export async function synthesize(id: ServiceId, said: Said): Promise<Uint8Array>
     throw new Error(t("还没有选声音"));
   let response: Response;
   try {
-    response = await fetch(service.ask(said));
+    response = await fetch(service.ask(said), { redirect: "error" });
   } catch {
     throw new Error(id === "local" ? t("连不上本机的语音程序，请确认它正在运行") : t("连不上声音服务，请检查网络和地址"));
   }

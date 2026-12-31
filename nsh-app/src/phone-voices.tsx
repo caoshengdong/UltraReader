@@ -26,10 +26,10 @@ function Row(props: { label: string; detail?: string; chosen: boolean; onPress: 
   );
 }
 
-const Heading = (props: { children: string }) => <Text class="px-1 pb-1 pt-4 text-sm font-semibold text-muted-foreground">{props.children}</Text>;
-const Group = (props: { children: JSX.Element }) => <View class="overflow-hidden rounded-2xl bg-muted">{props.children}</View>;
+export const Heading = (props: { children: string }) => <Text class="px-1 pb-1 pt-4 text-sm font-semibold text-muted-foreground">{props.children}</Text>;
+export const Group = (props: { children: JSX.Element }) => <View class="overflow-hidden rounded-2xl bg-muted">{props.children}</View>;
 
-function Field(props: { label: string; value: string; placeholder?: string; secret?: boolean; onChange: (value: string) => void }) {
+export function Field(props: { label: string; value: string; placeholder?: string; secret?: boolean; onChange: (value: string) => void }) {
   return (
     <View class="gap-1">
       <Text class="px-1 text-sm text-muted-foreground">{props.label}</Text>
@@ -41,7 +41,7 @@ function Field(props: { label: string; value: string; placeholder?: string; secr
   );
 }
 
-function Choose(props: { label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void }) {
+export function Choose(props: { label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
     <View class="gap-1">
       <Text class="px-1 text-sm text-muted-foreground">{props.label}</Text>
@@ -57,7 +57,7 @@ function Choose(props: { label: string; value: string; items: { value: string; l
   );
 }
 
-function Act(props: { label: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
+export function Act(props: { label: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <View
       role="button" accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} class={`flex-1 items-center justify-center rounded-xl active:opacity-60 ${props.primary ? "bg-primary" : "bg-muted"}`}

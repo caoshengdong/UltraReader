@@ -10,7 +10,7 @@ import type { PageColors, SidebarTab } from "./types";
 const STORAGE_KEY = "reading";
 const SAVE_DELAY = 400;
 const PAGE_COLORS: PageColors[] = ["original", "sepia", "green", "gray", "dark", "black", "own"];
-const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline", "notes"];
+const SIDEBAR_TABS: SidebarTab[] = ["pages", "outline", "notes", "knowledge"];
 
 function restore<T>(value: unknown, choices: T[], apply: (choice: T) => void) {
   const choice = choices.find((candidate) => candidate === value);

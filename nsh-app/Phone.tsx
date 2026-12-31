@@ -10,6 +10,8 @@ import { keepInStep, loadSync, sync } from "./src/in-step";
 import { documentId, keep, loadPhone, lookThrough } from "./src/phone";
 import { PhoneLibrary } from "./src/phone-library";
 import { PhoneNotes } from "./src/phone-notes";
+import { watchKnowledge, watchOpened } from "./src/knowledge";
+import { loadModels } from "./src/models";
 import { listensToSystem } from "./src/phone-listen";
 import { PhoneReader } from "./src/phone-reader";
 import { syncOpen, SyncSheet } from "./src/phone-sync";
@@ -34,6 +36,8 @@ function Home() {
 function Phone() {
   let away = false;
   listensToSystem();
+  watchOpened();
+  watchKnowledge();
   effect(() => {
     // Books may have been put into the app's folder, or taken out of it, while it was away.
     // The system may stop it before it hears of the background.
@@ -58,4 +62,4 @@ function Phone() {
 
 mount(() => <Window id="main"><Phone /></Window>);
 
-void Promise.all([loadLanguage(), loadTheme(), loadLibrary(), loadNotes(), loadSync(), loadSpeech()]).then(loadPhone).then(() => { keepInStep(); });
+void Promise.all([loadLanguage(), loadTheme(), loadLibrary(), loadNotes(), loadSync(), loadSpeech(), loadModels()]).then(loadPhone).then(() => { keepInStep(); });

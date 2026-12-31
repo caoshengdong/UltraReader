@@ -27,6 +27,7 @@ Un lecteur natif de PDF et de livres numériques pour Linux. Il ouvre les **PDF,
 - **Pour les articles** : lecture par colonne, aperçu des citations et des figures, deux endroits à la fois, retour au code LaTeX avec SyncTeX.
 - **Notes** : surlignage, soulignement, écriture à la main et notes collées, exportables en Markdown, HTML, CSV ou texte. Le fichier d’origine ne change pas.
 - **Tourner la page sans rien toucher** : pincez deux fois devant la caméra. La reconnaissance se fait sur votre ordinateur.
+- **Graphe de connaissances du livre** (`k`) : un modèle de langage que vous connectez, y compris en local avec Ollama, lit chapitre par chapitre et relève personnes, lieux, événements, choses et leurs relations. Chaque entrée s’appuie sur une citation vérifiée et mène au passage.
 - **Et aussi** : onglets, palette de commandes (Ctrl+K), dictionnaires hors ligne, formulaires, impression, statistiques, sauvegarde et synchronisation, quatorze thèmes et dix-neuf langues.
 
 ## Configuration requise
@@ -52,7 +53,7 @@ L’installation se fait dans `~/.local`. Lancez ensuite `ultrareader path/to/bo
 
 ## Vie privée
 
-Les livres, les PDF et les images de la caméra sont traités sur votre ordinateur et ne sont pas envoyés en ligne. Si vous choisissez une voix en ligne, les phrases lues sont envoyées à ce service, et seulement dans ce cas. Les livres avec DRM ne s’ouvrent pas.
+Les livres, les PDF et les images de la caméra sont traités sur votre ordinateur et ne sont pas envoyés en ligne. Si vous choisissez une voix ou un modèle en ligne, les phrases lues à voix haute ou les chapitres analysés sont envoyés à ce service, et seulement dans ce cas. Les livres avec DRM ne s’ouvrent pas.
 
 ## Licence
 

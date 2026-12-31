@@ -30,6 +30,8 @@ import { statsOpen } from "./stats";
 import { Logo } from "./logo";
 import { Choices, formatDay, interfaceWidth, Toggle, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import { GlyphButton } from "./icons";
+import { knowledgeOpen } from "./knowledge";
+import { toggleKnowledge } from "./knowledge-page";
 import { appearanceOpen } from "./appearance";
 import { record, recordingWanted } from "./recording";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
@@ -175,6 +177,12 @@ export function ReaderToolbar() {
               name="speech" label={speech() === "off" ? t("朗读") : t("停止朗读")} selected={speech() !== "off"}
               tooltip={<Hint label={speech() === "off" ? t("朗读：从选中处或本页开始") : t("停止朗读")} shortcut="s" />}
               onPress={() => speech() === "off" ? toggleSpeech() : stopSpeech()}
+            />
+          </If>
+          <If when={hasDocument() && !narrow()}>
+            <GlyphButton
+              name="graph" testID="open-knowledge" label={t("知识图谱")} selected={knowledgeOpen()} tooltip={<Hint label={t("知识图谱：书里的人、事、物")} shortcut="k" />}
+              onPress={toggleKnowledge}
             />
           </If>
           <If when={hasDocument()}><Divider /></If>

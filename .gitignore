@@ -3,4 +3,5 @@
 
 # Rust packages of the book formats and the typesetter build here
 crates/*/target/
+/server/target/
 .DS_Store

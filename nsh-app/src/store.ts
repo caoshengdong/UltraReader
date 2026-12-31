@@ -291,6 +291,9 @@ export async function findColumns(page: number) {
   }
 }
 
+/** The words a jump led to, marked for a moment. */
+export const spotted = signal<{ page: number; rects: PageRect[] } | null>(null);
+
 /** Shows the column that has this place of a page, or the one next to it. */
 export function showPart(page: number, rect: PageRect) {
   if (!readsColumns())

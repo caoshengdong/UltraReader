@@ -1,0 +1,212 @@
+import { batch, computed, effect, safeArea, Scroll, signal, Text, View, windowSize } from "nsh";
+import { Progress } from "nsh-omarchy";
+import { centre, EntityCard, EntityList, pairing, pick, shownKinds, wayTo } from "./entities";
+import { GraphView } from "./graph";
+import { t } from "./i18n";
+import {
+  canJoin, chosen, entities, estimate, graphOf, hasKnowledge, host, known, openKnowledge, partHere, pauseReading, reading, readingFailure, readParts, wayBetween,
+} from "./knowledge";
+import type { Graph } from "./knowledge";
+import { modelChoice } from "./model-dialog";
+import { costOf, MODEL_SERVICES, modelService, modelServiceOf, modelSettingsOf } from "./models";
+import type { ModelServiceId } from "./models";
+import { asText, barsShown, books, documentId, documentTitle, jump, open, originOf, page, pages, panel, placeOf } from "./phone";
+import { Choice, Sheet } from "./phone-sheet";
+import { Act, Choose, Field } from "./phone-voices";
+import { errorText, plainId } from "./store";
+
+/** Who and what a book tells of, on a phone. */
+
+Object.assign(host, {
+  id: () => plainId(documentId()),
+  title: () => documentTitle(),
+  isOpen: () => documentId() !== "" && pages().length > 0,
+  here: () => ({ place: asText() ? "" : placeOf(page()), page: asText() ? originOf(page()) : page() }),
+  go: (to: number) => jump(to),
+});
+
+const view = signal<"list" | "graph">("list");
+const starting = signal(false);
+
+export function showKnowledge() {
+  panel.set("knowledge");
+  void openKnowledge().catch((error: unknown) => readingFailure.set({ id: host.id(), message: errorText(error) }));
+}
+
+function Tabs() {
+  return (
+    <View class="mx-5 mb-2 flex-row rounded-xl bg-muted p-1">
+      {([["list", t("列表")], ["graph", t("图谱")]] as const).map(([name, label]) => (
+        <View
+          role="button" accessibilityLabel={label} accessibilityState={{ selected: view() === name }} onPress={() => view.set(name)}
+          class={`flex-1 items-center justify-center rounded-lg ${view() === name ? "bg-background shadow-sm" : ""}`} style={{ height: 34 }}
+        >
+          <Text class={`text-sm ${view() === name ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What will be read, where it goes and what it may cost. */
+function Start() {
+  const what = signal<"all" | "here">("all");
+  const here = signal(0);
+  void partHere().then((part) => here.set(part), () => undefined);
+  const unread = () => (known()?.parts ?? []).flatMap((part, number) => part.read ? [] : [number]);
+  const parts = () => what() === "all" ? unread() : [here()];
+  const id = () => modelService() ?? "anthropic";
+  const guess = () => estimate(parts());
+  const cost = () => costOf(modelSettingsOf(id()).model, guess().input, guess().output);
+  return (
+    <View testID="phone-start" class="gap-4 px-5 pb-4">
+      <View class="flex-row gap-3">
+        <Choice label={t("没读过的全部章节")} selected={what() === "all"} onPress={() => what.set("all")} />
+        <Choice label={t("只读当前章")} selected={what() === "here"} onPress={() => what.set("here")} />
+      </View>
+      <Text class="text-base text-foreground">
+        {t("共 {0} 部分，约 {1} 个 token 发出，{2} 个 token 返回。", parts().length, Math.max(1000, Math.round(guess().input / 1000) * 1000).toLocaleString(), Math.max(1000, Math.round(guess().output / 1000) * 1000).toLocaleString())}
+      </Text>
+      <If when={cost() !== null}><Text class="text-base text-foreground">{t("按公开价格估算约 {0} 美元，实际以服务商账单为准。", Math.max(0.01, cost() ?? 0).toFixed(2))}</Text></If>
+      <Text class="text-sm text-muted-foreground">{t("这些章节的正文会发给 {0}（{1}）。随时可以暂停，读完的部分都会留下。", t(modelServiceOf(id())?.name ?? ""), modelSettingsOf(id()).model)}</Text>
+      <View class="flex-row gap-3">
+        <Act label={t("换模型…")} disabled={false} onPress={() => panel.set("model")} />
+        <Act label={t("开始读")} primary disabled={parts().length === 0} onPress={() => {
+          const wanted = parts();
+          starting.set(false);
+          void readParts(wanted);
+        }} />
+      </View>
+    </View>
+  );
+}
+
+function ReadingState() {
+  return (
+    <If when={reading()}>
+      <View testID="phone-reading" class="mx-5 mb-3 gap-2 rounded-2xl bg-muted p-4">
+        <View class="flex-row items-center gap-3">
+          <Text class="flex-1 text-sm text-foreground">
+            {reading()?.state === "joining" ? t("正在归纳全书…") : reading()?.state === "pausing" ? t("读完手上这几章就停…") : t("正在读《{0}》：{1}/{2}", reading()?.title ?? "", reading()?.done ?? 0, reading()?.wanted ?? 0)}
+          </Text>
+          <Text role="button" class="text-sm font-semibold text-primary" onPress={pauseReading}>{reading()?.state === "running" ? t("暂停") : t("立即停止")}</Text>
+        </View>
+        <Progress value={100 * (reading()?.done ?? 0) / Math.max(1, reading()?.wanted ?? 1)} indeterminate={reading()?.state === "joining"} />
+        <Text class="text-xs text-muted-foreground">{t("读的时候请让应用留在屏幕上。")}</Text>
+      </View>
+    </If>
+  );
+}
+
+function PhoneGraph() {
+  const graph = signal<Graph>({ entities: [], relations: [] });
+  let turn = 0;
+  effect(() => {
+    void entities();
+    const [way, middle, kinds] = [wayTo(), centre(), shownKinds()];
+    const own = ++turn;
+    void (way ? wayBetween(way.from, way.to) : graphOf(middle, 1, 36, kinds)).then((found) => own === turn && graph.set(found), () => undefined);
+  });
+  return (
+    <View class="flex-1" style={{ minHeight: 0 }}>
+      <GraphView graph={graph()} onPick={pick} onOpen={(id) => batch(() => {
+        wayTo.set(null);
+        centre.set(id);
+      })} />
+      <If when={centre() !== "" || wayTo() !== null}>
+        <View class="absolute" style={{ left: 16, top: 4 }}>
+          <View role="button" accessibilityLabel={t("回到全书")} class="rounded-full bg-muted px-4 active:opacity-60" style={{ height: 36, justifyContent: "center" }} onPress={() => batch(() => {
+            centre.set("");
+            wayTo.set(null);
+          })}><Text class="text-sm text-foreground">{t("回到全书")}</Text></View>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+export function KnowledgePanel() {
+  const more = computed(() => (known()?.parts ?? []).some((part) => !part.read));
+  const begin = () => modelService() === null ? panel.set("model") : starting.set(true);
+  const leave = () => batch(() => {
+    starting.set(false);
+    pairing.set(null);
+    panel.set("");
+  });
+  const height = () => windowSize().height * 0.72;
+  return (
+    <Sheet title={t("知识图谱")} testID="phone-knowledge" toTheEdge onClose={leave}>
+      <ReadingState />
+      <If when={readingFailure() !== null && reading() === null}><Text class="px-5 pb-3 text-sm text-destructive">{readingFailure()?.message ?? ""}</Text></If>
+      <If when={starting()}><Start /></If>
+      <If when={!starting() && hasKnowledge()}>
+        <If when={chosen() === "" || pairing() !== null}><Tabs /></If>
+        <View style={{ height: height() }}>
+          <If when={chosen() !== "" && pairing() === null && view() === "list"}>
+            <View class="flex-1 px-2" style={{ minHeight: 0, paddingBottom: safeArea().bottom }}>
+              <EntityCard
+                touch graph onClose={() => chosen.set("")}
+                onJump={() => {
+                  leave();
+                  barsShown.set(false);
+                }}
+                onBook={(id) => {
+                  const book = books().find((other) => other.id === id);
+                  if (book)
+                    void open(book);
+                }}
+              />
+            </View>
+          </If>
+          <If when={(chosen() === "" || pairing() !== null) && view() === "list"}><View class="flex-1 px-2" style={{ minHeight: 0 }}><EntityList touch /></View></If>
+          <If when={view() === "graph"}>
+            <PhoneGraph />
+            <If when={chosen() !== ""}>
+              <View class="flex-row px-5" style={{ paddingBottom: safeArea().bottom + 8 }}>
+                <Act label={t("看“{0}”", entities().find(({ id }) => id === chosen())?.name ?? "")} disabled={false} onPress={() => view.set("list")} />
+              </View>
+            </If>
+          </If>
+          <If when={view() === "list" && chosen() === "" && reading() === null && (more() || canJoin())}>
+            <View class="flex-row px-5 pt-2" style={{ paddingBottom: safeArea().bottom + 8 }}>
+              <Act label={more() ? t("继续读…") : t("归纳全书")} disabled={false} onPress={() => more() ? begin() : modelService() === null ? panel.set("model") : void readParts([])} />
+            </View>
+          </If>
+        </View>
+      </If>
+      <If when={!starting() && !hasKnowledge() && reading() === null}>
+        <View class="gap-4 px-5" style={{ paddingBottom: safeArea().bottom + 16 }}>
+          <Text class="text-base text-foreground">{t("模型一章一章地读，找出人物、地点、事件、事物和它们的关系。")}</Text>
+          <Text class="text-base text-muted-foreground">{t("每一条都要附原文，在书里核对不到的会被丢掉。")}</Text>
+          <If when={(known()?.parts.length ?? 0) > 0} else={<Text class="text-sm text-muted-foreground">{known() ? t("这份文档里没有可以读的文字，可能是扫描件或漫画。") : t("正在整理章节…")}</Text>}>
+            <View class="flex-row"><Act label={modelService() === null ? t("连接模型…") : t("开始读…")} primary disabled={false} onPress={begin} /></View>
+          </If>
+        </View>
+      </If>
+    </Sheet>
+  );
+}
+
+export function ModelPanel() {
+  const back = () => panel.set("knowledge");
+  const { service, draft, key, hasKey, busy, failure, show, begin, edit, refresh, use, offered } = modelChoice(back);
+  queueMicrotask(begin);
+  return (
+    <Sheet title={t("连接模型")} testID="phone-model" toTheEdge onClose={back}>
+      <Scroll class="shrink" keyboardDismissMode="on-drag" contentStyle={{ paddingHorizontal: 20, paddingBottom: safeArea().bottom + 16, gap: 16 }}>
+        <Choose label={t("模型服务")} value={service()} items={MODEL_SERVICES.filter(({ id }) => id !== "ollama").map(({ id, name }) => ({ value: id, label: t(name) }))} onChange={(value) => show(value as ModelServiceId)} />
+        <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
+        <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
+        <If when={offered().length > 0} else={<Field label={t("模型")} value={draft().model} onChange={(value) => edit({ model: value })} />}>
+          <Choose label={t("模型")} value={draft().model} items={offered()} onChange={(value) => edit({ model: value })} />
+        </If>
+        <Text class="text-xs text-muted-foreground">{t("读书时，正文会一章一章地发给这个服务，费用由你的账号承担。密钥只存在这台手机的钥匙串里，不会进同步。")}</Text>
+        <If when={failure() !== ""}><Text class="text-sm text-destructive">{failure()}</Text></If>
+        <View class="flex-row gap-3">
+          <Act label={t("刷新模型列表")} disabled={busy()} onPress={() => void refresh()} />
+          <Act label={t("使用这个模型")} primary disabled={busy()} onPress={() => void use()} />
+        </View>
+      </Scroll>
+    </Sheet>
+  );
+}

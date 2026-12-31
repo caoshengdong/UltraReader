@@ -4,7 +4,7 @@ import { Speech } from "ultra-reader-native";
 import { chosenVoices, pageLanguage, pauseSpeech, rate, restart, saidLanguage, sentences, speaks, voiceFor, voices } from "./aloud";
 import type { Voice } from "./aloud";
 import { t } from "./i18n";
-import { base64, chooseService, chooseSystem, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
+import { base64, chooseService, chooseSystem, isVoiceKeyFor, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
 import type { ServiceId, ServiceSettings, ServiceVoice } from "./voices";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
@@ -25,24 +25,25 @@ export function voiceChoice(done: () => void) {
   const chosen = signal<"system" | ServiceId>("system");
   const draft = signal<ServiceSettings>({ address: "", model: "", voice: "" });
   const key = signal("");
-  const hasKey = signal(false);
+  const isKept = signal(false);
   const found = signal<ServiceVoice[]>([]);
   const busy = signal(false);
   const failure = signal("");
   const kept = signal(0);
   const service = () => chosen() === "system" ? undefined : serviceOf(chosen());
+  const hasKey = () => isKept() && chosen() !== "system" && isVoiceKeyFor(chosen() as ServiceId, draft().address);
   let shown = 0;
   const show = (id: "system" | ServiceId) => {
     const own = ++shown;
     chosen.set(id);
     failure.set("");
     key.set("");
-    hasKey.set(false);
+    isKept.set(false);
     found.set([]);
     if (id === "system")
       return;
     draft.set(settingsOf(id));
-    void keyOf(id).then((known) => own === shown && hasKey.set(known !== ""), () => undefined);
+    void keyOf(id).then((known) => own === shown && isKept.set(known !== ""), () => undefined);
   };
   /** Begins with what is chosen now. */
   const begin = () => {
@@ -52,7 +53,7 @@ export function voiceChoice(done: () => void) {
       void Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[]), () => undefined);
   };
   const edit = (change: Partial<ServiceSettings>) => draft.set({ ...draft(), ...change });
-  const theKey = async (id: ServiceId) => key().trim() || await keyOf(id).catch(() => "");
+  const theKey = async (id: ServiceId) => key().trim() || (isVoiceKeyFor(id, draft().address) ? await keyOf(id).catch(() => "") : "");
   /** Does something that may fail, and tells why it did. */
   const attempt = async (work: () => Promise<void>) => {
     busy.set(true);

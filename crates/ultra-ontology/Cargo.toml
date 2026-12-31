@@ -1,0 +1,19 @@
+[package]
+name = "ultra-ontology"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Who, what and where a book tells of: asking a language model for it, checking its answers against the text, joining them and keeping them as a graph"
+publish = false
+
+[workspace]
+
+[features]
+default = ["store"]
+# The graph database the ontologies of all books are kept in.
+store = ["dep:grafeo"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+grafeo = { version = "0.6.4", default-features = false, features = ["cypher", "wal", "grafeo-file", "regex-lite"], optional = true }
