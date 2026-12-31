@@ -34,13 +34,16 @@ def source():
             add(unescape(match.group(1)))
     # What the native side tells the reader: its messages go through tn().
     native = glob.glob(os.path.join(ROOT, "src/*.cpp")) + glob.glob(os.path.join(ROOT, "nsh-app/ext/ultra-reader-native/src/*.rs")) + glob.glob(os.path.join(ROOT, "crates/ultra-pdf/src/*.rs"))
+    # These know how chapters and figures are named in documents, and tell the reader nothing.
+    native = [path for path in native if os.path.basename(path) not in ("flow.rs", "refs.rs")]
     for path in sorted(native):
         text = open(path, encoding="utf-8").read().split("#[cfg(test)]\nmod tests")[0]
         for line in text.split("\n"):
             if line.lstrip().startswith(("//", "*", "/*")):
                 continue
             for match in re.finditer(LITERAL, line):
-                if HAN.search(match.group(1)):
+                # A single character is something the reader looks for in a document.
+                if HAN.search(match.group(1)) and len(match.group(1)) > 1:
                     add(unescape(match.group(1)))
     return found
 

@@ -1,6 +1,7 @@
 import { expect } from "nsh/test";
 import { headless, openFixture } from "./src/test-support";
-import { notesAsMarkdown, openNotes, toggleBookmark, addHighlight } from "./src/notes";
+import { addHighlight, findNotes, markedPart, notes, notesAs, notesAsMarkdown, openNotes, toggleBookmark } from "./src/notes";
+import type { DocumentNotes } from "./src/notes";
 import { languageChoice } from "./src/i18n";
 
 headless("a bookmark is added, listed, kept and removed", async () => {
@@ -167,4 +168,122 @@ headless("the white margins are cut off, and the text stays where the pointer is
   await app.keyboard.press("c");
   await app.waitUntil(() => Math.abs((app.layout("id:page-text-2")?.width ?? 0) - whole.width) <= 1);
   expect(app.storage().notes).toBe("{}");
+});
+
+const color = "yellow" as const;
+const example: DocumentNotes = {
+  bookmarks: [{ page: 2, title: "Start & end", createdAt: 1 }],
+  highlights: [
+    { id: "a", page: 0, rects: [{ x: 0.1, y: 0.2, width: 0.5, height: 0.02 }], text: "The golden\nratio", color, style: "mark", note: "=1+1", createdAt: 2 },
+    { id: "b", page: 4, rects: [{ x: 0.1, y: 0.2, width: 0.5, height: 0.02 }], text: "A <second> \"one\"", color: "blue", style: "strike", note: "", createdAt: 3 },
+  ],
+  crop: false,
+};
+
+headless("notes are found and written in every format", async () => {
+  notes.set(example);
+  expect(findNotes(example, "RATIO golden", []).highlights.map(({ id }) => id)).toEqual(["a"]);
+  expect(findNotes(example, "", ["blue"])).toEqual({ bookmarks: [], highlights: [example.highlights[1]] });
+  expect(findNotes(example, "end", []).bookmarks.length).toBe(1);
+  const html = notesAs("html", "A & B");
+  expect(html).toContain("<h1>A &amp; B</h1>");
+  expect(html).toContain("A &lt;second&gt; &quot;one&quot;");
+  const csv = notesAs("csv", "A").split("\r\n");
+  expect(csv.length).toBe(5);
+  // No program for tables takes a note for a formula.
+  expect(csv[2]).toContain("\"'=1+1\"");
+  expect(csv[3]).toContain('"A <second> ""one"""');
+  expect(notesAs("txt", "A")).toContain("The golden ratio (1)");
+  expect(notesAs("md", "A")).toContain("> The golden ratio");
+  const rect = { x: 0.1, y: 0.2, width: 0.5, height: 0.02 };
+  expect(markedPart(rect, "mark")).toEqual(rect);
+  expect(markedPart(rect, "underline").y).toBeGreaterThan(markedPart(rect, "strike").y);
+  notes.set({ bookmarks: [], highlights: [], crop: false });
+});
+
+headless("text is underlined, a bookmark is renamed, and the notes are filtered", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  const saved = () => Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, DocumentNotes>)[0];
+  await app.keyboard.press("mod+a");
+  await app.waitFor("id:selection-bar");
+  await app.press("下划线");
+  await app.press("用绿色高亮");
+  await app.waitUntil(() => saved()?.highlights[0]?.style === "underline");
+  expect(saved().highlights[0].color).toBe("green");
+  await app.keyboard.press("mod+d");
+  await app.press("笔记");
+  await app.press("重命名第 1 页的书签");
+  await app.clear("书签名称");
+  await app.type("书签名称", "My place");
+  await app.submit("书签名称");
+  await app.waitFor("书签：My place");
+  await app.press("导出笔记…");
+  expect((app.menu() ?? []).length).toBeGreaterThanOrEqual(5);
+  await app.chooseMenuItem("复制为 Markdown");
+  expect(app.clipboard()).toContain("My place");
+  for (let page = 2; page <= 6; ++page) {
+    await app.keyboard.press("right");
+    await app.waitFor(`第 ${page} 页，共 6 页`);
+    await app.keyboard.press("mod+d");
+  }
+  await app.type("筛选笔记", "my PLACE");
+  await app.waitUntil(() => app.count("移除第 2 页的书签") === 0 && app.count("移除第 1 页的书签") === 1);
+});
+
+headless("a note is put on the page, moved, written and taken off", async () => {
+  const app = await openFixture("book.pdf", { width: 900, height: 900 });
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("e");
+  await app.waitFor("id:draw-bar");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:draw-bar") === 0);
+  await app.keyboard.press("e");
+  await app.press("id:page-text-1");
+  await app.waitFor("id:highlight-editor");
+  expect(app.count("id:draw-bar")).toBe(0);
+  expect(app.count("id:active-note")).toBe(1);
+  await app.type("批注", "想一想");
+  await app.waitUntil(() => (app.storage().notes ?? "").includes("想一想"));
+  const place = () => (Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, DocumentNotes>)[0]?.highlights[0]?.rects[0]);
+  const before = place();
+  expect(Math.abs((before?.x ?? 0) - 0.5) < 0.02).toBe(true);
+  await app.press("关闭");
+  await app.drag("id:page-text-1", { x: 60, y: 40 });
+  await app.waitUntil(() => (place()?.x ?? 0) > (before?.x ?? 1) + 0.03);
+  expect((place()?.y ?? 0) > (before?.y ?? 1)).toBe(true);
+  // It is in the list, and pressing it there opens it.
+  await app.press("笔记");
+  await app.press("高亮：便签");
+  await app.press("删除便签");
+  await app.waitUntil(() => app.storage().notes === "{}");
+  expect(app.count("id:note") + app.count("id:active-note")).toBe(0);
+});
+
+headless("what is drawn on a page stays there and is taken back line by line", async () => {
+  const app = await openFixture("book.pdf", { width: 900, height: 900 });
+  await app.waitFor("第 1 页，共 6 页");
+  const drawn = () => Object.values(JSON.parse(app.storage().notes ?? "{}") as Record<string, DocumentNotes>)[0]?.highlights ?? [];
+  await app.keyboard.press("w");
+  await app.waitFor("id:draw-bar");
+  await app.press("用粉色的笔");
+  await app.drag("id:page-text-1", { x: 120, y: 0 });
+  await app.waitUntil(() => drawn().length === 1);
+  await app.drag("id:page-text-1", { x: 0, y: 90 });
+  // Drawn soon after, it is the same mark.
+  await app.waitUntil(() => drawn()[0]?.lines?.length === 2);
+  expect(drawn().length).toBe(1);
+  const [mark] = drawn();
+  expect(mark?.style === "ink" && mark.color === "pink" && (mark.rects[0]?.width ?? 0) > 0.05 && (mark.rects[0]?.height ?? 0) > 0.05).toBe(true);
+  await app.keyboard.press("mod+z");
+  await app.waitUntil(() => drawn()[0]?.lines?.length === 1);
+  await app.press("完成");
+  // The line is pressed where it is, and not beside it.
+  await app.press("id:page-text-1");
+  await app.waitFor("id:highlight-editor");
+  expect(app.count("底色")).toBe(0);
+  await app.press("删除手写");
+  await app.waitUntil(() => app.storage().notes === "{}");
+  // The pen marks no text.
+  expect(app.count("id:selection")).toBe(0);
 });

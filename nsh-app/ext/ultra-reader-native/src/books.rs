@@ -6,15 +6,32 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use ultra_book::model::{Book, Kind};
+use ultra_book::chinese::{self, Script};
+use ultra_book::model::{Block, BlockKind, Book, Kind, OutlineEntry, Section};
 use ultra_typeset::{Colors, Family, Link, Place, Rect, Settings, Typeset};
 
 /// A book as the reader has it open: laid out with the settings of that moment.
 pub struct OpenBook {
     path: String,
+    /// Of the file as it was read: when it was written, and its size.
+    stamp: Stamp,
+    /// As it is in its file, and in the characters the reader wants. Mostly the same.
+    source: Arc<Book>,
     book: Arc<Book>,
     typeset: Arc<Typeset>,
+    /// What `book` and `typeset` were made with.
+    wanted: (Settings, Option<Script>),
+    /// For a PDF that is set anew: the page each block comes from. Empty for a book.
+    origins: Arc<Vec<i32>>,
+}
+
+type Stamp = Option<(std::time::SystemTime, u64)>;
+
+fn stamp(path: &str) -> Stamp {
+    let data = std::fs::metadata(path).ok()?;
+    Some((data.modified().ok()?, data.len()))
 }
 
 /// The open document, when it is a book.
@@ -22,11 +39,24 @@ static OPEN: Mutex<Option<Arc<OpenBook>>> = Mutex::new(None);
 /// The books read last, so that coming back to a tab does not read and lay out its file again.
 static RECENT: Mutex<Vec<Arc<OpenBook>>> = Mutex::new(Vec::new());
 const RECENT_BOOKS: usize = 3;
-/// How the reader wants books set. `None`: as the typesetter sets them.
-static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
+/// How the reader wants books set, and in which characters Chinese ones. `None`: as they are.
+static SETTINGS: Mutex<Option<(Settings, Option<Script>)>> = Mutex::new(None);
 
-fn settings() -> Settings {
+fn settings() -> (Settings, Option<Script>) {
     SETTINGS.lock().unwrap().clone().unwrap_or_default()
+}
+
+/// A text as a search compares it in a Chinese book: a word is found in both kinds of characters.
+pub fn alike(text: &str) -> String {
+    chinese::convert_text(text, Script::Simplified)
+}
+
+/// A book in the characters the reader wants, where it is a Chinese one.
+fn written(source: &Arc<Book>, script: Option<Script>) -> Arc<Book> {
+    match script {
+        Some(script) if source.kind == Kind::Text && chinese::is_chinese(source) => Arc::new(chinese::convert(source, script)),
+        _ => source.clone(),
+    }
 }
 
 /// Whether the file is one of the books read here, by what is in it.
@@ -69,18 +99,18 @@ fn remember(open: &Arc<OpenBook>) {
 /// Reads a book and lays it out. The book that was open stays open when this fails.
 pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
     let wanted = settings();
-    let known = RECENT.lock().unwrap().iter().find(|book| book.path == path).cloned();
+    // Before it is read: what is written meanwhile makes it another one.
+    let stamp = stamp(path);
+    // A file that was written anew is read anew.
+    let known = RECENT.lock().unwrap().iter().find(|book| book.path == path && book.stamp == stamp).cloned();
     let open = match known {
-        Some(known) if *known.typeset.settings() == wanted => known,
-        Some(known) => Arc::new(OpenBook {
-            path: path.to_owned(),
-            book: known.book.clone(),
-            typeset: Arc::new(Typeset::new(known.book.clone(), wanted)),
-        }),
-        None => {
-            let book = Arc::new(ultra_book::open(Path::new(path)).map_err(message)?);
-            let typeset = Arc::new(Typeset::new(book.clone(), wanted));
-            Arc::new(OpenBook { path: path.to_owned(), book, typeset })
+        Some(known) if known.wanted == wanted => known,
+        known => {
+            let source = match known {
+                Some(known) => known.source.clone(),
+                None => Arc::new(ultra_book::open(Path::new(path)).map_err(message)?),
+            };
+            Arc::new(OpenBook::set(path.to_owned(), stamp, source, wanted, Arc::default()))
         }
     };
     remember(&open);
@@ -88,7 +118,67 @@ pub fn open(path: &str) -> Result<Arc<OpenBook>, String> {
     Ok(open)
 }
 
-fn place_text(place: Place) -> String {
+/// The figures of a PDF, drawn when they are shown.
+struct Figures {
+    document: Arc<ultra_pdf::Document>,
+    parts: Vec<(i32, ultra_pdf::PageRect)>,
+}
+
+impl ultra_book::model::Pictures for Figures {
+    fn len(&self) -> usize {
+        self.parts.len()
+    }
+
+    fn bytes(&self, index: usize) -> Option<Vec<u8>> {
+        /// Pixels for each point: sharp on a screen with two for each of its own.
+        const SCALE: f32 = 3.0;
+        let (page, part) = *self.parts.get(index)?;
+        let size = *self.document.page_sizes().get(page as usize)?;
+        let scale = SCALE.min(5000.0 / size.width.max(size.height));
+        let image = self.document.render_page(page, (size.width * scale) as i32, (size.height * scale) as i32, 0, 1.0, 0).ok()?;
+        let area = [part.x, part.y, part.width, part.height].map(f64::from);
+        crate::part_as_png(image.pixels.as_slice(), image.width, image.height, area, 0).ok()
+    }
+
+    fn name(&self, index: usize) -> String {
+        format!("figure {index}")
+    }
+}
+
+/// Sets the open PDF anew, as a book: its text flows, and its figures stand where they are told of.
+pub fn open_text(path: &str) -> Result<Arc<OpenBook>, String> {
+    let document = crate::pdf::document().ok_or("没有打开的 PDF")?;
+    let still_open = || crate::pdf::document().is_some_and(|now| Arc::ptr_eq(&now, &document));
+    let parts = document.flow(still_open).filter(|parts| !parts.is_empty()).ok_or("这份 PDF 里没有可以重排的文字，可能是扫描件")?;
+    let mut figures = Vec::new();
+    let mut outline = Vec::new();
+    let mut origins = Vec::with_capacity(parts.len());
+    let blocks = parts.into_iter().enumerate().map(|(index, part)| {
+        origins.push(part.page);
+        match part.kind {
+            ultra_pdf::FlowKind::Heading(depth, text) => {
+                let anchor = format!("h{index}");
+                let depth = depth.clamp(0, 5) as u8;
+                outline.push(OutlineEntry { title: text.clone(), depth, section: 0, anchor: anchor.clone() });
+                Block { anchors: vec![anchor], ..Block::heading(depth + 1, text) }
+            }
+            ultra_pdf::FlowKind::Paragraph(text) => Block::paragraph(text),
+            ultra_pdf::FlowKind::Picture(area) => {
+                figures.push((part.page, area));
+                Block { kind: BlockKind::Picture(figures.len() - 1), ..Block::default() }
+            }
+        }
+    }).collect();
+    let book = Arc::new(Book {
+        outline, pictures: Arc::new(Figures { document: document.clone(), parts: figures }),
+        ..Book::of_text(crate::pdf::title(), vec![Section { name: String::new(), blocks }])
+    });
+    let open = Arc::new(OpenBook::set(path.to_owned(), None, book, settings(), Arc::new(origins)));
+    *OPEN.lock().unwrap() = Some(open.clone());
+    Ok(open)
+}
+
+pub fn place_text(place: Place) -> String {
     format!("{}:{}:{}", place.section, place.block, place.offset)
 }
 
@@ -104,6 +194,12 @@ fn rects(rects: &[Rect]) -> Value {
 }
 
 impl OpenBook {
+    fn set(path: String, stamp: Stamp, source: Arc<Book>, wanted: (Settings, Option<Script>), origins: Arc<Vec<i32>>) -> Self {
+        let book = written(&source, wanted.1);
+        let typeset = Arc::new(Typeset::new(book.clone(), wanted.0.clone()));
+        Self { path, stamp, source, book, typeset, wanted, origins }
+    }
+
     /// What the reader is told about a document it opened: `kind` is `book` or `comic`, and
     /// `places` has the place in the text that each page of a book starts with.
     pub fn describe(&self, id: &str, fallback_title: &str) -> Value {
@@ -120,14 +216,32 @@ impl OpenBook {
         let places: Vec<String> = if comic { Vec::new() } else {
             (0..self.typeset.page_count()).map(|page| place_text(self.typeset.place(page))).collect()
         };
+        // The page of the PDF each page comes from.
+        let origins: Vec<i32> = if self.origins.is_empty() { Vec::new() } else {
+            (0..self.typeset.page_count()).map(|page| {
+                self.origins.get(self.typeset.place(page).block as usize).or(self.origins.last()).copied().unwrap_or(0)
+            }).collect()
+        };
         json!({
-            "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
+            "origins": origins, "id": id, "title": title, "author": self.book.author, "pages": pages, "outline": outline,
             "kind": if comic { "comic" } else { "book" }, "places": places,
+            "rightToLeft": self.book.right_to_left, "chinese": !comic && chinese::is_chinese(&self.source), "hyphens": !comic && ultra_typeset::hyphenates(&self.book.language),
         })
+    }
+
+    /// What the book says of itself: `[[name, text]]`.
+    pub fn about(&self) -> Vec<(&'static str, String)> {
+        [("Title", &self.book.title), ("Author", &self.book.author), ("Language", &self.book.language)]
+            .into_iter().filter(|(_, text)| !text.trim().is_empty()).map(|(name, text)| (name, text.trim().to_owned())).collect()
     }
 
     pub fn page_count(&self) -> usize {
         self.typeset.page_count()
+    }
+
+    /// The size of a page in points.
+    pub fn page_size(&self, page: u32) -> Option<(f32, f32)> {
+        ((page as usize) < self.typeset.page_count()).then(|| self.typeset.page_size(page as usize))
     }
 
     /// A page as large as fits into `width` × `height` points, in RGBA: its pixels and size.
@@ -146,11 +260,11 @@ impl OpenBook {
         let (wide, high) = if turned { (place(height), place(width)) } else { (place(width), place(height)) };
         let drawn_width = ultra_pdf::whole_place(pixels(page_width), wide, pixel_ratio);
         let drawn_height = ultra_pdf::whole_place(pixels(page_height), high, pixel_ratio);
-        // The page colors of a PDF: white, a cool paper, and the dark page.
-        let colors = match colors {
-            1 => Colors { paper: [217, 236, 246], ink: [42, 54, 67], link: [28, 92, 170], dim_pictures: false },
-            2 => Colors { paper: [30, 25, 24], ink: [220, 216, 214], link: [122, 176, 255], dim_pictures: true },
-            _ => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },
+        // The page colors of a PDF.
+        let colors = match ultra_pdf::PageColors::from_index((colors & 0xff) as i32).tone() {
+            None => Colors { paper: [255, 255, 255], ink: [24, 24, 26], link: [20, 86, 180], dim_pictures: false },
+            Some(tone) if tone.is_dark() => Colors { paper: tone.paper, ink: tone.ink, link: [122, 176, 255], dim_pictures: true },
+            Some(tone) => Colors { paper: tone.paper, ink: tone.ink, link: [28, 92, 170], dim_pictures: false },
         };
         let drawn = self.typeset.render(page, drawn_width, drawn_height, &colors);
         Ok(turn(drawn, drawn_width, drawn_height, rotation))
@@ -159,7 +273,11 @@ impl OpenBook {
     /// `{"matches": [...], "next": page}` like the search of a PDF, for about 30 ms.
     pub fn search(&self, query: &str, page: u32) -> String {
         let deadline = Instant::now() + Duration::from_millis(30);
-        let (matches, next) = self.typeset.search(query, page as usize, deadline);
+        let (matches, next) = if chinese::is_chinese(&self.source) {
+            self.typeset.search_as(query, page as usize, deadline, alike)
+        } else {
+            self.typeset.search(query, page as usize, deadline)
+        };
         let matches: Vec<Value> = matches.iter().map(|found| json!({
             "page": found.page, "before": found.before, "text": found.text, "after": found.after,
             "rects": rects(&found.rects),
@@ -178,13 +296,37 @@ impl OpenBook {
         }
     }
 
-    /// `{"page", "address"}` like the link of a PDF: a page from 0, or -1 with an address.
+    /// The sentences of a page and where they are.
+    pub fn sentences(&self, page: u32) -> Vec<(String, Value)> {
+        self.typeset.parts(page as usize, crate::speech::sentences).into_iter().map(|part| (part.text, rects(&part.rects))).collect()
+    }
+
+    /// `[{"rects", "page", "address"}]`: the links of a page.
+    pub fn links(&self, page: u32) -> String {
+        let links: Vec<Value> = self.typeset.links(page as usize).into_iter().map(|(rect, link)| {
+            let (page, address) = match link {
+                Link::Url(address) => (-1, address),
+                Link::Page { page, .. } => (page as i64, String::new()),
+            };
+            json!({"rects": rects(&[rect]), "page": page, "address": address})
+        }).collect();
+        Value::from(links).to_string()
+    }
+
+    /// `{"page", "address", "y"}` like the link of a PDF: a page from 0, or -1 with an address.
     pub fn link(&self, page: u32, x: f32, y: f32) -> String {
         match self.typeset.link(page as usize, x, y) {
-            Some(Link::Url(address)) => json!({"page": -1, "address": address}).to_string(),
-            Some(Link::Page { page, .. }) => json!({"page": page, "address": ""}).to_string(),
+            Some(Link::Url(address)) => json!({"page": -1, "address": address, "y": 0}).to_string(),
+            Some(Link::Page { page, y }) => json!({"page": page, "address": "", "y": y}).to_string(),
             None => "null".to_owned(),
         }
+    }
+
+    /// The picture at a point of a page: `{"uri", "width", "height"}`, or `null`.
+    pub fn picture(&self, page: u32, x: f32, y: f32) -> Result<String, String> {
+        let Some(index) = self.typeset.picture(page as usize, x, y) else { return Ok("null".to_owned()) };
+        let (bytes, width, height) = crate::shelf::picture(&self.book, index)?;
+        Ok(json!({"uri": format!("data:image/png;base64,{}", STANDARD.encode(bytes)), "width": width, "height": height}).to_string())
     }
 
     /// The text area of a page: what is left when the margins are cut off. Comics have none.
@@ -219,7 +361,7 @@ impl OpenBook {
 }
 
 /// The picture turned clockwise by a multiple of 90 degrees, with its new size.
-fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u32, u32) {
+pub fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u32, u32) {
     let (w, h) = (width as usize, height as usize);
     let quarter = rotation / 90 % 4;
     if quarter == 0 || pixels.len() != w * h * 4 {
@@ -242,9 +384,11 @@ fn turn(pixels: Vec<u8>, width: u32, height: u32, rotation: u32) -> (Vec<u8>, u3
 }
 
 /// Sets how books are laid out from now on, from
-/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "justify"}`, and lays the open
-/// book out anew. Returns whether the layout of the open book changed.
-pub fn typeset(wanted: &Value) -> bool {
+/// `{"fontSize", "lineHeight", "margin", "family": "serif" | "sans", "font", "justify", "paragraphGap",
+/// "indent", "letterSpacing", "weight", "hyphenate", "characters": "simplified" | "traditional" | null}`.
+/// `null` for the room between paragraphs and before them is what the language of the book has.
+/// The open book stays as it is.
+pub fn expect(wanted: &Value) {
     let mut next = Settings::default();
     let number = |name: &str, low: f32, high: f32, default: f32| {
         wanted[name].as_f64().map(|value| (value as f32).clamp(low, high)).unwrap_or(default)
@@ -254,22 +398,45 @@ pub fn typeset(wanted: &Value) -> bool {
     next.margin = number("margin", 8.0, 120.0, next.margin);
     next.family = if wanted["family"] == "sans" { Family::Sans } else { Family::Serif };
     next.justify = wanted["justify"].as_bool().unwrap_or(next.justify);
-    let changed = settings() != next;
-    *SETTINGS.lock().unwrap() = Some(next.clone());
-    let Some(open) = current().filter(|_| changed) else {
+    next.hyphenate = wanted["hyphenate"].as_bool().unwrap_or(next.hyphenate);
+    next.font = wanted["font"].as_str().unwrap_or_default().to_owned();
+    next.paragraph_gap = wanted["paragraphGap"].as_f64().map(|gap| (gap as f32).clamp(0.0, 3.0));
+    next.indent = wanted["indent"].as_f64().map(|indent| (indent as f32).clamp(0.0, 6.0));
+    next.letter_spacing = number("letterSpacing", 0.0, 0.5, next.letter_spacing);
+    next.weight = number("weight", 0.0, 0.08, next.weight);
+    let script = match wanted["characters"].as_str() {
+        Some("simplified") => Some(Script::Simplified),
+        Some("traditional") => Some(Script::Traditional),
+        _ => None,
+    };
+    *SETTINGS.lock().unwrap() = Some((next, script));
+}
+
+/// Does as `expect`, and lays the open book out anew. Returns whether its layout changed.
+pub fn typeset(wanted: &Value) -> bool {
+    expect(wanted);
+    let next = settings();
+    let Some(open) = current().filter(|open| open.wanted != next) else {
         return false;
     };
     if open.book.kind == Kind::Pictures {
         return false;
     }
-    let again = Arc::new(OpenBook {
-        path: open.path.clone(),
-        book: open.book.clone(),
-        typeset: Arc::new(Typeset::new(open.book.clone(), next)),
-    });
-    remember(&again);
+    let again = Arc::new(OpenBook::set(open.path.clone(), open.stamp, open.source.clone(), next, open.origins.clone()));
+    // The PDF of one that is set anew may be another one the next time.
+    if again.origins.is_empty() {
+        remember(&again);
+    }
     *OPEN.lock().unwrap() = Some(again);
     true
+}
+
+/// `[{"name", "native", "east"}]`: the families of this system a book can be set in.
+pub fn fonts() -> String {
+    let fonts: Vec<Value> = ultra_typeset::installed_fonts().iter()
+        .map(|font| json!({"name": font.name, "native": font.native, "east": font.east}))
+        .collect();
+    Value::from(fonts).to_string()
 }
 
 #[cfg(test)]
@@ -421,6 +588,33 @@ mod tests {
             }
         }
         assert!(inside > 0 && outside > 0, "links inside the book: {inside}, to the web: {outside}");
+
+        // A Chinese book in the other characters: the same places, and its own text again afterwards.
+        typeset(&json!({}));
+        let chinese = open(&sample("sample-gbk.txt")).unwrap();
+        assert_eq!(chinese.describe("", "")["chinese"], true);
+        let text = |book: &OpenBook| (0..book.page_count() as u32).flat_map(|page| book.sentences(page)).map(|(text, _)| text).collect::<String>();
+        let own = text(&chinese);
+        assert!(typeset(&json!({"characters": "traditional"})));
+        let turned = current().unwrap();
+        assert_eq!(text(&turned), chinese::convert_text(&own, Script::Traditional));
+        assert_ne!(text(&turned), own);
+        assert_eq!(turned.describe("", "")["places"], chinese.describe("", "")["places"]);
+        assert!(Arc::ptr_eq(&open(&sample("sample-gbk.txt")).unwrap(), &turned));
+        // A word is found in both kinds of characters, whichever the book is shown in.
+        for book in [&chinese, &turned] {
+            for word in ["守灯的人", "守燈的人"] {
+                let found: Value = serde_json::from_str(&book.search(word, 0)).unwrap();
+                assert!(!found["matches"].as_array().unwrap().is_empty(), "{word}");
+            }
+        }
+        // What is told before a book is opened is what it is laid out with, and the open one stays as it is.
+        expect(&json!({"characters": "traditional", "fontSize": 18}));
+        assert!(Arc::ptr_eq(&current().unwrap(), &turned));
+        assert_eq!(open(&sample("sample-gbk.txt")).unwrap().wanted.0.font_size, 18.0);
+        assert!(!typeset(&json!({"characters": "traditional", "fontSize": 18})));
+        assert!(typeset(&json!({})));
+        assert_eq!(text(&current().unwrap()), own);
         typeset(&json!({}));
         close();
         assert!(current().is_none());
@@ -433,6 +627,21 @@ mod tests {
         assert_eq!(place_of("1:2"), None);
         assert_eq!(place_of("1:2:3:4"), None);
         assert_eq!(place_of("a:2:3"), None);
+    }
+
+    #[test]
+    fn a_book_that_was_written_anew_is_read_anew() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let path = std::env::temp_dir().join(format!("ultrareader-anew-{}.md", std::process::id()));
+        let name = path.to_str().unwrap();
+        std::fs::write(&path, "# One\n\nThe first text.").unwrap();
+        let first = open(name).unwrap();
+        assert!(Arc::ptr_eq(&first.book, &open(name).unwrap().book), "it is not read again without need");
+        std::fs::write(&path, "# Two\n\nAnother text, and a longer one.").unwrap();
+        let second = open(name).unwrap();
+        assert_eq!(second.typeset.outline().first().map(|item| item.title.clone()), Some("Two".to_owned()));
+        std::fs::remove_file(&path).unwrap();
+        close();
     }
 
     #[test]

@@ -671,6 +671,7 @@ fn large_pictures_of_one_paragraph_stand_below_one_another() {
     let first = pages.render(0, 420, 595, &Colors::LIGHT);
     let color = |y: u32| pixel(&first, 420, 210, y);
     assert_eq!((color(50), color(180), color(200), color(330)), ([200, 0, 0, 255], [200, 0, 0, 255], [0, 200, 0, 255], [0, 200, 0, 255]));
+    assert_eq!((pages.picture(0, 0.5, 50.0 / 595.0), pages.picture(0, 0.5, 330.0 / 595.0), pages.picture(0, 0.01, 0.01)), (Some(0), Some(1), None));
     assert_eq!(pages.page_text(0).trim(), "[p] [p] [p]");
     assert_eq!(pages.page_text(1), "");
     // Each page knows its own place, and the way back leads to it.
@@ -729,6 +730,26 @@ fn the_cover_is_the_first_page() {
     let pages = typeset(Book { pictures, cover: Some(0), ..starts });
     assert!(pages.page_text(0).is_empty() || pages.page_text(0).starts_with("A Book"));
     assert!(!pages.page_text(1).is_empty());
+}
+
+#[test]
+fn a_cover_in_the_text_fills_its_page_and_a_picture_alone_stands_in_the_middle() {
+    let cover = books::png(400, 600, |_, _| [10, 120, 60, 255]);
+    let wide = books::png(600, 200, |_, _| [200, 0, 0, 255]);
+    let picture = |index| Section { blocks: vec![Block { kind: BlockKind::Picture(index), ..Block::default() }], ..Section::default() };
+    let mut book = one_section(vec![Block::paragraph(ENGLISH)]);
+    book.sections.insert(0, picture(1));
+    book.sections.insert(0, picture(0));
+    let pages = typeset(Book { pictures: Arc::new(books::Memory(vec![cover, wide])), cover: Some(0), ..book });
+    assert_eq!(pages.page_count(), 3);
+    let bitmap = pages.render(0, 210, 297, &Colors::LIGHT);
+    for (x, y) in [(3, 150), (206, 150), (105, 3), (105, 293)] {
+        assert_eq!(pixel(&bitmap, 210, x, y), [10, 120, 60, 255], "the cover at {x}, {y}");
+    }
+    let bitmap = pages.render(1, 420, 594, &Colors::LIGHT);
+    let red: Vec<u32> = (0..594).filter(|y| pixel(&bitmap, 420, 210, *y) == [200, 0, 0, 255]).collect();
+    let (above, below) = (red[0], 593 - red[red.len() - 1]);
+    assert!(above > 100 && above.abs_diff(below) <= 2, "{above} above, {below} below");
 }
 
 #[test]
@@ -882,4 +903,125 @@ fn a_typeset_is_shared_between_threads() {
         assert_eq!(text, pages.page_text(page));
     }
     let _ = NoPictures;
+}
+
+#[test]
+fn the_type_follows_the_settings() {
+    let text = "A line of words that is long enough to be broken into a few lines on a page of this width, and then some.";
+    let book = || Arc::new(one_section(vec![Block::paragraph(text), Block::paragraph(text), Block::paragraph(text)]));
+    let set = |change: &dyn Fn(&mut Settings)| {
+        let mut settings = Settings { justify: false, ..Settings::default() };
+        change(&mut settings);
+        Typeset::new(book(), settings)
+    };
+    // The left edge of the line at a place, and its top.
+    let first = |typeset: &Typeset, block: u32| {
+        let from = Place { section: 0, block, offset: 0 };
+        typeset.rects_between(from, Place { offset: 1, ..from })[0].1[0]
+    };
+    let usual = set(&|_| ());
+    let apart = set(&|settings| settings.paragraph_gap = Some(1.0));
+    assert_eq!(first(&usual, 0).y, first(&apart, 0).y);
+    assert!(first(&apart, 1).y > first(&usual, 1).y + 0.02);
+    let indented = set(&|settings| settings.indent = Some(2.0));
+    assert!((first(&indented, 0).x - first(&usual, 0).x - 2.0 * 11.5 / 420.0).abs() < 0.001);
+    let flush = set(&|settings| settings.indent = Some(0.0));
+    assert_eq!(first(&flush, 1).x, first(&usual, 0).x);
+    assert!(first(&usual, 1).x > first(&flush, 1).x);
+
+    // Letters apart: the same text, and its first word is wider.
+    let word = |typeset: &Typeset| {
+        let from = Place { section: 0, block: 0, offset: 2 };
+        typeset.rects_between(from, Place { offset: 6, ..from })[0].1[0].width
+    };
+    let spaced = set(&|settings| settings.letter_spacing = 0.1);
+    assert!((word(&spaced) - word(&usual) - 4.0 * 1.15 / 420.0).abs() < 0.002, "{} {}", word(&spaced), word(&usual));
+    assert_eq!(squeezed(&spaced.page_text(0)), squeezed(&usual.page_text(0)));
+
+    // Heavier type is darker, on the same lines.
+    let ink = |typeset: &Typeset| {
+        typeset.render(0, 420, 595, &Colors::LIGHT).chunks(4).map(|pixel| 255 - pixel[0] as u64).sum::<u64>()
+    };
+    let heavy = set(&|settings| settings.weight = 0.03);
+    assert_eq!(first(&heavy, 2), first(&usual, 2));
+    assert!(ink(&heavy) > ink(&usual) * 110 / 100, "{} {}", ink(&heavy), ink(&usual));
+}
+
+#[test]
+fn a_font_is_chosen_by_its_name() {
+    let fonts = ultra_typeset::installed_fonts();
+    assert!(fonts.windows(2).all(|pair| pair[0].name < pair[1].name));
+    assert!(fonts.iter().all(|font| !font.name.starts_with('.')));
+    let book = || Arc::new(one_section(vec![Block::paragraph("Words set in one font or another, and 中文。")]));
+    let drawn = |font: &str| {
+        let typeset = Typeset::new(book(), Settings { font: font.into(), ..Settings::default() });
+        assert!(typeset.page_text(0).contains("Words set"));
+        typeset.render(0, 420, 595, &Colors::LIGHT)
+    };
+    let usual = drawn("");
+    // A font that is not there leaves everything as it is.
+    assert_eq!(drawn("No Such Font At All"), usual);
+    let mut looks: Vec<Vec<u8>> = Vec::new();
+    for font in fonts.iter().filter(|font| !font.east).take(6) {
+        let look = drawn(&font.name);
+        if !looks.contains(&look) {
+            looks.push(look);
+        }
+    }
+    println!("{} fonts, {} looks", fonts.len(), looks.len());
+    assert!(fonts.iter().filter(|font| !font.east).count() < 6 || looks.len() > 1);
+}
+
+#[test]
+fn the_parts_of_all_pages_are_the_whole_text_once() {
+    let text = "One sentence here. Another one there. ".repeat(400);
+    let typeset = typeset(one_section(vec![Block::paragraph(text.trim())]));
+    let cut = |text: &str| -> Vec<std::ops::Range<usize>> {
+        let mut start = 0;
+        text.match_indices('.').map(|(at, _)| std::mem::replace(&mut start, at + 2)..at + 1).collect()
+    };
+    let parts: Vec<_> = (0..typeset.page_count()).flat_map(|page| typeset.parts(page, cut)).collect();
+    assert!(typeset.page_count() > 2);
+    assert_eq!(parts.len(), 800);
+    assert!(parts.iter().all(|part| !part.rects.is_empty() && part.text.ends_with('.')));
+}
+
+#[test]
+fn a_book_is_searched_without_being_laid_out() {
+    let book = one_section(vec![
+        Block { spans: vec![Span::text("The lan"), Span::text("tern\u{a0} keeper")], ..Block::default() },
+        Block::paragraph("守灯人说：LANTERN  Keeper, lantern keeper."),
+    ]);
+    let found = ultra_typeset::search_book(&book, " lantern keeper ", 9, || true);
+    assert_eq!(found.iter().map(|it| (it.place.block, it.place.offset)).collect::<Vec<_>>(), [(0, 4), (1, 15), (1, 32)]);
+    assert_eq!((found[1].before.as_str(), found[1].after.as_str()), ("守灯人说：", ", lantern keeper."));
+    assert_eq!(ultra_typeset::search_book(&book, "lantern", 2, || true).len(), 2);
+    assert!(ultra_typeset::search_book(&book, "  ", 9, || true).is_empty() && ultra_typeset::search_book(&book, "lantern", 9, || false).is_empty());
+}
+
+#[test]
+fn long_words_are_parted_where_the_reader_wants_it() {
+    let text = "Internationalization and responsibility notwithstanding, extraordinary circumstances occasionally necessitate considerable reorganization of administrative procedures. ".repeat(12);
+    let book = |kind: BlockKind| Arc::new(Book { language: "en".into(), ..one_section(vec![Block { kind, ..Block::paragraph(&text) }]) });
+    let narrow = Settings { page_width: 200.0, margin: 20.0, ..Settings::default() };
+    let whole = Typeset::new(book(BlockKind::Paragraph), narrow.clone());
+    let parted = Typeset::new(book(BlockKind::Paragraph), Settings { hyphenate: true, ..narrow.clone() });
+    // The text is the same, to the last letter, also where a search goes over a hyphen.
+    assert_eq!(squeezed(&pages_text(&whole)), squeezed(&pages_text(&parted)));
+    assert_eq!(whole.search("extraordinary circumstances", 0, later()).0.len(), parted.search("extraordinary circumstances", 0, later()).0.len());
+    inside_text_area(&parted, "with hyphens");
+    let ink = |pages: &Typeset| pages.render(0, 400, 1190, &Colors::LIGHT);
+    if ink(&whole) == ink(&parted) {
+        eprintln!("no patterns for English are installed here");
+        return;
+    }
+    // The lines are fuller. The hyphen itself is no text, so it is not in what is selected.
+    let full = |pages: &Typeset| {
+        let rects: Vec<Rect> = (0..pages.page_count()).flat_map(|page| pages.select(page, (0.0, 0.0), (1.0, 1.0), false).unwrap().rects).collect();
+        rects.iter().map(|rect| rect.width).sum::<f32>() / rects.len() as f32
+    };
+    assert!(full(&parted) > full(&whole) * 1.03, "{} of the page, {} without", full(&parted), full(&whole));
+    // A book in a language nobody has patterns for is set as before.
+    let other = |hyphenate| Typeset::new(Arc::new(Book { language: "tlh".into(), ..one_section(vec![Block::paragraph(&text)]) }), Settings { hyphenate, ..narrow.clone() });
+    assert_eq!(ink(&other(true)), ink(&other(false)));
 }

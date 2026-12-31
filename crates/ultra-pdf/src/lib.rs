@@ -10,8 +10,14 @@
 //! [`shared`] holds one document for the whole process, as an application with one open
 //! document wants it, and [`json`] writes the answers as the text the interface reads.
 
+mod annotate;
 mod colors;
+mod columns;
 mod document;
+mod flow;
+mod forms;
+mod reflow;
+mod refs;
 mod rust_engine;
 mod words;
 pub mod json;
@@ -19,7 +25,12 @@ pub mod shared;
 mod sys;
 pub mod unicode;
 
-pub use colors::{PageColors, apply_page_colors, recolor};
+pub use annotate::{Mark, MarkKind};
+pub use reflow::{FlowKind, FlowPart};
+pub use forms::{Answer, Field, FieldKind};
+pub use flow::{PageLines, TextLine, headings};
+pub use colors::{PageColors, Tone, apply_page_colors, darken, recolor, set_own_tone};
+pub use words::Cut;
 pub use document::{Document, OpenError, OpenFailure, SEARCH_TIME, warm_up_renderer, whole_place};
 
 /// What draws the pages of a PDF and reads their text.
@@ -150,8 +161,37 @@ pub struct TextSelection {
 }
 
 /// A link leads to a page of the document, or to an address outside it and then `page` is -1.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PageLink {
     pub page: i32,
     pub address: String,
+    /// How far down that page it leads, 0..1. 0 where the document does not say.
+    pub y: f32,
+    /// How far across it, in the same way.
+    pub x: f32,
+}
+
+impl PageLink {
+    fn page(page: i32, (x, y): (f32, f32)) -> Self {
+        Self { page, address: String::new(), y, x }
+    }
+
+    fn address(address: String) -> Self {
+        Self { page: -1, address, y: 0.0, x: 0.0 }
+    }
+}
+
+/// A link with its place on the page. `y` of the link is left at 0: [`Document::link_at`] tells it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedLink {
+    pub rects: Vec<PageRect>,
+    pub link: PageLink,
+}
+
+impl PlacedLink {
+    /// Whether the middle of `rect` is on the link.
+    fn covers(&self, rect: &PageRect) -> bool {
+        let (x, y) = (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
+        self.rects.iter().any(|own| x >= own.x && x <= own.x + own.width && y >= own.y && y <= own.y + own.height)
+    }
 }

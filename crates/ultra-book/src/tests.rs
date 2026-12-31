@@ -431,6 +431,31 @@ mod epub {
         assert_eq!(book.outline[3].depth, 1);
     }
 
+    #[test]
+    fn what_cannot_be_shown_gives_way_to_its_fallback() {
+        let book = |spine: &str| {
+            let package = format!(
+                "<package><metadata/><manifest><item id='film' href='film.bin' media-type='video/x-own' fallback='disk'/>\
+                 <item id='disk' href='disk.dmg' media-type='application/octet-stream' fallback='page'/>\
+                 <item id='page' href='page.xhtml' media-type='application/xhtml+xml'/>\
+                 <item id='a' href='a.psd' media-type='image/psd' fallback='b'/><item id='b' href='b.psd' media-type='image/psd' fallback='a'/>\
+                 <item id='odd' href='odd.html' media-type='application/octet-stream'/></manifest><spine>{spine}</spine></package>"
+            );
+            let files: [(&str, &str); 6] = [
+                ("META-INF/container.xml", "<container><rootfiles><rootfile full-path='a.opf'/></rootfiles></container>"),
+                ("a.opf", &package), ("film.bin", "film film film"), ("disk.dmg", "disk disk"),
+                ("page.xhtml", "<html><body><p>Instead of the film</p></body></html>"), ("odd.html", "<html><body><p>A page of a wrong type</p></body></html>"),
+            ];
+            let zip = files.iter().fold(Zip::default(), |zip, (name, data)| zip.stored(name, data.as_bytes()));
+            open_bytes("fallback.epub", zip.finish())
+        };
+        let text = |book: &Book| book.sections.iter().flat_map(|section| &section.blocks).map(Block::plain_text).collect::<Vec<_>>();
+        let shown = book("<itemref idref='film'/><itemref idref='a'/><itemref idref='odd'/>").expect("opens");
+        sound(&shown);
+        assert_eq!(text(&shown), ["Instead of the film", "A page of a wrong type"]);
+        assert!(book("<itemref idref='a'/>").is_err(), "nothing of it can be shown");
+    }
+
     /// An EPUB whose only page has this in its body, and whose outline has one entry.
     fn plain_text_epub(body: &str) -> Book {
         let page = format!("<html xmlns='http://www.w3.org/1999/xhtml'><body>{body}</body></html>");
@@ -1271,7 +1296,7 @@ mod mobipocket {
 
 #[test]
 fn what_the_crate_says_of_itself() {
-    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz"]);
+    assert_eq!(crate::EXTENSIONS, ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "txt", "cbz", "cbt", "html", "htm", "xhtml", "md", "markdown", "docx", "docm", "odt"]);
     for (name, format) in [("a.epub", Format::Epub), ("a.FB2", Format::Fb2), ("a.fb2.zip", Format::Fb2), ("a.fbz", Format::Fb2), ("a.mobi", Format::Mobi), ("a.azw", Format::Mobi), ("a.AZW3", Format::Mobi), ("a.prc", Format::Mobi), ("a.txt", Format::Text), ("a.cbz", Format::Comic)] {
         assert_eq!(format_of_bytes(name, b"nothing that tells"), Some(format), "{name}");
     }
@@ -1311,4 +1336,201 @@ fn the_samples_on_disk_are_the_samples() {
             assert!(book.pictures.bytes(index).is_some_and(|bytes| bytes.starts_with(PNG)), "{name}: picture {index}");
         }
     }
+}
+
+mod pages_and_right_to_left {
+    use super::*;
+
+    #[test]
+    fn a_page_of_html_with_a_picture_beside_it() {
+        let folder = std::env::temp_dir().join(format!("ultra-book-page-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("art")).unwrap();
+        std::fs::write(folder.join("art/one two.png"), testkit::cover_picture()).unwrap();
+        std::fs::write(folder.join("page.html"), "<html lang='he' ><head><title>My &amp; page</title><meta name=Author content='A. Writer'></head>\
+            <body><h1 id=top>One</h1><p>Text <a href='#top'>up</a></p><img src='art/one%20two.png'><img src='../../etc/x.png'><img src='http://a.b/c.png'><h2>Two</h2><p>More</p></body></html>").unwrap();
+        let book = crate::open(&folder.join("page.html")).unwrap();
+        assert_eq!((book.title.as_str(), book.author.as_str(), book.language.as_str(), book.right_to_left), ("My & page", "A. Writer", "he", true));
+        assert_eq!(book.outline.iter().map(|entry| (entry.title.as_str(), entry.depth)).collect::<Vec<_>>(), [("One", 0), ("Two", 1)]);
+        assert_eq!(book.pictures.len(), 1);
+        assert_eq!(book.pictures.bytes(0), Some(testkit::cover_picture()));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn markdown_reads_as_what_it_stands_for() {
+        let text = "---\ntitle: x\n---\n# The *Guide*\n\nSome `code` and **bold**.\n\n- [x] done\n- [ ] open\n\n## Table\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+        let book = open_bytes("guide.md", text.as_bytes().to_vec()).unwrap();
+        assert_eq!(book.title, "The Guide");
+        assert_eq!(book.outline.len(), 2);
+        let lines = plain(&book.sections[0].blocks);
+        assert!(lines.iter().any(|line| line == "Some code and bold."), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains("\u{2611} done")) && lines.iter().any(|line| line.contains("\u{2610} open")), "{lines:?}");
+        assert!(!lines.iter().any(|line| line.contains("title: x")), "{lines:?}");
+    }
+
+    /// The parser of Markdown took such a rule for facts about the text, and failed at the list.
+    #[test]
+    fn markdown_may_begin_with_a_rule() {
+        for text in ["---\n\n- [ ] later\n", "---\n\nToday\n\n- one\n- two\n", "+++\n\n1. later"] {
+            let book = open_bytes("notes.md", text.as_bytes().to_vec()).unwrap();
+            let lines = plain(&book.sections[0].blocks);
+            assert!(lines.iter().any(|line| line.contains("later") || line.contains("two")), "{lines:?}");
+        }
+    }
+
+    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut entry = |name: &str, kind: u8, data: &[u8]| {
+            let mut header = [0u8; 512];
+            header[..name.len().min(100)].copy_from_slice(&name.as_bytes()[..name.len().min(100)]);
+            header[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
+            header[156] = kind;
+            header[257..263].copy_from_slice(b"ustar\0");
+            out.extend_from_slice(&header);
+            out.extend_from_slice(data);
+            out.resize(out.len().next_multiple_of(512), 0);
+        };
+        for (name, data) in files {
+            if name.len() > 100 {
+                entry("././@LongLink", b'L', name.as_bytes());
+            }
+            entry(name, b'0', data);
+        }
+        out.extend_from_slice(&[0; 1024]);
+        out
+    }
+
+    #[test]
+    fn a_comic_in_a_tape_archive() {
+        let long = format!("{}/10.png", "x".repeat(120));
+        let picture = testkit::cover_picture();
+        let info = b"<ComicInfo><Title>T</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>";
+        let data = tar(&[(&long, &picture), ("a/2.png", b"two"), ("ComicInfo.xml", info), ("a/1.png", b"one")]);
+        let book = open_bytes("comic.cbt", data.clone()).unwrap();
+        assert_eq!((book.title.as_str(), book.right_to_left, book.sections.len()), ("T", true, 3));
+        assert_eq!((book.pictures.bytes(0), book.pictures.bytes(2)), (Some(b"one".to_vec()), Some(picture)));
+        assert_eq!(format_of_bytes("anything", &data), Some(Format::Comic));
+        for end in [100, 700, 1100, 1600, data.len() - 1500] {
+            let _ = open_bytes("cut.cbt", data[..end].to_vec());
+        }
+    }
+
+    #[test]
+    fn an_epub_says_which_way_its_pages_go() {
+        let mut files = testkit::epub_files();
+        assert!(!open_bytes("a.epub", testkit::zip_of(&files)).unwrap().right_to_left);
+        let package = files.iter_mut().find(|file| file.0.ends_with(".opf")).unwrap();
+        let text = String::from_utf8(package.1.clone()).unwrap().replace("<spine", "<spine page-progression-direction=\"rtl\"");
+        package.1 = text.into_bytes();
+        assert!(open_bytes("a.epub", testkit::zip_of(&files)).unwrap().right_to_left);
+    }
+}
+
+fn docx() -> Vec<u8> {
+    let text = r#"<?xml version="1.0"?><w:document xmlns:w="w" xmlns:r="r" xmlns:a="a" xmlns:m="m" xmlns:mc="mc"><w:body>
+<w:p><w:pPr><w:pStyle w:val="Titel"/></w:pPr><w:r><w:t>A Report</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:t>First part 3</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Kop1"/></w:pPr><w:bookmarkStart w:id="0" w:name="one"/><w:r><w:t>First part</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Plain, </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold &amp; </w:t></w:r><w:r><w:rPr><w:i w:val="0"/><w:vanish/></w:rPr><w:t>hidden</w:t></w:r><w:del><w:r><w:t>gone</w:t></w:r></w:del><w:ins><w:r><w:t>new</w:t></w:r></w:ins><w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+<w:p><w:hyperlink r:id="r1"><w:r><w:t>outside</w:t></w:r></w:hyperlink><w:hyperlink w:anchor="one"><w:r><w:t>inside</w:t></w:r></w:hyperlink></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>third</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>below</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>fourth</w:t></w:r></w:p>
+<w:p><w:r><w:t>Between</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:t>fifth</w:t></w:r></w:p>
+<w:p><w:r><mc:AlternateContent><mc:Choice><w:drawing><a:blip r:embed="r2"/><w:txbxContent><w:p><w:r><w:t>Box one</w:t></w:r></w:p></w:txbxContent><w:txbxContent><w:p><w:r><w:t>Box two</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>Box one</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>
+<w:tbl><w:tr><w:tc><w:p><w:r><w:t>left</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>right</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+<w:p><m:oMath><m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f><m:r><m:t>=</m:t></m:r><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>n</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>
+</w:body></w:document>"#;
+    let styles = r#"<w:styles xmlns:w="w"><w:style w:styleId="Kop1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style><w:style w:styleId="Titel"><w:name w:val="Title"/></w:style><w:style w:styleId="TOC1"><w:name w:val="toc 1"/></w:style></w:styles>"#;
+    let numbers = r#"<w:numbering xmlns:w="w"><w:abstractNum w:abstractNumId="9"><w:lvl w:ilvl="0"><w:start w:val="3"/><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="4"><w:abstractNumId w:val="9"/></w:num></w:numbering>"#;
+    let notes = r#"<w:footnotes xmlns:w="w"><w:footnote w:id="0"><w:p/></w:footnote><w:footnote w:id="2"><w:p><w:r><w:t>What the note says</w:t></w:r></w:p></w:footnote></w:footnotes>"#;
+    let relations = r#"<Relationships><Relationship Id="r1" Target="https://example.org/a" TargetMode="External"/><Relationship Id="r2" Target="media/image1.png"/></Relationships>"#;
+    let about = r#"<cp:coreProperties xmlns:dc="dc"><dc:title>Of the core</dc:title><dc:creator>Ada</dc:creator></cp:coreProperties>"#;
+    testkit::zip_of(&[
+        ("[Content_Types].xml", b"<Types/>".to_vec()), ("word/document.xml", text.into()), ("word/styles.xml", styles.into()), ("word/numbering.xml", numbers.into()),
+        ("word/footnotes.xml", notes.into()), ("word/_rels/document.xml.rels", relations.into()), ("docProps/core.xml", about.into()),
+        ("word/media/image1.png", testkit::plate(8, 8, [1, 2, 3])),
+    ])
+}
+
+fn odt() -> Vec<u8> {
+    let content = r#"<office:document-content xmlns:office="o" xmlns:text="t"><office:automatic-styles><style:style style:name="T1"><style:text-properties fo:font-weight="bold"/></style:style><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style></office:automatic-styles><office:body><office:text>
+<text:tracked-changes><text:p>Taken away</text:p></text:tracked-changes>
+<text:h text:outline-level="2">First part</text:h><text:p>Plain,<text:s/><text:span text:style-name="T1">bold</text:span><text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>What the note says</text:p></text:note-body></text:note></text:p>
+<text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list>
+<table:table><table:table-row><table:table-cell><text:p>left</text:p></table:table-cell><table:table-cell><text:p>right</text:p></table:table-cell></table:table-row></table:table>
+<text:p><draw:frame><draw:image xlink:href="Pictures/1.png"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    testkit::zip_of(&[
+        ("mimetype", b"application/vnd.oasis.opendocument.text".to_vec()), ("content.xml", content.into()), ("Pictures/1.png", testkit::plate(8, 8, [1, 2, 3])),
+        ("meta.xml", br#"<office:meta xmlns:dc="dc"><meta:initial-creator>Ada</meta:initial-creator></office:meta>"#.to_vec()),
+    ])
+}
+
+#[test]
+fn documents_of_word_processors_are_read() {
+    let lines = |book: &Book| -> Vec<String> {
+        book.sections.iter().flat_map(|section| &section.blocks).map(|block| {
+            let kind = match block.kind { BlockKind::Heading(level) => format!("h{level} "), BlockKind::Picture(_) => "picture".to_owned(), BlockKind::PageBreak => "page".to_owned(), _ => String::new() };
+            format!("{kind}{}{}{}", block.marker, if block.marker.is_empty() { "" } else { " " }, block.plain_text())
+        }).collect()
+    };
+    let word = open_bytes("report.docx", docx()).unwrap();
+    assert_eq!((word.title.as_str(), word.author.as_str(), word.outline.len()), ("Of the core", "Ada", 2));
+    let found = lines(&word);
+    let wanted = ["h1 A Report", "h1 First part", "Plain, bold & new1", "outsideinside", "3. third", "◦ below", "4. fourth", "Between", "5. fifth", "picture",
+        "Box one", "Box two", "left │ right", "(a+b)/2=xn", "page", "[1] What the note says"];
+    assert_eq!(found, wanted);
+    let spans: Vec<_> = word.sections.iter().flat_map(|section| &section.blocks).flat_map(|block| &block.spans).collect();
+    assert!(spans.iter().any(|span| span.bold && span.text == "bold & "), "{spans:?}");
+    assert!(spans.iter().any(|span| span.link == Some(Target::Url("https://example.org/a".into()))));
+    let places = spans.iter().filter(|span| matches!(span.link, Some(Target::Place { .. }))).count();
+    assert_eq!(places, 3, "the bookmark, the note and the way back");
+
+    let open = open_bytes("report.odt", odt()).unwrap();
+    assert_eq!((open.title.as_str(), open.author.as_str(), open.outline.len()), ("report", "Ada", 1));
+    assert_eq!(lines(&open), ["h2 First part", "Plain,\u{a0}bold1", "1. one", "2. two", "left │ right", "picture", "page", "[1] What the note says"]);
+
+    // Cut short or without its text, a document is no reason to stop.
+    for data in [docx(), odt()] {
+        for end in (0..data.len()).step_by(97) {
+            let _ = open_bytes("x.docx", data[..end].to_vec());
+        }
+    }
+    assert!(open_bytes("x.docx", testkit::zip_of(&[("word/document.xml", b"<w:document/>".to_vec())])).is_err());
+}
+
+#[test]
+fn what_lies_within_itself_is_read_once() {
+    let text = |book: &Book| book.sections.iter().flat_map(|section| &section.blocks).map(|block| format!("{} {}", block.marker, block.plain_text()).trim().to_owned())
+        .collect::<Vec<_>>().join("|");
+    let odt = |content: String| open_bytes("x.odt", testkit::zip_of(&[
+        ("mimetype", b"application/vnd.oasis.opendocument.text".to_vec()),
+        ("content.xml", format!("<office:document-content xmlns:office=\"o\"><office:body><office:text>{content}</office:text></office:body></office:document-content>").into()),
+    ])).unwrap();
+    let nested = |deep: usize| format!("{}<text:p>core</text:p>{}", "<table:table><table:table-row><table:table-cell>".repeat(deep), "</table:table-cell></table:table-row></table:table>".repeat(deep));
+    assert_eq!(text(&odt(nested(2))).matches("core").count(), 1);
+    // With twice the work for each, this would never end.
+    odt(nested(60));
+    odt(format!("{}{}", "<text:p><text:note><text:note-body>".repeat(60), "</text:note-body></text:note></text:p>".repeat(60)));
+
+    let docx = |body: &str, numbers: String, relations: &str| open_bytes("x.docx", testkit::zip_of(&[
+        ("word/document.xml", format!("<w:document><w:body>{body}</w:body></w:document>").into()), ("word/numbering.xml", numbers.into()),
+        ("word/_rels/document.xml.rels", relations.into()), ("word/media/1.png", testkit::plate(8, 8, [1, 2, 3])), ("word/media/2.png", testkit::plate(8, 8, [4, 2, 3])),
+    ])).unwrap();
+    docx(&format!("{}<w:p><w:r><w:t>x</w:t></w:r></w:p>{}", "<w:tbl><w:tr><w:sdt><w:tc>".repeat(45), "</w:tc></w:sdt></w:tr></w:tbl>".repeat(45)), String::new(), "");
+
+    // Many lists that share many levels, and a list that begins anew right after another.
+    let levels: String = (0..3000).map(|level| format!("<w:lvl w:ilvl=\"{level}\"><w:numFmt w:val=\"decimal\"/></w:lvl>")).collect();
+    let lists: String = (0..3000).map(|list| format!("<w:num w:numId=\"{list}\"><w:abstractNumId w:val=\"1\"/></w:num>")).collect();
+    let item = |list: usize, text: &str| format!("<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"{list}\"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>");
+    let book = docx(&[item(1, "a"), item(1, "b"), item(2, "c"), item(2, "d")].concat(), format!("<w:numbering><w:abstractNum w:abstractNumId=\"1\">{levels}</w:abstractNum>{lists}</w:numbering>"), "");
+    assert_eq!(text(&book), "1. a|2. b|1. c|2. d");
+
+    // A group of two pictures, and one in a text box.
+    let relations = "<Relationships><Relationship Id=\"r1\" Target=\"media/1.png\"/><Relationship Id=\"r2\" Target=\"media/2.png\"/></Relationships>";
+    let pictures = |body: &str| docx(body, String::new(), relations).sections.iter().flat_map(|section| &section.blocks)
+        .map(|block| usize::from(matches!(block.kind, BlockKind::Picture(_))) + block.spans.iter().filter(|span| span.picture.is_some()).count()).sum::<usize>();
+    assert_eq!(pictures("<w:p><w:r><w:drawing><a:blip r:embed=\"r1\"/><a:blip r:embed=\"r2\"/></w:drawing></w:r></w:p>"), 2);
+    assert_eq!(pictures("<w:p><w:r><w:drawing><w:txbxContent><w:p><w:r><w:drawing><a:blip r:embed=\"r1\"/></w:drawing></w:r></w:p></w:txbxContent></w:drawing></w:r></w:p>"), 1);
 }

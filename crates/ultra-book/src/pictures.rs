@@ -1,6 +1,7 @@
 //! The pictures of a book, each read from its file when it is asked for.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::model::Pictures;
@@ -15,6 +16,8 @@ pub(crate) enum Item {
     /// Bytes of the file that are base64 text.
     Base64 { offset: u64, len: u64 },
     Memory(Vec<u8>),
+    /// A file beside the book.
+    File(PathBuf),
 }
 
 #[derive(Default)]
@@ -71,6 +74,7 @@ impl Pictures for Store {
             Item::Range { offset, len } => read(*offset, *len),
             Item::Base64 { offset, len } => read(*offset, *len).map(|text| base64(&text)),
             Item::Memory(data) => Some(data.clone()),
+            Item::File(path) => Source::open(path).ok()?.read_all().ok(),
         }
     }
 

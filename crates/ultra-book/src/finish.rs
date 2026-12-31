@@ -111,6 +111,8 @@ pub(crate) fn finish(mut book: Book) -> Result<Book, Error> {
     book.title = collapse(&book.title);
     book.author = collapse(&book.author);
     book.language = book.language.trim().replace('_', "-");
+    let language = book.language.split('-').next().unwrap_or("").to_ascii_lowercase();
+    book.right_to_left |= ["ar", "he", "iw", "fa", "ur", "yi", "ps", "ug", "ckb", "sd", "dv"].contains(&language.as_str());
     Ok(book)
 }
 

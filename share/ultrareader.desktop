@@ -10,6 +10,6 @@ Exec=ultrareader %f
 Icon=ultrareader
 Terminal=false
 Categories=Office;Viewer;
-MimeType=application/pdf;application/epub+zip;application/x-fictionbook+xml;application/x-zip-compressed-fb2;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/vnd.comicbook+zip;application/x-cbz;text/plain;
+MimeType=application/pdf;application/epub+zip;application/x-fictionbook+xml;application/x-zip-compressed-fb2;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/vnd.comicbook+zip;application/x-cbz;text/plain;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;text/markdown;
 Keywords=PDF;EPUB;MOBI;FB2;Comic;Ebook;Reader;Gesture;
 StartupWMClass=ultrareader

@@ -6,9 +6,9 @@ use std::time::Instant;
 
 use crate::chars;
 use crate::layout::Laid;
-use crate::model::Target;
+use crate::model::{Book, Target};
 use crate::page::{Line, Page};
-use crate::{Content, Link, Match, OutlinePage, Place, Rect, Selection, Typeset};
+use crate::{BookMatch, Content, Link, Match, OutlinePage, Place, Rect, Selection, Typeset};
 
 /// A stretch of a page in reading order: a line, or a picture that stands for text.
 struct Piece {
@@ -44,6 +44,57 @@ fn slice(text: &str, start: u32, end: u32) -> &str {
         end += 1;
     }
     &text[start..end]
+}
+
+/// What is shown of a match in a list: the words before it, its own and those after it.
+fn around(text: &str, start: usize, end: usize) -> [String; 3] {
+    let clean = |text: &str| -> String {
+        text.chars().filter(|c| *c != '\u{00AD}').map(|c| if chars::is_space(c) { ' ' } else { c }).collect()
+    };
+    let head = &text[..start];
+    let skip = head.char_indices().rev().nth(39).map_or(0, |(at, _)| at);
+    let tail = &text[end..];
+    let reach = tail.char_indices().nth(60).map_or(tail.len(), |(at, _)| at);
+    [clean(&head[skip..]), clean(&text[start..end]), clean(&tail[..reach])]
+}
+
+/// Searches a book that is not laid out, whatever the case, for up to `most` matches and for as
+/// long as `go_on` says so.
+pub fn search_book(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bool) -> Vec<BookMatch> {
+    search_book_as(book, query, most, go_on, str::to_owned)
+}
+
+/// The same, where texts that `alike` makes the same are the same. It keeps the length of every character.
+pub fn search_book_as(book: &Book, query: &str, most: usize, go_on: impl Fn() -> bool, alike: impl Fn(&str) -> String) -> Vec<BookMatch> {
+    let (needle, _) = folded(&alike(query.trim()), 0);
+    let mut matches = Vec::new();
+    if needle.is_empty() {
+        return matches;
+    }
+    for (section, blocks) in book.sections.iter().enumerate() {
+        if !go_on() {
+            break;
+        }
+        for (block, content) in blocks.blocks.iter().enumerate() {
+            let text = content.plain_text();
+            let (hay, from) = folded(&alike(&text), 0);
+            let mut at = 0;
+            while let Some(found) = hay[at..].find(&needle) {
+                let first = at + found;
+                at = first + needle.len();
+                let start = from[first] as usize;
+                let last = from[at - 1] as usize;
+                let end = last + text[last..].chars().next().map_or(1, char::len_utf8);
+                let [before, words, after] = around(&text, start, end);
+                let place = Place { section: section as u32, block: block as u32, offset: start as u32 };
+                matches.push(BookMatch { place, before, text: words, after });
+                if matches.len() >= most {
+                    return matches;
+                }
+            }
+        }
+    }
+    matches
 }
 
 fn push_text(out: &mut String, text: &str) {
@@ -161,8 +212,13 @@ impl Typeset {
     /// the matches and the page to go on with (== page_count() when done). A match is on
     /// the page it starts on; at least one page is searched in every call.
     pub fn search(&self, query: &str, from_page: usize, deadline: Instant) -> (Vec<Match>, usize) {
+        self.search_as(query, from_page, deadline, str::to_owned)
+    }
+
+    /// The same, where texts that `alike` makes the same are the same. It keeps the length of every character.
+    pub fn search_as(&self, query: &str, from_page: usize, deadline: Instant, alike: impl Fn(&str) -> String) -> (Vec<Match>, usize) {
         let count = self.page_count();
-        let (needle, _) = folded(query.trim(), 0);
+        let (needle, _) = folded(&alike(query.trim()), 0);
         let Some(laid) = self.laid() else { return (Vec::new(), count) };
         if needle.is_empty() {
             return (Vec::new(), count);
@@ -187,7 +243,7 @@ impl Typeset {
                 let reach = (end as usize + query.len() * 4 + 16).min(text.len()) as u32;
                 let window = slice(&text, start, reach);
                 let window_start = (text.len() - slice(&text, start, text.len() as u32).len()) as u32;
-                let (hay, from) = folded(window, window_start);
+                let (hay, from) = folded(&alike(window), window_start);
                 let mut search_from = 0;
                 while let Some(found) = hay[search_from..].find(&needle) {
                     let first = search_from + found;
@@ -207,19 +263,11 @@ impl Typeset {
                             self.line_rects(line, a, b, &mut rects);
                         }
                     }
-                    let clean = |text: &str| -> String {
-                        text.chars().filter(|c| *c != '\u{00AD}').map(|c| if chars::is_space(c) { ' ' } else { c }).collect()
-                    };
-                    let before: String = {
-                        let head = &text[..match_start as usize];
-                        let skip = head.char_indices().rev().nth(39).map_or(0, |(at, _)| at);
-                        clean(&head[skip..])
-                    };
-                    let after_text: String = clean(&text[match_end as usize..]).chars().take(60).collect();
+                    let [before, words, after_text] = around(&text, match_start as usize, match_end as usize);
                     matches.push(Match {
                         page: page_index,
                         before,
-                        text: clean(&text[match_start as usize..match_end as usize]),
+                        text: words,
                         after: after_text,
                         rects,
                         from: from_place,
@@ -233,6 +281,38 @@ impl Typeset {
             }
         }
         (matches, if page_index >= laid.pages.len() { count } else { page_index })
+    }
+
+    /// The parts that `cut` divides the text of a page into, as ranges of a paragraph's bytes,
+    /// in reading order. A part that goes on over a page break is told whole on the page it
+    /// starts on, with the rectangles of that page.
+    pub fn parts(&self, page: usize, cut: fn(&str) -> Vec<std::ops::Range<usize>>) -> Vec<Selection> {
+        let Some(page) = self.text_page(page) else { return Vec::new() };
+        let mut blocks: Vec<(u32, u32, u32, u32)> = Vec::new();
+        for line in &page.lines {
+            match blocks.iter_mut().find(|block| (block.0, block.1) == (line.section, line.block)) {
+                Some(block) => (block.2, block.3) = (block.2.min(line.start), block.3.max(line.end)),
+                None => blocks.push((line.section, line.block, line.start, line.end)),
+            }
+        }
+        let mut found = Vec::new();
+        for (section, block, start, end) in blocks {
+            let text = self.block_text(section, block);
+            for part in cut(&text).into_iter().filter(|part| part.start as u32 >= start && (part.start as u32) < end) {
+                let from = Place { section, block, offset: part.start as u32 };
+                let to = Place { section, block, offset: part.end as u32 };
+                let mut rects = Vec::new();
+                for line in &page.lines {
+                    if let Some((a, b)) = Self::within(line, from, to) {
+                        self.line_rects(line, a, b, &mut rects);
+                    }
+                }
+                let mut told = String::new();
+                push_text(&mut told, &text[part]);
+                found.push(Selection { text: told, rects, from, to });
+            }
+        }
+        found
     }
 
     /// The line a point is on, or with `near` the line nearest to it.
@@ -382,6 +462,14 @@ impl Typeset {
             }
         }
         found
+    }
+
+    /// The picture at a point of a page of text, by its index in the book.
+    pub fn picture(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let (width, height) = self.page_size(page);
+        let (x, y) = (x * width, y * height);
+        let placed = &self.text_page(page)?.pictures;
+        placed.iter().rev().find(|it| x >= it.x && x <= it.x + it.width && y >= it.y && y <= it.y + it.height).map(|it| it.picture)
     }
 
     /// The table of contents, with the page every entry is on.

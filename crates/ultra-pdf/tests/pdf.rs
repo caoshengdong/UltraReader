@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ultra_pdf::{
-    Document, Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
+    Document, Engine, Image, Mark, MarkKind, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OpenFailure, PageColors, PagePoint, PixelOrder,
     apply_page_colors, shared, unicode, warm_up_renderer,
 };
 
@@ -140,6 +140,16 @@ fn the_content_of_a_pdf_is_read() {
     let outside = document.link_at(0, point(0.2, 0.575)).expect("a link can lead to a website");
     assert!(outside.page == -1 && outside.address == "https://example.com/book", "a link can lead to a website");
     assert!(document.link_at(0, point(0.9, 0.9)).is_none(), "an empty place is no link");
+    assert!((0.0..=1.0).contains(&inside.y), "a link tells how far down its page it leads");
+    let links = document.links(0);
+    assert_eq!(links.iter().map(|placed| (placed.link.page, placed.link.address.as_str())).collect::<Vec<_>>(),
+               [(5, ""), (-1, "https://example.com/book")], "the links of a page are listed");
+    for placed in &links {
+        let rect = &placed.rects[0];
+        let there = document.link_at(0, point(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)).expect("a listed link is there");
+        assert_eq!((there.page, there.address), (placed.link.page, placed.link.address.clone()), "a listed link is there");
+    }
+    assert!(document.links(99).is_empty(), "a page that is not there has no links");
 
     let locked = Document::open(fixture("locked.pdf"), "").expect_err("a locked PDF should ask for its password");
     assert!(locked.password_needed() && locked.failure == OpenFailure::PasswordMissing && locked.code() == 2);
@@ -219,12 +229,13 @@ fn one_document_is_shared_by_the_process() {
     let content = parsed(shared::content_box_json(1));
     assert!(content["x"].as_f64().unwrap() > 0.02 && content["width"].as_f64().unwrap() < 0.96);
     assert_eq!(shared::content_box_json(99), "null");
+    assert_eq!((parsed(shared::reading_parts_json(1)).as_array().unwrap().len(), shared::reading_parts_json(99)), (1, "[]".to_owned()));
     let middle = &found[0]["rects"][0];
     let (x, y) = ((middle["x"].as_f64().unwrap() + 0.01) as f32, (middle["y"].as_f64().unwrap() + 0.01) as f32);
     assert_eq!(parsed(shared::select_json(1, x, y, x, y, true))["text"], "golden");
 
     // The engine is chosen for the open document and for those opened later.
-    let answers = || (search_all("golden"), shared::link_json(0, 0.25, 0.49), shared::content_box_json(1));
+    let answers = || (search_all("golden"), (shared::link_json(0, 0.25, 0.49), shared::links_json(0)), shared::content_box_json(1));
     let by_pdfium = answers();
     assert_eq!((shared::engine(), shared::document().unwrap().engine()), (Engine::Pdfium, Engine::Pdfium));
     shared::set_engine(Engine::PdfiumRs);
@@ -241,6 +252,25 @@ fn one_document_is_shared_by_the_process() {
     shared::close();
     assert!(shared::document().is_none() && shared::page_count() == 0 && shared::title().is_empty());
     assert_eq!(shared::outline_json(), "[]");
+}
+
+#[test]
+fn pale_text_is_made_darker() {
+    let darkened = |value: u8, step: u32| {
+        // Enough pixels for more than one part.
+        let mut pixels = [value, value, value, 7].repeat(1_100_000);
+        ultra_pdf::darken(&mut pixels, step);
+        assert!(pixels.as_chunks::<4>().0.iter().all(|pixel| *pixel == [pixels[0], pixels[0], pixels[0], 7]));
+        pixels[0]
+    };
+    assert_eq!([0, 90, 255].map(|value| darkened(value, 0)), [0, 90, 255]);
+    let mut before = 150;
+    for step in 1..=3 {
+        assert_eq!((darkened(0, step), darkened(255, step)), (0, 255), "black and white stay");
+        assert!(darkened(150, step) < before, "step {step}");
+        before = darkened(150, step);
+    }
+    assert_eq!((darkened(225, 2), darkened(150, 9)), (255, before), "grayish paper gets white, and there is no fourth step");
 }
 
 #[test]
@@ -262,6 +292,16 @@ fn pages_are_recolored() {
     assert_eq!([PageColors::from_index(-3), PageColors::from_index(0), PageColors::from_index(1),
                 PageColors::from_index(2), PageColors::from_index(9)],
                [PageColors::Original, PageColors::Original, PageColors::Sepia, PageColors::Dark, PageColors::Dark]);
+
+    // The other papers, and colors of the reader's own, dark ones too.
+    let own = |paper, ink| PageColors::Own(ultra_pdf::Tone { paper, ink });
+    assert_eq!(recolored([255, 255, 255], PageColors::from_index(3)), [214, 235, 221]);
+    assert_eq!(recolored([255, 255, 255], PageColors::from_index(5)), [0, 0, 0]);
+    assert_eq!(recolored([255, 255, 255], own([1, 2, 3], [250, 251, 252])), [3, 2, 1]);
+    assert_eq!(recolored([0, 0, 0], own([1, 2, 3], [250, 251, 252])), [252, 251, 250]);
+    assert_eq!(recolored([0, 0, 0], own([250, 251, 252], [1, 2, 3])), [3, 2, 1]);
+    ultra_pdf::set_own_tone(ultra_pdf::Tone { paper: [9, 8, 7], ink: [200, 201, 202] });
+    assert_eq!(PageColors::from_index(7), own([9, 8, 7], [200, 201, 202]));
 
     // A large page is recolored in parts and by runs of like pixels: every pixel still gets
     // what the plain rule gives it, whichever byte comes first, and keeps its fourth byte.
@@ -370,4 +410,186 @@ fn the_engine_can_be_changed() {
         document.search(0, "e")
     });
     assert_eq!(locked[0], locked[1]);
+}
+
+/// A document of five empty pages, called i, ii, 1, 2, A-7, that is read from right to left.
+#[test]
+fn what_a_document_says_of_itself() {
+    let mut text = String::from("%PDF-1.6\n");
+    let mut places = Vec::new();
+    let pages: String = (0..5).map(|page| format!("{} 0 R ", page + 4)).collect();
+    let mut objects = vec![
+        "<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</Direction/R2L>>/PageLabels<</Nums[0<</S/r>>2<</S/D>>4<</S/D/P(A-)/St 7>>]>>>>".to_owned(),
+        format!("<</Type/Pages/Count 5/Kids[{pages}]>>"),
+        "<</Title(Five)/Author(A. Writer)/CreationDate(D:20240102030405Z)>>".to_owned(),
+    ];
+    objects.extend((0..5).map(|_| "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>".to_owned()));
+    for (number, object) in objects.iter().enumerate() {
+        places.push(text.len());
+        text.push_str(&format!("{} 0 obj{object}endobj\n", number + 1));
+    }
+    let start = text.len();
+    text.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", places.len() + 1));
+    for place in &places {
+        text.push_str(&format!("{place:010} 00000 n \n"));
+    }
+    text.push_str(&format!("trailer<</Size {}/Root 1 0 R/Info 3 0 R>>\nstartxref\n{start}\n%%EOF", places.len() + 1));
+    let file = std::env::temp_dir().join(format!("ultra-pdf-labels-{}.pdf", std::process::id()));
+    std::fs::write(&file, text).unwrap();
+    let document = Document::open(&file, "").unwrap();
+    assert_eq!(document.labels(), ["i", "ii", "1", "2", "A-7"]);
+    assert!(document.right_to_left());
+    assert_eq!((document.meta(c"Author"), document.version()), ("A. Writer".to_owned(), Some("1.6".to_owned())));
+    drop(document);
+    std::fs::remove_file(file).unwrap();
+
+    let plain = Document::open(fixture("book.pdf"), "").unwrap();
+    assert!(plain.labels().is_empty() && !plain.right_to_left());
+}
+
+#[test]
+fn marks_are_written_into_a_copy() {
+    let folder = std::env::temp_dir().join(format!("ultrareader-marks-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (source, target) = (fixture("book.pdf"), folder.join("带批注.pdf"));
+    let document = Document::open(&source, "").unwrap();
+    let line = document.select(1, point(0.1, 0.1), point(0.9, 0.2), false).rects;
+    assert!(!line.is_empty());
+    let mark = |kind, color, note: &str| Mark { page: 1, rects: line.clone(), kind, color, note: note.to_owned(), lines: Vec::new(), width: 0.0 };
+    let before = document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    document.save_with_marks(&[mark(MarkKind::Highlight, [255, 214, 10], "重要 & true"), mark(MarkKind::Underline, [255, 0, 0], "")], &target).unwrap();
+    assert!(document.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == before.pixels, "the open document stays as it is");
+
+    // The copy begins with the file as it was, so nothing of it is lost.
+    let (old, new) = (std::fs::read(&source).unwrap(), std::fs::read(&target).unwrap());
+    assert!(new.len() > old.len() && new.starts_with(&old));
+    let copy = Document::open(&target, "").unwrap();
+    assert_eq!(copy.page_count(), document.page_count());
+    let after = copy.render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    let rect = &line[0];
+    let (x, y) = (((rect.x + rect.width / 2.0) * after.width as f32) as usize, ((rect.y + rect.height / 2.0) * after.height as f32) as usize);
+    let yellow = |image: &Image| (0..image.width as usize).filter(|column| {
+        let at = (y * image.width as usize + column) * 4;
+        image.pixels[at] > 200 && image.pixels[at + 1] > 180 && image.pixels[at + 2] < 170
+    }).count();
+    assert!(yellow(&before) == 0 && yellow(&after) > 20, "the line is yellow at {x}, {y}: {}", yellow(&after));
+    let same = |page| document.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels == copy.render(page, 300, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels;
+    assert!(same(0) && same(2), "the other pages are the same");
+
+    // A drawing and a note are where they were put, and what was drawn is as broad as it was.
+    let drawn = folder.join("drawn.pdf");
+    let ink = Mark { lines: vec![vec![point(0.2, 0.9), point(0.4, 0.9), point(0.6, 0.9)], vec![point(0.7, 0.9)]], width: 0.01, ..mark(MarkKind::Ink, [255, 0, 0], "") };
+    let sticky = Mark { rects: vec![ultra_pdf::PageRect { x: 0.5, y: 0.8, width: 0.0, height: 0.0 }], ..mark(MarkKind::Note, [255, 214, 10], "想一想") };
+    document.save_with_marks(&[ink, sticky], &drawn).unwrap();
+    let with = Document::open(&drawn, "").unwrap().render(1, 500, 700, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap();
+    let red = |share: f32| (600..660).filter(|row| {
+        let at = (row * with.width as usize + (share * with.width as f32) as usize) * 4;
+        with.pixels[at] > 200 && with.pixels[at + 1] < 190 && with.pixels[at + 2] < 190
+    }).count();
+    for (share, broad) in [(0.1, 0..=0), (0.3, 3..=8), (0.5, 3..=8), (0.65, 0..=0), (0.7, 3..=8), (0.9, 0..=0)] {
+        assert!(broad.contains(&red(share)), "{share}: {}", red(share));
+    }
+    let file = std::fs::read(&drawn).unwrap();
+    let has = |words: &[u8]| file.windows(words.len()).any(|part| part == words);
+    assert!(has(b"/InkList") && has(b"/Subtype/Text"), "every reader finds them");
+    std::fs::remove_file(&drawn).unwrap();
+
+    // Never over the file itself, and not for a page there is none of.
+    let onto = Document::open(&target, "").unwrap();
+    assert!(onto.save_with_marks(&[mark(MarkKind::Strikeout, [0, 0, 255], "")], &target).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), new);
+    assert!(document.save_with_marks(&[Mark { page: 99, ..mark(MarkKind::Highlight, [0; 3], "") }], &folder.join("no.pdf")).is_err());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "nothing is left over");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_form_is_filled_in_and_saved_as_a_copy() {
+    use ultra_pdf::{Answer, FieldKind};
+
+    let source = fixture("fields.pdf");
+    let folder = std::env::temp_dir().join(format!("ultrareader-form-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let document = Document::open(&source, "").unwrap();
+    assert!(document.has_form());
+    let fields = document.fields(0);
+    let kinds: Vec<_> = fields.iter().map(|field| (field.kind, field.label.as_str())).collect();
+    assert_eq!(kinds, [(FieldKind::Text, "Full name"), (FieldKind::Text, "remarks"), (FieldKind::Check, "member"), (FieldKind::Radio, "size"),
+        (FieldKind::Radio, "size"), (FieldKind::Choice, "country"), (FieldKind::List, "days")], "the one that is not to change is left out");
+    assert!(fields[1].multiline && !fields[0].multiline && fields[6].several && !fields[5].editable);
+    assert_eq!((fields[0].most, fields[5].chosen.as_slice(), fields[5].options.len()), (12, &[0][..], 3));
+    let name = fields[0].rect;
+    assert!((name.x - 0.25).abs() < 0.01 && (name.y - 14.0 / 400.0).abs() < 0.01 && (name.width - 0.5).abs() < 0.01, "{name:?}");
+
+    let look = |document: &Document| document.render(0, 400, 400, 0, 1.0, 1.0, PixelOrder::Rgba).unwrap().pixels;
+    let empty = look(&document);
+    let fill = |at: usize, answer: Answer| document.fill(0, fields[at].index, &answer).unwrap();
+    fill(0, Answer::Text("Ada".to_owned()));
+    fill(0, Answer::Text("Ada Löwe".to_owned()));
+    fill(1, Answer::Text("First line\nsecond line".to_owned()));
+    fill(2, Answer::Checked(true));
+    fill(3, Answer::Checked(true));
+    fill(4, Answer::Checked(true));
+    fill(5, Answer::Chosen(vec![2]));
+    fill(6, Answer::Chosen(vec![0, 2]));
+    assert!(document.fill(0, 99, &Answer::Checked(true)).is_err() && document.fill(0, fields[0].index, &Answer::Checked(true)).is_err());
+    assert_ne!(look(&document), empty);
+
+    let filled = |document: &Document| {
+        let fields = document.fields(0);
+        assert_eq!((fields[0].value.as_str(), fields[1].value.as_str()), ("Ada Löwe", "First line\nsecond line"));
+        assert_eq!([2, 3, 4].map(|at: usize| fields[at].checked), [true, false, true]);
+        assert_eq!((fields[5].value.as_str(), fields[5].chosen.as_slice(), fields[6].chosen.as_slice()), ("Peru", &[2][..], &[0, 2][..]));
+    };
+    filled(&document);
+    let target = folder.join("filled.pdf");
+    document.save_with_marks(&[], &target).unwrap();
+    filled(&Document::open(&target, "").unwrap());
+    let bytes = std::fs::read(&target).unwrap();
+    assert!(bytes.windows(4).any(|part| part == b"/XF_") && !bytes.windows(4).any(|part| part == b"/XFA"));
+    // The file itself is as it was.
+    assert_eq!(Document::open(&source, "").unwrap().fields(0)[0].value, "");
+    fill(2, Answer::Checked(false));
+    fill(0, Answer::Text(String::new()));
+    assert!(!document.fields(0)[2].checked && document.fields(0)[0].value.is_empty());
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_paper_is_read_column_by_column() {
+    let paper = Document::open(fixture("columns.pdf"), "").unwrap();
+    let left: Vec<bool> = paper.reading_parts(0).iter().map(|part| part.x < 0.2 && part.width < 0.5).collect();
+    assert_eq!(left, [false, true, false], "the title, the left column and the right one");
+    assert_eq!(paper.reading_parts(1).len(), 2);
+    let link = paper.link_at(0, PagePoint::new(0.42, 0.095)).unwrap();
+    assert!(link.page == 1 && (link.x - 325.0 / 612.0).abs() < 0.002 && (link.y - 532.0 / 792.0).abs() < 0.002, "{link:?}");
+}
+
+#[test]
+fn a_turned_and_cut_page_tells_where_a_word_was_set() {
+    let folder = std::env::temp_dir().join(format!("ultrareader-sheet-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (turn, cut) in [(0, ""), (90, ""), (270, "/CropBox [50 100 550 700]"), (180, "/CropBox [50 100 550 700]")] {
+        let content = "BT /F1 20 Tf 200 500 Td (Landscape) Tj ET";
+        let bodies = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] {cut} /Rotate {turn} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        ];
+        let (mut pdf, mut table) = (String::from("%PDF-1.4\n"), String::from("xref\n0 6\n0000000000 65535 f \n"));
+        for (at, body) in bodies.iter().enumerate() {
+            table += &format!("{:010} 00000 n \n", pdf.len());
+            pdf += &format!("{} 0 obj\n{body}\nendobj\n", at + 1);
+        }
+        let start = pdf.len();
+        pdf += &format!("{table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n");
+        let path = folder.join(format!("{turn}.pdf"));
+        std::fs::write(&path, pdf).unwrap();
+        let document = Document::open(&path, "").unwrap();
+        let rect = document.search(0, "Landscape")[0].rects[0];
+        let (x, y) = document.on_sheet(0, point(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)).unwrap();
+        assert!((x - 248.0).abs() < 8.0 && (y - (792.0 - 507.0)).abs() < 6.0, "{turn}: {x} {y}");
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
 }

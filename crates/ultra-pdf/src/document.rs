@@ -1,20 +1,20 @@
 //! An open PDF and what PDFium tells about it.
 
 use std::collections::HashSet;
-use std::ffi::{CString, c_int, c_ulong, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_ulong, c_void};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null, null_mut};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::rust_engine::RustDocument;
 use crate::unicode::{to_utf8, to_utf16};
-use crate::words::{LineBox, TOLERANCE, Words};
+use crate::words::{Cut, LineBox, TOLERANCE, Words};
 use crate::{
     Engine, Image, MAXIMUM_IMAGE_PIXELS, MAXIMUM_IMAGE_SIDE, OutlineItem, PageColors, PageLink, PagePoint, PageRect,
-    PageSize, PixelOrder, SearchResults, TextMatch, TextSelection, apply_page_colors, json, sys,
+    PageSize, PixelOrder, PlacedLink, SearchResults, TextMatch, TextSelection, apply_page_colors, darken, json, sys,
 };
 
 /// The lock on PDFium, which the whole process shares. Whoever holds one may call PDFium, and
@@ -119,14 +119,14 @@ fn read_utf16(read: impl Fn(*mut c_void, c_ulong) -> c_ulong) -> String {
 }
 
 /// A loaded page, closed when it is dropped. It lives no longer than the lock and its document.
-struct Page<'a> {
+pub(crate) struct Page<'a> {
     handle: NonNull<sys::Page>,
     _held: PhantomData<(&'a Pdfium, &'a Document)>,
 }
 
 impl<'a> Page<'a> {
     /// The page, or none where the document has no such page.
-    fn load(pdfium: &'a Pdfium, document: &'a Document, index: i32) -> Option<Self> {
+    pub(crate) fn load(pdfium: &'a Pdfium, document: &'a Document, index: i32) -> Option<Self> {
         if index < 0 || index >= document.count(pdfium) {
             return None;
         }
@@ -139,11 +139,11 @@ impl<'a> Page<'a> {
         Some(Self { handle, _held: PhantomData })
     }
 
-    fn get(&self) -> *mut sys::Page {
+    pub(crate) fn get(&self) -> *mut sys::Page {
         self.handle.as_ptr()
     }
 
-    fn rect(&self, left: f64, top: f64, right: f64, bottom: f64) -> PageRect {
+    pub(crate) fn rect(&self, left: f64, top: f64, right: f64, bottom: f64) -> PageRect {
         let (mut x0, mut y0, mut x1, mut y1) = (0, 0, 0, 0);
         // SAFETY: the page is loaded, and the results are written to the integers given.
         unsafe {
@@ -160,7 +160,7 @@ impl<'a> Page<'a> {
     }
 
     /// A point of the shown page in the page's own measure.
-    fn position(&self, point: PagePoint) -> (f64, f64) {
+    pub(crate) fn position(&self, point: PagePoint) -> (f64, f64) {
         let (mut x, mut y) = (0.0, 0.0);
         // SAFETY: the page is loaded, and the results are written to the numbers given.
         unsafe {
@@ -179,21 +179,57 @@ impl Drop for Page<'_> {
     }
 }
 
+/// More links than this on one page are not listed.
+pub(crate) const MAX_LINKS: usize = 2000;
+
 /// The text of a loaded page.
-struct PageText<'a> {
+pub(crate) struct PageText<'a> {
     page: &'a Page<'a>,
     handle: NonNull<sys::TextPage>,
 }
 
 impl<'a> PageText<'a> {
-    fn load(page: &'a Page<'a>) -> Option<Self> {
+    pub(crate) fn load(page: &'a Page<'a>) -> Option<Self> {
         // SAFETY: the page is loaded.
         let handle = NonNull::new(unsafe { sys::FPDFText_LoadPage(page.get()) })?;
         Some(Self { page, handle })
     }
 
-    fn get(&self) -> *mut sys::TextPage {
+    pub(crate) fn get(&self) -> *mut sys::TextPage {
         self.handle.as_ptr()
+    }
+}
+
+/// Left, top, right and bottom in the page's own measure.
+type Area = (f64, f64, f64, f64);
+
+/// Hands over every address written in a text, with its rectangles, until `each` answers false.
+/// The address itself is only read where it is asked for.
+fn web_links(text: &PageText<'_>, mut each: impl FnMut(&[Area], &dyn Fn() -> String) -> bool) {
+    // SAFETY: the text is loaded.
+    let Some(handle) = NonNull::new(unsafe { sys::FPDFLink_LoadWebLinks(text.get()) }) else { return };
+    let links = WebLinks { handle, _text: PhantomData };
+    let handle = links.handle.as_ptr();
+    // SAFETY: the links are loaded; an index out of range is answered with nothing.
+    for index in 0..unsafe { sys::FPDFLink_CountWebLinks(handle) } {
+        let rects: Vec<Area> = (0..unsafe { sys::FPDFLink_CountRects(handle, index) })
+            .filter_map(|part| {
+                let (mut left, mut top, mut right, mut bottom) = (0.0, 0.0, 0.0, 0.0);
+                // SAFETY: the results are written to the numbers given.
+                let found = unsafe { sys::FPDFLink_GetRect(handle, index, part, &mut left, &mut top, &mut right, &mut bottom) };
+                (found != 0).then_some((left, top, right, bottom))
+            })
+            .collect();
+        let address = || {
+            let length = unsafe { sys::FPDFLink_GetURL(handle, index, null_mut(), 0) };
+            let mut buffer = vec![0u16; length.max(1) as usize];
+            // SAFETY: the buffer has room for `length` characters, or PDFium is told that there is none.
+            unsafe { sys::FPDFLink_GetURL(handle, index, buffer.as_mut_ptr(), length.max(0)) };
+            to_utf8(until_zero(&buffer))
+        };
+        if !each(&rects, &address) {
+            return;
+        }
     }
 }
 
@@ -480,7 +516,7 @@ impl std::fmt::Display for OpenError {
 impl std::error::Error for OpenError {}
 
 // The fields of a form are no part of the page's content: PDFium draws them apart, and needs
-// this to do so. Nothing is filled in here, so no callback is set.
+// this to do so. A page is drawn anew after it was filled in, so no callback is set.
 struct Forms {
     handle: NonNull<sys::FormHandle>,
     // PDFium keeps the address of this for as long as the handle lives.
@@ -498,6 +534,11 @@ pub struct Document {
     engine: AtomicU8,
     // Opened when it is first used. None inside for a file it does not open.
     second: OnceLock<Option<RustDocument>>,
+    // Where what the text names is. Read when it is first asked for.
+    pub(crate) places: OnceLock<crate::refs::Places>,
+    // What was filled into the form, by page and field.
+    pub(crate) filled: Mutex<Vec<(i32, i32, crate::forms::Answer)>>,
+    pub(crate) changed: AtomicBool,
 }
 
 // SAFETY: the handles are only ever passed to PDFium while the process-wide lock is held, by
@@ -558,6 +599,9 @@ impl Document {
             password: password.to_owned(),
             engine: AtomicU8::new(Engine::default() as u8),
             second: OnceLock::new(),
+            places: OnceLock::new(),
+            filled: Mutex::new(Vec::new()),
+            changed: AtomicBool::new(false),
         };
         if document.count(&pdfium) <= 0 {
             drop(pdfium);
@@ -576,6 +620,10 @@ impl Document {
         Ok(document)
     }
 
+    pub(crate) fn forms_handle(&self) -> Option<*mut sys::FormHandle> {
+        self.forms.as_ref().map(|forms| forms.handle.as_ptr())
+    }
+
     /// The engine that is asked first.
     pub fn engine(&self) -> Engine {
         Engine::from_index(self.engine.load(Ordering::Relaxed).into())
@@ -589,7 +637,8 @@ impl Document {
 
     /// The second engine for a page, where it is chosen and able to do it.
     fn second(&self, page: i32) -> Option<&RustDocument> {
-        if self.engine() != Engine::PdfiumRs {
+        // It reads the file, which knows nothing of what was filled in.
+        if self.engine() != Engine::PdfiumRs || self.changed.load(Ordering::Relaxed) {
             return None;
         }
         self.second
@@ -609,6 +658,16 @@ impl Document {
             Some(second) if second.can_draw(page) => Engine::PdfiumRs,
             _ => Engine::Pdfium,
         }
+    }
+
+    pub(crate) fn handle(&self) -> *mut sys::Document {
+        self.handle.as_ptr()
+    }
+
+    /// Writes a copy of this PDF with `marks` as annotations to `target`, which must be another
+    /// file. The copy holds the file as it is, and after it what was added.
+    pub fn save_with_marks(&self, marks: &[crate::Mark], target: &Path) -> Result<(), String> {
+        crate::annotate::save_with_marks(&self.path, &self.password, marks, &self.answers(), target)
     }
 
     fn count(&self, _pdfium: &Pdfium) -> i32 {
@@ -634,6 +693,49 @@ impl Document {
         } else {
             title
         }
+    }
+
+    /// What the document says of itself under a name such as `Author`, or an empty text.
+    pub fn meta(&self, name: &CStr) -> String {
+        let _pdfium = pdfium();
+        // SAFETY: the lock is held, the document is open, the name ends with a zero, and
+        // `read_utf16` gives a buffer of the size it names.
+        read_utf16(|buffer, size| unsafe { sys::FPDF_GetMetaText(self.handle.as_ptr(), name.as_ptr(), buffer, size) })
+    }
+
+    /// The version of the format, such as 1.7.
+    pub fn version(&self) -> Option<String> {
+        let _pdfium = pdfium();
+        let mut version = 0;
+        // SAFETY: the lock is held, the document is open, and the result is written to `version`.
+        let known = unsafe { sys::FPDF_GetFileVersion(self.handle.as_ptr(), &mut version) } != 0;
+        (known && version >= 10).then(|| format!("{}.{}", version / 10, version % 10))
+    }
+
+    /// Whether the document asks for its pages to follow each other from right to left.
+    pub fn right_to_left(&self) -> bool {
+        let _pdfium = pdfium();
+        let mut name = [0 as c_char; 16];
+        // SAFETY: the lock is held, the document is open, and the buffer is as long as is said.
+        let length = unsafe {
+            sys::FPDF_VIEWERREF_GetName(self.handle.as_ptr(), c"Direction".as_ptr(), name.as_mut_ptr(), name.len() as c_ulong)
+        } as usize;
+        length > 0 && length <= name.len() && name[..length - 1].iter().map(|byte| *byte as u8).eq(*b"R2L")
+    }
+
+    /// What the pages are called in the document (`iv`, `A-3`), or nothing where that is only
+    /// their number.
+    pub fn labels(&self) -> Vec<String> {
+        let pdfium = pdfium();
+        let count = self.count(&pdfium);
+        let mut labels = Vec::with_capacity(count.max(0) as usize);
+        for page in 0..count {
+            // SAFETY: the lock is held, the document is open, and `read_utf16` gives a buffer of
+            // the size it names.
+            labels.push(read_utf16(|buffer, size| unsafe { sys::FPDF_GetPageLabel(self.handle.as_ptr(), page, buffer, size) }));
+        }
+        let plain = labels.iter().enumerate().all(|(page, label)| label.is_empty() || *label == (page + 1).to_string());
+        if plain { Vec::new() } else { labels }
     }
 
     /// The file the document was opened from.
@@ -680,13 +782,16 @@ impl Document {
     }
 
     /// The page as the interface shows it: red first, at the size that fits, in the page colors
-    /// of that number (see [`PageColors::from_index`]).
+    /// of that number (see [`PageColors::from_index`]), to which 256 is added for each step its text is
+    /// made darker (see [`crate::darken`]), up to 3. What is above that is not looked at: it tells
+    /// apart pictures drawn in different colors of the reader's own.
     pub fn render_page(&self, page: i32, viewport_width: i32, viewport_height: i32, rotation: i32,
                        pixel_ratio: f32, colors: i32) -> Result<Image, String> {
         let mut image =
             self.render(page, viewport_width, viewport_height, rotation, 1.0, pixel_ratio, PixelOrder::Rgba)?;
         // Not under the lock: the colors are no work of PDFium's.
-        apply_page_colors(&mut image, PageColors::from_index(colors));
+        darken(&mut image.pixels, (colors.max(0) >> 8 & 3) as u32);
+        apply_page_colors(&mut image, PageColors::from_index(colors.max(0) & 0xff));
         Ok(image)
     }
 
@@ -830,12 +935,39 @@ impl Document {
         PageText::load(&page).map(|text| text.select(from, to, word)).unwrap_or_default()
     }
 
+    /// The parts that `cut` divides the text of a page into, in reading order.
+    pub fn parts(&self, page: i32, cut: Cut) -> Vec<TextSelection> {
+        if let Some(parts) = self.second(page).and_then(|second| second.parts(page, cut)) {
+            return parts;
+        }
+        let pdfium = pdfium();
+        let Some(page) = Page::load(&pdfium, self, page) else {
+            return Vec::new();
+        };
+        PageText::load(&page).map(|text| text.parts(cut)).unwrap_or_default()
+    }
+
     /// The part of a page that is not empty paper, with a little room around it. None for an
     /// empty page.
     pub fn content_box(&self, page: i32) -> Option<PageRect> {
         // A small image is enough to tell the margins, and quick.
         let image = self.render(page, 240, 240, 0, 1.0, 1.0, PixelOrder::Bgra).ok()?;
         printed_area(&image)
+    }
+
+    /// A point of the shown page on the sheet it was set on, in points from that one's top left corner:
+    /// as it lies before the page is turned or cut to what is shown.
+    pub fn on_sheet(&self, page: i32, point: PagePoint) -> Option<(f64, f64)> {
+        let pdfium = pdfium();
+        let page = Page::load(&pdfium, self, page)?;
+        let (x, y) = page.position(point);
+        let mut sheet = sys::RectF::default();
+        // SAFETY: the page is loaded, and the results are written to the numbers given.
+        let known = unsafe {
+            sys::FPDFPage_GetMediaBox(page.get(), &mut sheet.left, &mut sheet.bottom, &mut sheet.right, &mut sheet.top) != 0
+                || sys::FPDF_GetPageBoundingBox(page.get(), &mut sheet) != 0
+        };
+        known.then(|| (x - f64::from(sheet.left.min(sheet.right)), f64::from(sheet.top.max(sheet.bottom)) - y))
     }
 
     /// The link at a point of a page: one of the document's own, or else an address written in
@@ -860,50 +992,104 @@ impl Document {
             if !destination.is_null() {
                 let target = unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) };
                 if target >= 0 {
-                    return Some(PageLink { page: target, address: String::new() });
+                    return Some(PageLink::page(target, self.destination_place(&pdfium, target, destination)));
                 }
             }
-            if !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } == sys::PDFACTION_URI {
-                let bytes = unsafe { sys::FPDFAction_GetURIPath(document, action, null_mut(), 0) };
-                let mut address = vec![0u8; bytes as usize];
-                // SAFETY: the buffer is as large as PDFium is told.
-                unsafe { sys::FPDFAction_GetURIPath(document, action, address.as_mut_ptr().cast(), bytes) };
-                address.truncate(address.iter().position(|byte| *byte == 0).unwrap_or(address.len()));
-                if !address.is_empty() {
-                    return Some(PageLink { page: -1, address: String::from_utf8_lossy(&address).into_owned() });
-                }
+            if let Some(address) = self.action_address(&pdfium, action) {
+                return Some(PageLink::address(address));
             }
         }
 
         // An address written in the text, without a link of its own.
         let text = PageText::load(&page)?;
-        // SAFETY: the text is loaded.
-        let links = WebLinks { handle: NonNull::new(unsafe { sys::FPDFLink_LoadWebLinks(text.get()) })?, _text: PhantomData };
-        let links_handle = links.handle.as_ptr();
-        let mut index = 0;
-        // SAFETY: the links are loaded; an index out of range is answered with nothing.
-        while index < unsafe { sys::FPDFLink_CountWebLinks(links_handle) } {
-            let mut part = 0;
-            while part < unsafe { sys::FPDFLink_CountRects(links_handle, index) } {
-                let (mut left, mut top, mut right, mut bottom) = (0.0, 0.0, 0.0, 0.0);
-                // SAFETY: the results are written to the numbers given.
-                let found = unsafe {
-                    sys::FPDFLink_GetRect(links_handle, index, part, &mut left, &mut top, &mut right, &mut bottom)
-                } != 0;
-                part += 1;
-                if !found || x < left || x > right || y < bottom || y > top {
-                    continue;
-                }
-                let length = unsafe { sys::FPDFLink_GetURL(links_handle, index, null_mut(), 0) };
-                let mut buffer = vec![0u16; length.max(1) as usize];
-                // SAFETY: the buffer has room for `length` characters, or PDFium is told that
-                // there is none.
-                unsafe { sys::FPDFLink_GetURL(links_handle, index, buffer.as_mut_ptr(), length.max(0)) };
-                return Some(PageLink { page: -1, address: to_utf8(until_zero(&buffer)) });
+        let mut found = None;
+        web_links(&text, |rects, address| {
+            let hit = rects.iter().any(|(left, top, right, bottom)| !(x < *left || x > *right || y < *bottom || y > *top));
+            if hit {
+                found = Some(PageLink::address(address()));
             }
-            index += 1;
+            !hit
+        });
+        found
+    }
+
+    /// The links of a page and where they are, those over others last. What leads nowhere is left out.
+    pub fn links(&self, page: i32) -> Vec<PlacedLink> {
+        if let Some(links) = self.second(page).and_then(|second| second.links(page)) {
+            return links;
         }
-        None
+        let pdfium = pdfium();
+        let document = self.handle.as_ptr();
+        let Some(page) = Page::load(&pdfium, self, page) else { return Vec::new() };
+        let mut links = Vec::new();
+        let (mut position, mut link) = (0, null_mut());
+        // SAFETY: the lock is held, the document is open and the page loaded; `link` is set where
+        // PDFium answers with one.
+        while links.len() < MAX_LINKS && unsafe { sys::FPDFLink_Enumerate(page.get(), &mut position, &mut link) } != 0 {
+            if link.is_null() {
+                continue;
+            }
+            let mut area = sys::RectF { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
+            if unsafe { sys::FPDFLink_GetAnnotRect(link, &mut area) } == 0 {
+                continue;
+            }
+            let action = unsafe { sys::FPDFLink_GetAction(link) };
+            let elsewhere = !action.is_null() && unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_GOTO;
+            let destination = if elsewhere { null_mut() } else { unsafe { sys::FPDFLink_GetDest(document, link) } };
+            let target = if destination.is_null() { -1 } else { unsafe { sys::FPDFDest_GetDestPageIndex(document, destination) } };
+            let leads = if target >= 0 {
+                PageLink::page(target, (0.0, 0.0))
+            } else if let Some(address) = self.action_address(&pdfium, action) {
+                PageLink::address(address)
+            } else {
+                continue;
+            };
+            let rect = page.rect(area.left.into(), area.top.into(), area.right.into(), area.bottom.into());
+            links.push(PlacedLink { rects: vec![rect], link: leads });
+        }
+        if let Some(text) = PageText::load(&page) {
+            web_links(&text, |rects, address| {
+                let rects: Vec<_> = rects.iter().map(|(left, top, right, bottom)| page.rect(*left, *top, *right, *bottom)).collect();
+                // An address is often written on a link that leads to it.
+                if links.len() < MAX_LINKS && !rects.is_empty() && !rects.iter().any(|rect| links.iter().any(|other| other.covers(rect))) {
+                    links.push(PlacedLink { rects, link: PageLink::address(address()) });
+                }
+                links.len() < MAX_LINKS
+            });
+        }
+        links
+    }
+
+    /// The address an action opens, if it opens one.
+    fn action_address(&self, _: &Pdfium, action: *mut sys::Action) -> Option<String> {
+        // SAFETY: the lock is held, and the action is one of the open document or null.
+        if action.is_null() || unsafe { sys::FPDFAction_GetType(action) } != sys::PDFACTION_URI {
+            return None;
+        }
+        let document = self.handle.as_ptr();
+        let bytes = unsafe { sys::FPDFAction_GetURIPath(document, action, null_mut(), 0) };
+        let mut address = vec![0u8; bytes as usize];
+        // SAFETY: the buffer is as large as PDFium is told.
+        unsafe { sys::FPDFAction_GetURIPath(document, action, address.as_mut_ptr().cast(), bytes) };
+        address.truncate(address.iter().position(|byte| *byte == 0).unwrap_or(address.len()));
+        (!address.is_empty()).then(|| String::from_utf8_lossy(&address).into_owned())
+    }
+
+    /// How far across and down its page a destination is, 0..1.
+    fn destination_place(&self, pdfium: &Pdfium, page: i32, destination: *mut sys::Dest) -> (f32, f32) {
+        let (mut has_x, mut has_y, mut has_zoom, mut x, mut y, mut zoom) = (0, 0, 0, 0.0, 0.0, 0.0);
+        // SAFETY: the lock is held, the destination is one of the open document, and the results
+        // are written to the numbers given.
+        let known = unsafe {
+            sys::FPDFDest_GetLocationInPage(destination, &mut has_x, &mut has_y, &mut has_zoom, &mut x, &mut y, &mut zoom)
+        } != 0;
+        if !known || has_y == 0 {
+            return (0.0, 0.0);
+        }
+        let Some(page) = Page::load(pdfium, self, page) else { return (0.0, 0.0) };
+        let x = if has_x == 0 { 0.0 } else { f64::from(x) };
+        let place = page.rect(x, y.into(), x, y.into());
+        (place.x.clamp(0.0, 1.0), place.y.clamp(0.0, 1.0))
     }
 
     /// [`Document::outline`] as JSON: `[{"title","page","depth"}]`.
@@ -922,7 +1108,12 @@ impl Document {
         json::selection(&self.select(page, PagePoint::new(from_x, from_y), PagePoint::new(to_x, to_y), word))
     }
 
-    /// [`Document::link_at`] as JSON: `{"page","address"}`, or `null` where there is no link.
+    /// [`Document::links`] as JSON: `[{"rects","page","address"}]`.
+    pub fn links_json(&self, page: i32) -> String {
+        json::links(&self.links(page))
+    }
+
+    /// [`Document::link_at`] as JSON: `{"page","address","y"}`, or `null` where there is no link.
     pub fn link_json(&self, page: i32, x: f32, y: f32) -> String {
         json::link(self.link_at(page, PagePoint::new(x, y)).as_ref())
     }

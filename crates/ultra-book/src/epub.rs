@@ -19,6 +19,8 @@ use crate::zip::{Archive, folder_of, join_path, percent_decode};
 struct ManifestItem {
     path: String,
     media: String,
+    /// The item to show where this one cannot be.
+    fallback: Option<String>,
 }
 
 /// The algorithms that only scramble fonts; a book that names another one is locked.
@@ -86,7 +88,8 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
                 nav_path = Some(path.clone());
             }
             by_path.insert(path.clone(), id.to_string());
-            manifest.insert(id.to_string(), ManifestItem { path, media });
+            let fallback = item.attr("fallback").map(str::to_string);
+            manifest.insert(id.to_string(), ManifestItem { path, media, fallback });
         }
     }
     if cover_path.is_none() && !cover_id.is_empty() {
@@ -97,10 +100,12 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
     let mut pages: Vec<String> = Vec::new();
     let mut aside: Vec<String> = Vec::new();
     let mut ncx_path = None;
+    let mut right_to_left = false;
     if let Some(spine) = package.child("spine") {
+        right_to_left = spine.attr("page-progression-direction") == Some("rtl");
         ncx_path = spine.attr("toc").and_then(|id| manifest.get(id)).map(|item| item.path.clone());
         for itemref in spine.children_named("itemref") {
-            let Some(item) = itemref.attr("idref").and_then(|id| manifest.get(id)) else {
+            let Some(item) = itemref.attr("idref").and_then(|id| manifest.get(id)).and_then(|item| shown_for(item, &manifest)) else {
                 continue;
             };
             if pages.contains(&item.path) || aside.contains(&item.path) {
@@ -168,7 +173,30 @@ pub(crate) fn open(source: Arc<Source>) -> Result<Book, Error> {
             !(name.ends_with(".xhtml") || name.ends_with(".html") || name.ends_with(".htm"))
         })
         .map(|entry| store.entry(entry));
-    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover })
+    Ok(Book { title, author: authors.join(", "), language, kind: Kind::Text, sections, outline, pictures: Arc::new(store), cover, right_to_left })
+}
+
+/// What is shown for an item of the reading order: itself, or the first of its fallbacks that is a page or a picture.
+/// A book may name a film or a program there, whose bytes are no text.
+fn shown_for<'a>(item: &'a ManifestItem, manifest: &'a HashMap<String, ManifestItem>) -> Option<&'a ManifestItem> {
+    const PAGES: [&str; 5] = ["html", "htm", "xhtml", "xml", "svg"];
+    const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "gif", "webp"];
+    let shown = |item: &ManifestItem| {
+        let end = item.path.rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase()).unwrap_or_default();
+        // Many books name a wrong type, so either of the two will do.
+        item.media.is_empty() || item.media.contains("html") || item.media.contains("xml") || item.media.starts_with("text/")
+            || PAGES.contains(&end.as_str()) || PICTURES.contains(&end.as_str())
+            || PICTURES.iter().any(|kind| item.media.strip_prefix("image/") == Some(kind))
+    };
+    let mut item = item;
+    // Fallbacks may lead round in a circle.
+    for _ in 0..=manifest.len().min(16) {
+        if shown(item) {
+            return Some(item);
+        }
+        item = manifest.get(item.fallback.as_ref()?)?;
+    }
+    None
 }
 
 /// The path of the package file: what the container names, or the first `.opf` there is.
@@ -247,7 +275,7 @@ struct Pages<'a> {
     sheets: &'a RefCell<HashMap<String, Option<Rc<Sheet>>>>,
 }
 
-fn has_scheme(href: &str) -> bool {
+pub(crate) fn has_scheme(href: &str) -> bool {
     let name_end = href.find(':').unwrap_or(0);
     name_end > 1 && href[..name_end].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }

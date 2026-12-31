@@ -20,6 +20,8 @@ pub struct Book {
     pub pictures: Arc<dyn Pictures>,
     /// The picture of the cover, where the file names one.
     pub cover: Option<usize>,
+    /// The pages follow each other from right to left, as in a manga or a Hebrew book.
+    pub right_to_left: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,6 +184,7 @@ impl Book {
             outline: Vec::new(),
             pictures: Arc::new(NoPictures),
             cover: None,
+            right_to_left: false,
         }
     }
 }

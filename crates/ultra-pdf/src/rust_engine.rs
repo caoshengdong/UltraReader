@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use pdfium_rs::crates::fxcrt::{FloatRect, PointF, Rect};
 use pdfium_rs::{Document, Page, Rotation, Target, Text};
 
-use crate::document::{PAGE_UNITS, Viewport, image_size, until_zero, warm_up_pdf};
+use crate::document::{MAX_LINKS, PAGE_UNITS, Viewport, image_size, until_zero, warm_up_pdf};
 use crate::unicode::to_utf8;
-use crate::words::{LineBox, TOLERANCE, Words};
-use crate::{Image, PageLink, PagePoint, PageRect, PixelOrder, TextMatch, TextSelection};
+use crate::words::{Cut, LineBox, TOLERANCE, Words};
+use crate::{Image, PageLink, PagePoint, PageRect, PixelOrder, PlacedLink, TextMatch, TextSelection};
 
 /// How long a page may be drawn before PDFium draws it instead.
 const DRAWING_TIME: Duration = Duration::from_secs(8);
@@ -239,8 +239,22 @@ impl RustDocument {
         self.read(page, move |text| text.select(from, to, word))
     }
 
+    pub fn parts(&self, page: i32, cut: Cut) -> Option<Vec<TextSelection>> {
+        self.read(page, move |text| text.parts(cut))
+    }
+
     pub fn link_at(&self, page: i32, point: PagePoint) -> Option<Option<PageLink>> {
-        self.read(page, move |text| text.link_at(point))
+        let Some((mut link, position)) = self.read(page, move |text| text.link_at(point))? else { return Some(None) };
+        if let Some(position) = position {
+            let rect = FloatRect { left: position.x, bottom: position.y, right: position.x, top: position.y };
+            let place = self.read(link.page, move |text| text.rect(&rect)).unwrap_or_default();
+            (link.x, link.y) = (place.x.clamp(0.0, 1.0), place.y.clamp(0.0, 1.0));
+        }
+        Some(Some(link))
+    }
+
+    pub fn links(&self, page: i32) -> Option<Vec<PlacedLink>> {
+        self.read(page, |text| text.links())
     }
 }
 
@@ -277,29 +291,54 @@ impl RustText<'_> {
         }
     }
 
-    fn link_at(&self, point: PagePoint) -> Option<PageLink> {
+    /// The link at a point, and the place on its page it leads to, in that page's own measure.
+    fn link_at(&self, point: PagePoint) -> Option<(PageLink, Option<PointF>)> {
         let (x, y) = self.position(point);
         let position = PointF::new(x as f32, y as f32);
         // The last one is on top.
         let link = self.page.links().into_iter().rev().find(|link| link.rect.contains_point(position));
-        match link.and_then(|link| link.target) {
-            Some(Target::Page { index, .. }) => {
-                return Some(PageLink { page: i32::try_from(index).ok()?, address: String::new() });
-            }
-            Some(Target::Uri(address)) => {
-                let address = address.split('\0').next().unwrap_or_default();
-                if !address.is_empty() {
-                    return Some(PageLink { page: -1, address: address.to_owned() });
-                }
-            }
-            None => {}
+        if let Some(Target::Page { index, position }) = link.as_ref().and_then(|link| link.target.as_ref()) {
+            let position = position.as_ref().map(|position| PointF::new(position.x, position.y));
+            return Some((PageLink::page(i32::try_from(*index).ok()?, (0.0, 0.0)), position));
+        }
+        if let Some(link) = link.and_then(|link| leads(link.target?)) {
+            return Some((link, None));
         }
         let written = self.text.web_links().into_iter().find(|link| {
             link.rects.iter().any(|rect| {
                 !(x < f64::from(rect.left) || x > f64::from(rect.right) || y < f64::from(rect.bottom) || y > f64::from(rect.top))
             })
         })?;
-        Some(PageLink { page: -1, address: written.url })
+        Some((PageLink::address(written.url), None))
+    }
+
+    fn links(&self) -> Vec<PlacedLink> {
+        let mut links: Vec<PlacedLink> = self
+            .page
+            .links()
+            .into_iter()
+            .filter_map(|link| Some(PlacedLink { rects: vec![self.rect(&link.rect)], link: leads(link.target?)? }))
+            .take(MAX_LINKS)
+            .collect();
+        for written in self.text.web_links() {
+            let rects: Vec<_> = written.rects.iter().map(|rect| self.rect(rect)).collect();
+            if links.len() < MAX_LINKS && !rects.is_empty()
+                && !rects.iter().any(|rect| links.iter().any(|other| other.covers(rect)))
+            {
+                links.push(PlacedLink { rects, link: PageLink::address(written.url) });
+            }
+        }
+        links
+    }
+}
+
+fn leads(target: Target) -> Option<PageLink> {
+    match target {
+        Target::Page { index, .. } => Some(PageLink::page(i32::try_from(index).ok()?, (0.0, 0.0))),
+        Target::Uri(address) => {
+            let address = address.split('\0').next().unwrap_or_default();
+            (!address.is_empty()).then(|| PageLink::address(address.to_owned()))
+        }
     }
 }
 

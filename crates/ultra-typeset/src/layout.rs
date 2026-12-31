@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use rayon::prelude::*;
 
 use crate::chars;
-use crate::fonts::{Family, Region, fonts};
+use crate::fonts::{Choice, Region, fonts};
 use crate::model::{Align, Block, BlockKind, Book, Script};
 use crate::page::{Fill, Line, Page, PlacedPicture, Tone};
 use crate::para::{self, Flow, Piece, Spec};
@@ -27,8 +27,12 @@ pub(crate) struct Geometry {
     pub size: f32,
     /// From one base line of the body to the next.
     pub leading: f32,
-    pub family: Family,
+    pub choice: Choice,
     pub justify: bool,
+    pub paragraph_gap: Option<f32>,
+    pub indent: Option<f32>,
+    pub letter_spacing: f32,
+    pub hyphenate: bool,
 }
 
 impl Geometry {
@@ -50,8 +54,12 @@ impl Geometry {
             text_height: page_height - 2.0 * top,
             size,
             leading: size * sane(settings.line_height, 1.55, 0.8, 5.0),
-            family: settings.family,
+            choice: fonts().choice(settings.family, &settings.font),
             justify: settings.justify,
+            paragraph_gap: settings.paragraph_gap.map(|gap| sane(gap, 0.0, 0.0, 5.0)),
+            indent: settings.indent.map(|indent| sane(indent, 0.0, 0.0, 10.0)),
+            letter_spacing: sane(settings.letter_spacing, 0.0, 0.0, 1.0),
+            hyphenate: settings.hyphenate,
         }
     }
 }
@@ -130,6 +138,7 @@ struct Setter<'a> {
     region: Region,
     language: Option<rustybuzz::Language>,
     language_key: u64,
+    hyphens: Option<std::sync::Arc<crate::hyphens::Patterns>>,
 }
 
 /// Points for a pixel of a picture: a picture of 96 pixels is an inch wide.
@@ -180,7 +189,7 @@ pub(crate) fn lay_out(book: &Book, geometry: &Geometry, pictures: &Pictures) -> 
     let language = (!book.language.is_empty()).then(|| book.language.parse::<rustybuzz::Language>().ok()).flatten();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     book.language.hash(&mut hasher);
-    let setter = Setter { book, geometry, pictures, east: east_sections, region, language, language_key: hasher.finish() };
+    let setter = Setter { book, geometry, pictures, east: east_sections, region, language, language_key: hasher.finish(), hyphens: geometry.hyphenate.then(|| crate::hyphens::patterns(&book.language)).flatten() };
 
     // The sizes of the pictures the text shows, read side by side.
     let mut shown = BTreeSet::new();
@@ -222,6 +231,16 @@ pub(crate) fn lay_out(book: &Book, geometry: &Geometry, pictures: &Pictures) -> 
     dealer.finish_page(false);
     let mut pages = dealer.pages;
     let starts = dealer.starts;
+    // A cover that the text itself starts with looks as one that only the book names.
+    if let Some(Page { lines, pictures: shown, fills, .. }) = pages.first_mut()
+        && let [picture] = shown.as_mut_slice()
+        && lines.is_empty()
+        && fills.is_empty()
+        && book.cover == Some(picture.picture)
+        && let Some((width, height)) = pictures.size(picture.picture)
+    {
+        (picture.x, picture.y, picture.width, picture.height) = setter.whole_page(width, height);
+    }
     if pages.is_empty() {
         pages.push(Page { first: Place { section: 0, block: 0, offset: 0 }, lines: Vec::new(), pictures: Vec::new(), fills: Vec::new() });
     }
@@ -258,6 +277,18 @@ impl Setter<'_> {
                 return None;
             }
         }
+        let (x, y, w, h) = self.whole_page(width, height);
+        Some(Page {
+            first: Place { section: 0, block: 0, offset: 0 },
+            lines: Vec::new(),
+            pictures: vec![PlacedPicture { picture: cover, x, y, width: w, height: h, section: u32::MAX, block: 0, end: 0 }],
+            fills: Vec::new(),
+        })
+    }
+
+    /// Where a picture of this size stands on a page of its own, without margins: its left, its
+    /// top, its width and its height.
+    fn whole_page(&self, width: u32, height: u32) -> (f32, f32, f32, f32) {
         let g = self.geometry;
         let (width, height) = (width as f32, height as f32);
         // The whole picture, as large as the page lets it be; a picture of nearly the
@@ -266,33 +297,19 @@ impl Setter<'_> {
         let fill = (g.page_width / width).max(g.page_height / height);
         let scale = if fill / fit < 1.12 { fill } else { fit };
         let (w, h) = (width * scale, height * scale);
-        Some(Page {
-            first: Place { section: 0, block: 0, offset: 0 },
-            lines: Vec::new(),
-            pictures: vec![PlacedPicture {
-                picture: cover,
-                x: (g.page_width - w) / 2.0,
-                y: (g.page_height - h) / 2.0,
-                width: w,
-                height: h,
-                section: u32::MAX,
-                block: 0,
-                end: 0,
-            }],
-            fills: Vec::new(),
-        })
+        ((g.page_width - w) / 2.0, (g.page_height - h) / 2.0, w, h)
     }
 
     /// Where the base line is in a line of this height, for type of this size.
     fn baseline(&self, mono: bool, size: f32, line_height: f32) -> f32 {
-        let stack = fonts().stack(self.geometry.family, mono, false, false);
+        let stack = fonts().stack(self.geometry.choice, mono, false, false);
         let (ascent, descent) = stack.primary(false).map_or((0.9, 0.25), |face| (face.ascent, face.descent));
         (line_height - (ascent + descent) * size) / 2.0 + ascent * size
     }
 
     /// The pieces a block's spans make, in type of `size`.
     fn pieces(&self, block: &Block, size: f32, bold: bool, mono: bool, line_height: f32) -> Vec<Piece> {
-        let family = self.geometry.family;
+        let choice = self.geometry.choice;
         let mut pieces = Vec::with_capacity(block.spans.len());
         let mut at = 0;
         for (index, span) in block.spans.iter().enumerate() {
@@ -300,7 +317,7 @@ impl Setter<'_> {
             at = range.end;
             let code = mono || span.code;
             let bold = bold || span.bold;
-            let stack = fonts().stack(family, code, bold, span.italic);
+            let stack = fonts().stack(choice, code, bold, span.italic);
             let mut piece_size = if span.code && !mono { size * 0.88 } else { size };
             let mut rise = 0.0;
             match span.script {
@@ -397,7 +414,7 @@ impl Setter<'_> {
             inset: 0.0,
         };
         let step = em * 1.5;
-        let paragraph_gap = if east { leading * 0.25 } else { 0.0 };
+        let paragraph_gap = g.paragraph_gap.map_or(if east { leading * 0.25 } else { 0.0 }, |gap| leading * gap);
         // The room between this block and its neighbours of another kind.
         let apart = |group: Group| match group {
             Group::Paragraph | Group::Heading | Group::Break => 0.0,
@@ -504,7 +521,9 @@ impl Setter<'_> {
         let square = wide > 0 && (east || wide >= narrow);
 
         let unread = matches!(block.kind, BlockKind::Picture(_));
-        let plain = heading.is_none() && !code && !listed && !unread;
+        // The cells of a table, as the readers of the formats put them on a line.
+        let cells = text.contains(" │ ");
+        let plain = heading.is_none() && !code && !listed && !unread && !cells;
         let flow = match block.align {
             // The words in the place of a picture that cannot be read.
             Align::Auto if unread => Flow::Center,
@@ -516,7 +535,9 @@ impl Setter<'_> {
         };
         let mut indent = 0.0;
         if plain && block.align == Align::Auto {
-            if east {
+            if let Some(chosen) = g.indent {
+                indent = size * chosen;
+            } else if east {
                 indent = size * 2.0;
             } else {
                 let opens = match before {
@@ -534,7 +555,7 @@ impl Setter<'_> {
         // What stands before a list item hangs to the left of its text.
         let mut marker = Vec::new();
         if listed {
-            let stack = fonts().stack(g.family, false, false, false);
+            let stack = fonts().stack(g.choice, false, false, false);
             let piece = Piece { range: 0..block.marker.len(), stack, size, rise: 0.0, underline: None, strike: None, link: None, picture: None };
             let spec = Spec {
                 left: 0.0,
@@ -547,8 +568,10 @@ impl Setter<'_> {
                 region: self.region,
                 square,
                 keep_spaces: true,
+                letter_spacing: 0.0,
                 language: self.language.as_ref(),
                 language_key: self.language_key,
+                hyphens: None,
             };
             if let Some(mut line) = para::layout(&block.marker, &[piece], &spec).into_iter().next() {
                 let wide = line.clusters.iter().map(|cluster| cluster.x1).fold(0.0f32, f32::max);
@@ -575,8 +598,11 @@ impl Setter<'_> {
             region: self.region,
             square,
             keep_spaces: code,
+            letter_spacing: if code { 0.0 } else { g.letter_spacing * size },
             language: self.language.as_ref(),
             language_key: self.language_key,
+            // Code is as it is, and a heading looks better with its words whole.
+            hyphens: if code || heading.is_some() { None } else { self.hyphens.as_deref() },
         };
         let mut lines = para::layout(&text, &pieces, &spec);
         if let Some(first) = lines.first_mut() {
@@ -748,6 +774,11 @@ impl<'a> Dealer<'a> {
                     *top += moved;
                 }
             }
+        }
+        // A picture with a page to itself stands in the middle of it.
+        let mut shown = rows.iter_mut().filter(|(row, _)| !matches!(row.item, Item::Nothing));
+        if let (Some((Row { item: Item::Picture { .. }, height, .. }, top)), None) = (shown.next(), shown.next()) {
+            *top = ((g.text_height - *height) / 2.0).max(0.0);
         }
         self.bottom = 0.0;
         self.after = 0.0;

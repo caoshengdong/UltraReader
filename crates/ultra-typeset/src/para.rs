@@ -55,14 +55,18 @@ pub(crate) struct Spec<'a> {
     pub square: bool,
     /// Preformatted: spaces and line breaks are kept, and a line holds as much as fits.
     pub keep_spaces: bool,
+    /// Added after every letter.
+    pub letter_spacing: f32,
     pub language: Option<&'a rustybuzz::Language>,
     pub language_key: u64,
+    /// Where long words may be parted.
+    pub hyphens: Option<&'a crate::hyphens::Patterns>,
 }
 
 const BLANK: u8 = 1; // nothing is drawn; dropped at the end of a line
 const STRETCH: u8 = 2; // a space that takes up the slack of a justified line
 const WIDE: u8 = 4; // set on the square of East Asian type
-const SHY: u8 = 8; // a soft hyphen: a line that ends here shows a hyphen
+const SHY: u8 = 8; // a soft hyphen, or the end of a part of a word: a line that ends here shows a hyphen
 const PICTURE: u8 = 16;
 const BREAK: u8 = 32; // a line may end after it
 const MUST: u8 = 64; // a line must end after it
@@ -98,7 +102,7 @@ struct Run {
 
 struct Shaper {
     buffer: Option<rustybuzz::UnicodeBuffer>,
-    plans: HashMap<(u32, u32, bool, u64), rustybuzz::ShapePlan>,
+    plans: HashMap<(u32, u32, bool, u64, bool), rustybuzz::ShapePlan>,
 }
 
 thread_local! {
@@ -177,6 +181,9 @@ pub(crate) fn layout(text: &str, pieces: &[Piece], spec: &Spec) -> Vec<Line> {
         }];
     }
     para.find_breaks();
+    if let Some(patterns) = spec.hyphens.filter(|_| !para.bidi) {
+        para.part_words(patterns);
+    }
     para.fit_punctuation();
     para.measure();
     let mut lines = Vec::new();
@@ -319,6 +326,7 @@ impl Para<'_> {
         });
         let hb_script = tag.and_then(rustybuzz::Script::from_iso15924_tag);
         let direction = if rtl { rustybuzz::Direction::RightToLeft } else { rustybuzz::Direction::LeftToRight };
+        let spaced = self.spec.letter_spacing > 0.0;
         let scale = size / face.upem;
         let first_unit = self.units.len();
         SHAPER.with(|shaper| {
@@ -332,17 +340,20 @@ impl Para<'_> {
             if let Some(language) = self.spec.language {
                 buffer.set_language(language.clone());
             }
-            let key = (font.face, hb_script.map_or(0, |s| s.tag().as_u32()), rtl, self.spec.language_key);
+            let key = (font.face, hb_script.map_or(0, |s| s.tag().as_u32()), rtl, self.spec.language_key, spaced);
             let language = self.spec.language;
+            // Letters that stand apart are not drawn as one.
+            let apart = [b"liga", b"clig"].map(|tag| rustybuzz::Feature::new(ttf_parser::Tag::from_bytes(tag), 0, ..));
+            let features: &[rustybuzz::Feature] = if spaced { &apart } else { &[] };
             let plan = shaper
                 .plans
                 .entry(key)
-                .or_insert_with(|| rustybuzz::ShapePlan::new(&face.hb, direction, hb_script, language, &[]));
+                .or_insert_with(|| rustybuzz::ShapePlan::new(&face.hb, direction, hb_script, language, features));
             // A buffer whose script is not set guesses one, and the plan must be for that one.
             let output = if hb_script.is_some() {
                 rustybuzz::shape_with_plan(&face.hb, plan, buffer)
             } else {
-                rustybuzz::shape(&face.hb, &[], buffer)
+                rustybuzz::shape(&face.hb, features, buffer)
             };
             let infos = output.glyph_infos();
             let positions = output.glyph_positions();
@@ -479,6 +490,41 @@ impl Para<'_> {
         }
     }
 
+    /// Lets lines end within long words, where a hyphen may stand.
+    fn part_words(&mut self, patterns: &crate::hyphens::Patterns) {
+        let text = self.text;
+        // A word that says itself where it can be parted knows better.
+        let letter = |c: char| c.is_alphabetic() || c == '\u{AD}';
+        let mut unit = 0;
+        let mut rest = 0;
+        while let Some(from) = text[rest..].find(letter).map(|at| rest + at) {
+            let to = text[from..].find(|c: char| !letter(c)).map_or(text.len(), |at| from + at);
+            rest = to;
+            let word = &text[from..to];
+            // Not before the last letters of "doesn't".
+            let after = text[to..].strip_prefix(['\'', '\u{2019}']).map(|after| after.chars().take_while(|c| c.is_alphabetic()).count());
+            if word.contains('\u{AD}') || after.is_some_and(|count| (1..=2).contains(&count)) {
+                continue;
+            }
+            let parts = patterns.parts(word);
+            if parts.is_empty() {
+                continue;
+            }
+            for (at, (byte, _)) in word.char_indices().enumerate() {
+                if parts.binary_search(&at).is_err() {
+                    continue;
+                }
+                while unit < self.units.len() && (self.units[unit].end as usize) < from + byte {
+                    unit += 1;
+                }
+                // Letters drawn as one are not parted.
+                if self.units.get(unit).is_some_and(|unit| unit.end as usize == from + byte && unit.flags & (BLANK | PICTURE | WIDE) == 0) {
+                    self.units[unit].flags |= SHY | BREAK;
+                }
+            }
+        }
+    }
+
     /// East Asian punctuation stands on a square half of which is empty. Where two of them
     /// meet, and at the ends of a line, the empty half is given up. Between East Asian and
     /// Latin letters a little room is added.
@@ -591,6 +637,15 @@ impl Para<'_> {
         self.space_widths = Vec::with_capacity(count + 1);
         self.gaps = Vec::with_capacity(count + 1);
         self.visible = Vec::with_capacity(count + 1);
+        if self.spec.letter_spacing > 0.0 && !self.bidi {
+            for unit in &mut self.units {
+                if unit.flags & (BLANK | PICTURE) == 0 && unit.width > 0.0 {
+                    unit.width += self.spec.letter_spacing;
+                    // Not after the last letter of a line.
+                    unit.trim_end += self.spec.letter_spacing;
+                }
+            }
+        }
         let (mut width, mut spaces, mut space_width, mut gaps, mut visible) = (0.0f32, 0u32, 0.0f32, 0u32, 0u32);
         for index in 0..=count {
             self.widths.push(width);

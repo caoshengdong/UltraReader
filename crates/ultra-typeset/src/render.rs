@@ -24,7 +24,8 @@ const SHARDS: usize = 32;
 struct Key {
     face: u32,
     glyph: u16,
-    embolden: bool,
+    /// How much is added around the outline, in thousandths of an em.
+    thicker: u16,
     slant: bool,
     phase: u8,
     /// The size of an em in pixels across and down, as the bits of the numbers.
@@ -82,7 +83,8 @@ fn draw_mask(key: &Key, face: &Face) -> Option<Mask> {
     let down = f32::from_bits(key.down) / face.upem;
     let slant = if key.slant { SLANT } else { 0.0 };
     let bounds = outline.path.bounds();
-    let grow = if key.embolden { EMBOLDEN * face.upem / 2.0 } else { 0.0 };
+    let thicker = key.thicker as f32 / 1000.0 * face.upem;
+    let grow = thicker / 2.0;
     let (x0, x1) = (bounds.left() - grow, bounds.right() + grow);
     let (y0, y1) = (bounds.top() - grow, bounds.bottom() + grow);
     let phase = key.phase as f32 / PHASES;
@@ -98,8 +100,8 @@ fn draw_mask(key: &Key, face: &Face) -> Option<Mask> {
     let mut mask = tiny_skia::Mask::new(width as u32, height as u32)?;
     let transform = tiny_skia::Transform::from_row(across, 0.0, across * slant, -down, phase - left, -top);
     mask.fill_path(&outline.path, tiny_skia::FillRule::Winding, true, transform);
-    if key.embolden {
-        let stroke = tiny_skia::Stroke { width: EMBOLDEN * face.upem, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
+    if key.thicker > 0 {
+        let stroke = tiny_skia::Stroke { width: thicker, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
         if let Some(thick) = outline.path.stroke(&stroke, across.max(down).max(0.01)) {
             mask.fill_path(&thick, tiny_skia::FillRule::Winding, true, transform);
         }
@@ -232,7 +234,7 @@ pub(crate) fn render(typeset: &Typeset, page: usize, width: u32, height: u32, co
     fill_bars(&mut out, width, height, &under);
 
     draw_pictures(typeset, page, &mut out, width, height, across, down, brightness);
-    draw_text(page, &mut out, width, height, across, down, colors);
+    draw_text(page, &mut out, width, height, across, down, colors, typeset.settings.weight.clamp(0.0, 0.2));
     out
 }
 
@@ -260,7 +262,7 @@ fn draw_pictures(typeset: &Typeset, page: &Page, out: &mut [u8], width: u32, hei
     }
 }
 
-fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, down: f32, colors: &Colors) {
+fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, down: f32, colors: &Colors, weight: f32) {
     let faces = fonts().faces();
     let cache = masks();
     // Every glyph of the page: which mask, and where.
@@ -318,7 +320,7 @@ fn draw_text(page: &Page, out: &mut [u8], width: u32, height: u32, across: f32, 
                     key: Key {
                         face: run.font.face,
                         glyph: glyph.id,
-                        embolden: run.font.embolden,
+                        thicker: ((if run.font.embolden { EMBOLDEN } else { 0.0 } + weight) * 1000.0).round() as u16,
                         slant: run.font.slant,
                         phase: phase as u8,
                         across: em_across.to_bits(),

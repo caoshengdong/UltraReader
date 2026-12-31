@@ -12,6 +12,7 @@ pub use ultra_book_model as model;
 
 mod chars;
 mod fonts;
+mod hyphens;
 mod layout;
 mod page;
 mod para;
@@ -22,7 +23,8 @@ mod render;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub use fonts::Family;
+pub use fonts::{Family, InstalledFont};
+pub use query::{search_book, search_book_as};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -36,13 +38,46 @@ pub struct Settings {
     /// Line height as a multiple of the type size. Default 1.55.
     pub line_height: f32,
     pub family: Family,
+    /// A family installed on this system, for every writing it has letters of; `family` sets the
+    /// rest. Default empty: `family` sets everything. [`installed_fonts`] tells the names.
+    pub font: String,
     /// Lines end flush on both sides. Default true.
     pub justify: bool,
+    /// Room between paragraphs, as a multiple of the line height. Default: as the language has it.
+    pub paragraph_gap: Option<f32>,
+    /// How far the first line of a paragraph stands in, in ems. Default: as the language has it.
+    pub indent: Option<f32>,
+    /// Added after every letter, in ems. Default 0.
+    pub letter_spacing: f32,
+    /// How much thicker the strokes are drawn, in ems. The lines stay as they are. Default 0.
+    pub weight: f32,
+    /// Long words are parted at the end of a line, where patterns for the book's language are
+    /// installed. Default false.
+    pub hyphenate: bool,
+}
+
+/// Whether long words of a language, such as `en` or `de-AT`, can be parted: patterns for it are installed.
+pub fn hyphenates(language: &str) -> bool {
+    hyphens::patterns(language).is_some()
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { page_width: 420.0, page_height: 595.0, margin: 42.0, font_size: 11.5, line_height: 1.55, family: Family::Serif, justify: true }
+        Self {
+            page_width: 420.0,
+            page_height: 595.0,
+            margin: 42.0,
+            font_size: 11.5,
+            line_height: 1.55,
+            family: Family::Serif,
+            font: String::new(),
+            justify: true,
+            paragraph_gap: None,
+            indent: None,
+            letter_spacing: 0.0,
+            weight: 0.0,
+            hyphenate: false,
+        }
     }
 }
 
@@ -92,6 +127,16 @@ pub struct OutlinePage {
     pub depth: u8,
     /// From 0; -1 where the entry leads nowhere.
     pub page: i32,
+}
+
+/// A match in a book that is not laid out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookMatch {
+    /// Its first character.
+    pub place: Place,
+    pub before: String,
+    pub text: String,
+    pub after: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,6 +193,12 @@ enum Content {
 /// `simplified chinese`, `traditional chinese`, `japanese`, `korean` and `mono`.
 pub fn font_families(family: Family) -> Vec<(&'static str, String)> {
     fonts::fonts().report(family)
+}
+
+/// The families of this system that text can be set in, by name. It reads every font: ask from a
+/// thread that may wait. The answer is kept.
+pub fn installed_fonts() -> &'static [InstalledFont] {
+    fonts::fonts().installed()
 }
 
 impl Typeset {

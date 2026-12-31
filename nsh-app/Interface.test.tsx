@@ -1,5 +1,5 @@
 import { expect, open } from "nsh/test";
-import { headless } from "./src/test-support";
+import { headless, openFixture } from "./src/test-support";
 import { languageChoice, languageFor, LANGUAGES, t, tn } from "./src/i18n";
 import { TABLES } from "./src/locales";
 import { THEMES } from "./src/themes";
@@ -90,4 +90,57 @@ headless("a theme is chosen and kept", async () => {
   await again.waitFor("选择一本书或一份文档开始阅读");
   await again.keyboard.press("mod+.");
   await again.waitFor("text:Nord");
+});
+
+headless("a command gets the key the reader presses for it, and keeps it", async () => {
+  const app = await openFixture("book.pdf");
+  await app.waitFor("第 1 页，共 6 页");
+  const change = async (command: string, key: string) => {
+    await app.press(`更改快捷键：${command}`);
+    await app.waitFor("按下新的键，退格为不设");
+    await app.keyboard.press(key);
+    await app.waitUntil(() => app.count("按下新的键，退格为不设") === 0);
+  };
+  await app.keyboard.press("f1");
+  await app.waitFor("点一个快捷键，再按下想用的键。");
+  await change("下一页（或 PageDown）", "j");
+  // Its new key was another command's: they change places.
+  await change("用键盘打开链接", "h");
+  await app.waitFor("两个快捷键已对换");
+  await change("书架", "backspace");
+  // Escape changes nothing and leaves the list open.
+  await app.press("更改快捷键：查词");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("按下新的键，退格为不设") === 0);
+  expect(app.count("点一个快捷键，再按下想用的键。")).toBe(1);
+  // A key that has no line of its own here stays what it is.
+  await change("查词", "pagedown");
+  await app.waitFor("这个键已经有固定的用处");
+  expect(JSON.parse(app.storage().keys)).toEqual({ right: "j", l: "h", h: "l", "mod+b": "" });
+  await app.press("知道了");
+  await app.keyboard.press("j");
+  await app.waitFor("第 2 页，共 6 页");
+  await app.keyboard.press("right");
+  await app.wait(200);
+  expect(app.count("第 2 页，共 6 页")).toBe(1);
+  await app.keyboard.press("pagedown");
+  await app.waitFor("第 3 页，共 6 页");
+  await app.keyboard.press("f1");
+  await app.press("全部复原");
+  await app.press("知道了");
+  await app.keyboard.press("right");
+  await app.waitFor("第 4 页，共 6 页");
+  expect(app.storage().keys).toBe("{}");
+});
+
+headless("keys are kept from one start to the next, but none that would leave a command without one", async () => {
+  const start = (keys: object) => openFixture("book.pdf", { storage: { keys: JSON.stringify(keys) } });
+  const app = await start({ right: "j", nonsense: "k" });
+  await app.waitFor("第 1 页，共 6 页");
+  await app.keyboard.press("j");
+  await app.waitFor("第 2 页，共 6 页");
+  const other = await start({ right: "l" });
+  await other.waitFor("第 1 页，共 6 页");
+  await other.keyboard.press("right");
+  await other.waitFor("第 2 页，共 6 页");
 });

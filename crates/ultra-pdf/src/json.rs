@@ -4,7 +4,7 @@
 
 use std::fmt::Write;
 
-use crate::{OutlineItem, PageLink, PageRect, SearchResults, TextSelection};
+use crate::{OutlineItem, PageLink, PageRect, PlacedLink, SearchResults, TextSelection};
 
 /// Appends a JSON string.
 pub fn append_text(target: &mut String, text: &str) {
@@ -95,14 +95,35 @@ pub fn selection(selection: &TextSelection) -> String {
     json
 }
 
-/// `{"page","address"}`, or `null` where there is no link.
+/// `{"page","address","y"}`, or `null` where there is no link.
 pub fn link(link: Option<&PageLink>) -> String {
     let Some(link) = link else {
         return "null".to_owned();
     };
     let mut json = format!("{{\"page\":{},\"address\":", link.page);
     append_text(&mut json, &link.address);
+    json.push_str(",\"y\":");
+    append_number(&mut json, link.y);
+    json.push_str(",\"x\":");
+    append_number(&mut json, link.x);
     json.push('}');
+    json
+}
+
+/// `[{"rects","page","address"}]`: the links of a page.
+pub fn links(links: &[PlacedLink]) -> String {
+    let mut json = String::from("[");
+    for placed in links {
+        if json.len() > 1 {
+            json.push(',');
+        }
+        json.push_str("{\"rects\":");
+        append_rects(&mut json, &placed.rects);
+        let _ = write!(json, ",\"page\":{},\"address\":", placed.link.page);
+        append_text(&mut json, &placed.link.address);
+        json.push('}');
+    }
+    json.push(']');
     json
 }
 
@@ -195,9 +216,9 @@ mod tests {
         assert_eq!(selection(&TextSelection { text: "a\nb".into(), rects: vec![rect] }),
                    format!(r#"{{"text":"a\u000ab","rects":[{one}]}}"#));
         assert_eq!(link(None), "null");
-        assert_eq!(link(Some(&PageLink { page: 5, address: String::new() })), r#"{"page":5,"address":""}"#);
-        assert_eq!(link(Some(&PageLink { page: -1, address: "https://example.com/book".into() })),
-                   r#"{"page":-1,"address":"https://example.com/book"}"#);
+        assert_eq!(link(Some(&PageLink { page: 5, address: String::new(), y: 0.25, x: 0.5 })), r#"{"page":5,"address":"","y":0.250000,"x":0.500000}"#);
+        assert_eq!(link(Some(&PageLink { page: -1, address: "https://example.com/book".into(), y: 0.0, x: 0.0 })),
+                   r#"{"page":-1,"address":"https://example.com/book","y":0.000000,"x":0.000000}"#);
         assert_eq!(content_box(None), "null");
         assert_eq!(content_box(Some(&rect)), one);
     }

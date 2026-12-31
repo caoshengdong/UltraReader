@@ -139,11 +139,14 @@ test("fit modes include screen rotation and viewport limits", async () => {
   store.rotation.set(0);
   store.fitMode.set("auto");
   const withPreview = store.pageDimensions({ width: 400, height: 600 });
-  expect(withPreview.height).toBe(572);
+  expect(withPreview.height).toBe(572 - store.STATUS_HEIGHT);
   store.showSidebar.set(false);
-  const withoutPreview = store.pageDimensions({ width: 400, height: 600 });
+  const withoutPreview = store.pageDimensions({ width: 400, height: 700 });
   expect(withoutPreview.width).toBe(552);
-  expect(withoutPreview.height).toBe(828);
+  expect(withoutPreview.height).toBe(966);
+  // A page that would lack only a strip of its height is shown whole.
+  const nearly = store.pageDimensions({ width: 400, height: 600 });
+  expect(nearly.height).toBe(withPreview.height + 180);
   store.showSidebar.set(true);
   store.screenRotation.set(0);
 });

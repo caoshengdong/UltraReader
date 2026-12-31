@@ -22,6 +22,20 @@ export interface DocumentInfo {
   kind?: DocumentKind;
   /** For a book: the place in its text that each page starts with. */
   places?: string[];
+  /** For a PDF whose text is set anew: the page of it, from 0, that each page begins on. */
+  origins?: number[];
+  /** What the pages are called, such as `iv`, where that is not only their number. */
+  labels?: string[];
+  /** The pages follow each other from right to left. */
+  rightToLeft?: boolean;
+  /** It has a form with fields to fill in. */
+  form?: boolean;
+  /** Beside it lies what `latex -synctex=1` writes, which leads to its source. */
+  source?: boolean;
+  /** For a book: long words of its language can be parted at the end of a line. */
+  hyphens?: boolean;
+  /** The book is Chinese, whose characters can be turned into others. */
+  chinese?: boolean;
 }
 
 /** How books are laid out. Sizes are in points. */
@@ -30,7 +44,19 @@ export interface TypesetSettings {
   lineHeight: number;
   margin: number;
   family: "serif" | "sans";
+  /** An installed font by its name, or an empty text for the ones `family` stands for. */
+  font: string;
   justify: boolean;
+  /** Room between paragraphs in lines, and before them in ems; `null` as the language of the book has it. */
+  paragraphGap: number | null;
+  indent: number | null;
+  /** Room after every letter, and how much thicker the strokes are, in ems. */
+  letterSpacing: number;
+  /** Long words are parted at the end of a line. */
+  hyphenate: boolean;
+  /** Chinese books in these characters, whichever they were written in, or `null` as they are. */
+  characters: "simplified" | "traditional" | null;
+  weight: number;
 }
 
 /** Where the notes of a book are once it is laid out anew. Pages count from 0. */
@@ -120,6 +146,13 @@ export type FitMode = "auto" | "page" | "width" | "height";
 export type ViewMode = "continuous" | "single";
 /** `cover`: two pages side by side, the first one alone as in a printed book. */
 export type PageLayout = "single" | "double" | "cover";
-export type PageColors = "original" | "sepia" | "dark";
+export type PageColors = "original" | "sepia" | "green" | "gray" | "dark" | "black" | "own";
+/** Colors of the reader's own, as `#rrggbb`. */
+export interface OwnColors { paper: string; ink: string }
 export type SidebarTab = "pages" | "outline" | "notes" | "search";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";
+
+/** The paper of a page before it is drawn. */
+export const PAPER: Record<Exclude<PageColors, "own">, string> = {
+  original: "#ffffff", sepia: "#f6ecd9", green: "#ddebd6", gray: "#e2e3e6", dark: "#18191e", black: "#000000",
+};

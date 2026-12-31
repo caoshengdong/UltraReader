@@ -1,9 +1,8 @@
 import { t, tn, tr } from "./i18n";
-import { batch, Image, platform, Scroll, signal, Storage, Text, View } from "nsh";
+import { batch, Image, Scroll, signal, Storage, Text, View } from "nsh";
 import { windowState } from "nsh/desktop";
-import {
-  Badge, Button, Caption, Heading, Icon, IconButton, Progress, Select, Slider, Switch,
-} from "nsh-omarchy";
+import { Badge, Button, Caption, Icon, IconButton, Progress, Select, Slider } from "nsh-omarchy";
+import { Toggle, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import { Gestures } from "ultra-reader-native";
 import { activeCamera, followCameraTurn, sendCameraTurn } from "./camera-turn";
 import { HandIcon, LiveHand } from "./hand";
@@ -12,7 +11,7 @@ import {
   noteRecording, noteTurn, recording, RecordingBadge, recordingError, RecordingPanel, refreshRecordings, stopTest,
 } from "./recording";
 import {
-  changePage, changeZoom, currentPage, pages, pullPage, releasePage, screenRotation, scrollDocument, zoom,
+  changeZoom, turnOn, currentPage, pages, pullPage, releasePage, rightToLeft, screenRotation, scrollDocument, zoom,
 } from "./store";
 import type { GestureKind, GestureMode, GestureSnapshot, GestureSource } from "./types";
 
@@ -165,15 +164,15 @@ function control(update: GestureSnapshot) {
   pointer.set(update.mode === "pointing" && allows("point")
     ? { x: toDocument(update.pointerX), y: toDocument(update.pointerY) }
     : null);
-  if (update.event !== 0) {
+  // The hand pulls a page to its side: in a book from right to left the next one lies on the left.
+  const turn = rightToLeft() ? -update.event : update.event;
+  if (turn !== 0) {
     if (allows(SOURCE_KIND[update.source])) {
-      const before = currentPage();
-      changePage(update.event);
-      if (currentPage() === before) {
+      if (!turnOn(turn > 0 ? 1 : -1)) {
         releasePage();
-        showFeedback(update.event > 0 ? t("已经是最后一页") : t("已经是第一页"));
+        showFeedback(turn > 0 ? t("已经是最后一页") : t("已经是第一页"));
       } else {
-        showFeedback(`${update.event > 0 ? t("下一页") : t("上一页")} · ${currentPage()} / ${pages().length}`);
+        showFeedback(`${turn > 0 ? t("下一页") : t("上一页")} · ${currentPage()} / ${pages().length}`);
       }
     } else {
       releasePage();
@@ -396,7 +395,7 @@ function CameraChoice() {
           class="flex-1" accessibilityLabel={t("摄像头")} items={items()}
           value={preferredCamera() || AUTOMATIC_CAMERA} onChange={({ value }) => chooseCamera(value)}
         />
-        <Button label={t("重新检测")} accessibilityLabel={t("重新检测摄像头")} variant="ghost" onPress={() => startCamera(true)} />
+        <Button class="self-center" label={t("重新检测")} accessibilityLabel={t("重新检测摄像头")} variant="ghost" onPress={() => startCamera(true)} />
       </View>
       <If when={preferredCamera() !== "" && activeCamera() !== "" && activeCamera() !== preferredCamera()}>
         <Caption>{t("所选摄像头未连接，暂用 {0}。", activeCamera())}</Caption>
@@ -437,7 +436,7 @@ function GestureRow(props: { gesture: (typeof GESTURES)[number] }) {
         </View>
         <Caption>{t(description)}</Caption>
       </View>
-      <Switch
+      <Toggle
         label="" accessibilityLabel={t("启用{0}", t(title))} checked={allows(kind)}
         onChange={({ checked }) => {
           switchedOn.set(checked ? [...switchedOn(), kind] : switchedOn().filter((other) => other !== kind));
@@ -468,15 +467,17 @@ export function GestureSetupPage() {
   return (
     <View class="flex-1 bg-background">
       <View
-        desktop={{ windowDrag: true }} class="flex-row items-center gap-4 border-b border-border px-6 py-4"
-        style={{ paddingLeft: platform.os === "macos" && screenRotation() === 0 ? 88 : 24 }}
+        desktop={{ windowDrag: true }} class="flex-row items-center gap-3 border-b border-border px-3"
+        style={{ height: TOP_BAR_HEIGHT }}
       >
-        <View class="flex-1 gap-1">
-          <Heading>{t("手势控制")}</Heading>
-          <Caption>{recording() ? t("正在录制：画面保存在这台电脑上，不会上传。") : t("画面只在本机内存中处理，不保存，也不上传。")}</Caption>
-        </View>
+        <WindowButtonsSpace side="left" />
+        <Text class="text-sm font-semibold text-foreground">{t("手势控制")}</Text>
+        <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 2, minWidth: 0 }}>
+          {recording() ? t("正在录制：画面保存在这台电脑上，不会上传。") : t("画面只在本机内存中处理，不保存，也不上传。")}
+        </Text>
         <RecordingBadge />
-        <IconButton icon="x" label={t("返回阅读")} onPress={() => closeGestureSetup(false)} />
+        <IconButton class="self-center" icon="x" label={t("返回阅读")} onPress={() => closeGestureSetup(false)} />
+        <WindowButtonsSpace side="right" />
       </View>
       <Scroll style={{ flex: 1, minHeight: 0 }} contentClass="grow items-center p-6">
         <View class={wide() ? "flex-row items-start gap-8" : "items-center gap-6"}>

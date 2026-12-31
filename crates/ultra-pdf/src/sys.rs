@@ -15,7 +15,15 @@ macro_rules! handles {
 }
 
 // What the handles of the header point to.
-handles!(Action Bitmap Bookmark Dest Document FormHandle Link Page PageLink SchHandle TextPage);
+handles!(Action Annotation Bitmap Bookmark Dest Document FormHandle Link Page PageLink SchHandle TextPage);
+
+/// `FS_POINTF`
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PointF {
+    pub x: f32,
+    pub y: f32,
+}
 
 pub const FPDF_ERR_SUCCESS: c_ulong = 0;
 pub const FPDF_ERR_FILE: c_ulong = 2;
@@ -33,6 +41,7 @@ pub const FPDFBitmap_BGRx: c_int = 3;
 pub const PDFACTION_GOTO: c_ulong = 1;
 pub const PDFACTION_URI: c_ulong = 3;
 pub const FORMTYPE_NONE: c_int = 0;
+pub const FORMTYPE_ACRO_FORM: c_int = 1;
 
 /// `FPDF_LIBRARY_CONFIG`
 #[repr(C)]
@@ -65,6 +74,38 @@ pub struct RectF {
     pub right: f32,
     pub bottom: f32,
 }
+
+/// `FS_QUADPOINTSF`: the upper left, upper right, lower left and lower right corner.
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+pub struct QuadPoints {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub x3: f32,
+    pub y3: f32,
+    pub x4: f32,
+    pub y4: f32,
+}
+
+/// `FPDF_FILEWRITE`
+#[repr(C)]
+pub struct FileWrite {
+    pub version: c_int,
+    pub write_block: Option<unsafe extern "C" fn(*mut FileWrite, *const c_void, c_ulong) -> c_int>,
+}
+
+pub const FPDF_ANNOT_HIGHLIGHT: c_int = 9;
+pub const FPDF_ANNOT_UNDERLINE: c_int = 10;
+pub const FPDF_ANNOT_STRIKEOUT: c_int = 12;
+/// A note that lies on the page.
+pub const FPDF_ANNOT_TEXT: c_int = 1;
+pub const FPDF_ANNOT_INK: c_int = 15;
+pub const FPDF_ANNOT_WIDGET: c_int = 20;
+pub const FPDFANNOT_COLORTYPE_COLOR: c_int = 0;
+pub const FPDF_INCREMENTAL: c_ulong = 1;
+pub const FPDF_NO_INCREMENTAL: c_ulong = 2;
 
 type Callback = Option<unsafe extern "C" fn()>;
 
@@ -112,6 +153,8 @@ unsafe extern "C" {
     pub fn FPDF_DeviceToPage(page: *mut Page, start_x: c_int, start_y: c_int, size_x: c_int, size_y: c_int,
                              rotate: c_int, device_x: c_int, device_y: c_int,
                              page_x: *mut c_double, page_y: *mut c_double) -> c_int;
+    pub fn FPDFPage_GetMediaBox(page: *mut Page, left: *mut f32, bottom: *mut f32, right: *mut f32, top: *mut f32) -> c_int;
+    pub fn FPDF_GetPageBoundingBox(page: *mut Page, rect: *mut RectF) -> c_int;
     pub fn FPDFBitmap_CreateEx(width: c_int, height: c_int, format: c_int, first_scan: *mut c_void,
                                stride: c_int) -> *mut Bitmap;
     pub fn FPDFBitmap_FillRect(bitmap: *mut Bitmap, left: c_int, top: c_int, width: c_int, height: c_int,
@@ -120,9 +163,26 @@ unsafe extern "C" {
     pub fn FPDF_RenderPageBitmap(bitmap: *mut Bitmap, page: *mut Page, start_x: c_int, start_y: c_int,
                                  size_x: c_int, size_y: c_int, rotate: c_int, flags: c_int);
 
+    pub fn FPDFPage_CreateAnnot(page: *mut Page, subtype: c_int) -> *mut Annotation;
+    pub fn FPDFPage_CloseAnnot(annotation: *mut Annotation);
+    pub fn FPDFAnnot_AppendAttachmentPoints(annotation: *mut Annotation, points: *const QuadPoints) -> c_int;
+    pub fn FPDFAnnot_AddInkStroke(annotation: *mut Annotation, points: *const PointF, count: usize) -> c_int;
+    pub fn FPDFAnnot_SetBorder(annotation: *mut Annotation, across: f32, down: f32, width: f32) -> c_int;
+    pub fn FPDFAnnot_SetColor(annotation: *mut Annotation, kind: c_int, red: c_uint, green: c_uint, blue: c_uint,
+                              alpha: c_uint) -> c_int;
+    pub fn FPDFAnnot_SetRect(annotation: *mut Annotation, rect: *const RectF) -> c_int;
+    pub fn FPDFAnnot_SetFlags(annotation: *mut Annotation, flags: c_int) -> c_int;
+    pub fn FPDFAnnot_SetStringValue(annotation: *mut Annotation, key: *const c_char, value: *const u16) -> c_int;
+    pub fn FPDF_SaveAsCopy(document: *mut Document, writer: *mut FileWrite, flags: c_ulong) -> c_int;
+    pub fn FPDF_GetFileVersion(document: *mut Document, version: *mut c_int) -> c_int;
+    pub fn FPDF_VIEWERREF_GetName(document: *mut Document, key: *const c_char, buffer: *mut c_char,
+                                  length: c_ulong) -> c_ulong;
+
     // fpdf_doc.h
     pub fn FPDF_GetMetaText(document: *mut Document, tag: *const c_char, buffer: *mut c_void,
                             buflen: c_ulong) -> c_ulong;
+    pub fn FPDF_GetPageLabel(document: *mut Document, page_index: c_int, buffer: *mut c_void,
+                             buflen: c_ulong) -> c_ulong;
     pub fn FPDFBookmark_GetFirstChild(document: *mut Document, bookmark: *mut Bookmark) -> *mut Bookmark;
     pub fn FPDFBookmark_GetNextSibling(document: *mut Document, bookmark: *mut Bookmark) -> *mut Bookmark;
     pub fn FPDFBookmark_GetDest(document: *mut Document, bookmark: *mut Bookmark) -> *mut Dest;
@@ -132,6 +192,10 @@ unsafe extern "C" {
     pub fn FPDFAction_GetURIPath(document: *mut Document, action: *mut Action, buffer: *mut c_void,
                                  buflen: c_ulong) -> c_ulong;
     pub fn FPDFDest_GetDestPageIndex(document: *mut Document, dest: *mut Dest) -> c_int;
+    pub fn FPDFDest_GetLocationInPage(dest: *mut Dest, has_x: *mut c_int, has_y: *mut c_int, has_zoom: *mut c_int,
+                                      x: *mut f32, y: *mut f32, zoom: *mut f32) -> c_int;
+    pub fn FPDFLink_Enumerate(page: *mut Page, position: *mut c_int, link: *mut *mut Link) -> c_int;
+    pub fn FPDFLink_GetAnnotRect(link: *mut Link, rect: *mut RectF) -> c_int;
     pub fn FPDFLink_GetLinkAtPoint(page: *mut Page, x: c_double, y: c_double) -> *mut Link;
     pub fn FPDFLink_GetDest(document: *mut Document, link: *mut Link) -> *mut Dest;
     pub fn FPDFLink_GetAction(link: *mut Link) -> *mut Action;
@@ -148,6 +212,8 @@ unsafe extern "C" {
     pub fn FPDFText_GetCharIndexAtPos(text_page: *mut TextPage, x: c_double, y: c_double,
                                       x_tolerance: c_double, y_tolerance: c_double) -> c_int;
     pub fn FPDFText_GetLooseCharBox(text_page: *mut TextPage, index: c_int, rect: *mut RectF) -> c_int;
+    pub fn FPDFText_GetFontInfo(text_page: *mut TextPage, index: c_int, buffer: *mut c_void, length: c_ulong,
+                                flags: *mut c_int) -> c_ulong;
     pub fn FPDFText_GetUnicode(text_page: *mut TextPage, index: c_int) -> c_uint;
     pub fn FPDFText_FindStart(text_page: *mut TextPage, findwhat: *const c_ushort, flags: c_ulong,
                               start_index: c_int) -> *mut SchHandle;
@@ -171,6 +237,31 @@ unsafe extern "C" {
     pub fn FPDFDOC_ExitFormFillEnvironment(handle: *mut FormHandle);
     pub fn FORM_OnAfterLoadPage(page: *mut Page, handle: *mut FormHandle);
     pub fn FORM_OnBeforeClosePage(page: *mut Page, handle: *mut FormHandle);
+    pub fn FPDFPage_GetAnnotCount(page: *mut Page) -> c_int;
+    pub fn FPDFPage_GetAnnot(page: *mut Page, index: c_int) -> *mut Annotation;
+    pub fn FPDFAnnot_GetSubtype(annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetRect(annotation: *mut Annotation, rect: *mut RectF) -> c_int;
+    pub fn FPDFAnnot_GetFlags(annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetNumberValue(annotation: *mut Annotation, key: *const c_char, value: *mut f32) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldType(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldFlags(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetFormFieldName(handle: *mut FormHandle, annotation: *mut Annotation, buffer: *mut c_ushort,
+                                      length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetFormFieldAlternateName(handle: *mut FormHandle, annotation: *mut Annotation,
+                                               buffer: *mut c_ushort, length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetFormFieldValue(handle: *mut FormHandle, annotation: *mut Annotation, buffer: *mut c_ushort,
+                                       length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_GetOptionCount(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FPDFAnnot_GetOptionLabel(handle: *mut FormHandle, annotation: *mut Annotation, index: c_int,
+                                    buffer: *mut c_ushort, length: c_ulong) -> c_ulong;
+    pub fn FPDFAnnot_IsOptionSelected(handle: *mut FormHandle, annotation: *mut Annotation, index: c_int) -> c_int;
+    pub fn FPDFAnnot_IsChecked(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FORM_SetFocusedAnnot(handle: *mut FormHandle, annotation: *mut Annotation) -> c_int;
+    pub fn FORM_ForceToKillFocus(handle: *mut FormHandle) -> c_int;
+    pub fn FORM_SelectAllText(handle: *mut FormHandle, page: *mut Page) -> c_int;
+    pub fn FORM_ReplaceSelection(handle: *mut FormHandle, page: *mut Page, text: *const c_ushort);
+    pub fn FORM_OnChar(handle: *mut FormHandle, page: *mut Page, letter: c_int, modifier: c_int) -> c_int;
+    pub fn FORM_SetIndexSelected(handle: *mut FormHandle, page: *mut Page, index: c_int, selected: c_int) -> c_int;
     pub fn FPDF_FFLDraw(handle: *mut FormHandle, bitmap: *mut Bitmap, page: *mut Page, start_x: c_int,
                         start_y: c_int, size_x: c_int, size_y: c_int, rotate: c_int, flags: c_int);
 }

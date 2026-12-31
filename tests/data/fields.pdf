@@ -1,0 +1,109 @@
+%PDF-1.6
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm 30 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R /Resources << /Font << /Helv 14 0 R >> >> /Annots [5 0 R 6 0 R 7 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R] >>
+endobj
+4 0 obj
+<< /Length 150 >>
+stream
+BT /Helv 12 Tf 20 372 Td (Name) Tj 0 -40 Td (Remarks) Tj 0 -80 Td (Member) Tj 0 -40 Td (Size  S      L) Tj 0 -40 Td (Country) Tj 0 -40 Td (Days) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Tx /T (name) /TU (Full name) /MaxLen 12 /Rect [100 364 300 386] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] >> /DA (/Helv 12 Tf 0 g) >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Tx /T (remarks) /Ff 4096 /Rect [100 270 300 350] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] >> /DA (/Helv 12 Tf 0 g) >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Btn /T (member) /Rect [100 246 116 262] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] /CA (4) >> /DA (/ZaDb 0 Tf 0 g) /AS /Off /V /Off /AP << /N << /Yes 20 0 R /Off 21 0 R >> >> >>
+endobj
+8 0 obj
+<< /FT /Btn /Ff 49152 /T (size) /Kids [9 0 R 10 0 R] /V /Off >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /Parent 8 0 R /Rect [64 206 80 222] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] /CA (l) >> /DA (/ZaDb 0 Tf 0 g) /AS /Off /AP << /N << /S 20 0 R /Off 21 0 R >> >> >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /Parent 8 0 R /Rect [100 206 116 222] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] /CA (l) >> /DA (/ZaDb 0 Tf 0 g) /AS /Off /AP << /N << /L 20 0 R /Off 21 0 R >> >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Ch /Ff 131072 /T (country) /Opt [(Norway) (Japan) (Peru)] /V (Norway) /Rect [100 164 300 184] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] >> /DA (/Helv 12 Tf 0 g) >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Ch /Ff 2097152 /T (days) /Opt [(Monday) (Tuesday) (Friday)] /Rect [100 90 300 150] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] >> /DA (/Helv 12 Tf 0 g) >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /P 3 0 R /FT /Tx /Ff 1 /T (fixed) /V (Not to change) /Rect [100 40 300 60] /MK << /BC [0.5 0.5 0.5] /BG [0.96 0.97 1] >> /DA (/Helv 12 Tf 0 g) >>
+endobj
+14 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+15 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>
+endobj
+20 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Length 25 >>
+stream
+q 0 0 1 rg 4 4 8 8 re f Q
+endstream
+endobj
+21 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Length 28 >>
+stream
+q 0.5 G 0.5 0.5 15 15 re S Q
+endstream
+endobj
+30 0 obj
+<< /Fields [5 0 R 6 0 R 7 0 R 8 0 R 11 0 R 12 0 R 13 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 14 0 R /ZaDb 15 0 R >> >> /XFA 31 0 R >>
+endobj
+31 0 obj
+<< /Length 5 >>
+stream
+<xdp>
+endstream
+endobj
+xref
+0 32
+0000000000 65535 f 
+0000000009 00000 n 
+0000000075 00000 n 
+0000000132 00000 n 
+0000000323 00000 n 
+0000000524 00000 n 
+0000000726 00000 n 
+0000000913 00000 n 
+0000001158 00000 n 
+0000001237 00000 n 
+0000001463 00000 n 
+0000001692 00000 n 
+0000001925 00000 n 
+0000002147 00000 n 
+0000002347 00000 n 
+0000002418 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000002492 00000 n 
+0000002616 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000002743 00000 n 
+0000002902 00000 n 
+trailer
+<< /Size 32 /Root 1 0 R >>
+startxref
+2957
+%%EOF
