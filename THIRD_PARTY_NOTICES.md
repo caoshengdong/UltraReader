@@ -14,4 +14,5 @@ UltraReader uses these projects and models:
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), v1.23.2, MIT license. See `third_party/onnxruntime/LICENSE` and `ThirdPartyNotices.txt`.
 - MediaPipe palm detection and 21-point hand landmark ONNX models, obtained from [RealtimeONNXHandtracking](https://github.com/betodamian/RealtimeONNXHandtracking), which credits [PINTO_model_zoo](https://github.com/PINTO0309/PINTO_model_zoo/tree/main/098_palm_detection/onnx) and [hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx).
 - `keypoint_classifier.onnx` and its labels from [PINTO0309/hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx), Apache-2.0 license, used to classify open palm, closed fist and pointing gestures. See `third_party/models/LICENSE`.
+- The landing page in `docs/` uses renamed Latin subsets of Libre Baskerville, Lora and Josefin Sans, SIL Open Font License 1.1. See `docs/fonts/LICENSE.txt`.
 - `tests/data/hand.rgb` is a resized RGB conversion of the demonstration image in RealtimeONNXHandtracking, used only as a model test fixture.

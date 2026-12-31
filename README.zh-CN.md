@@ -2,9 +2,22 @@
 
 # UltraReader
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 一个为侧放笔记本设计的本地电子书和 PDF 阅读器，支持单页与双页阅读、搜索和空中手势翻页，可以打开 **PDF、EPUB、MOBI / AZW3、FB2、Word（DOCX）、ODT、HTML、Markdown、TXT 和 CBZ / CBT 漫画**。界面使用 **Native Shell（NSH）、TSX 和 Omarchy 原生组件**；Rust nshm 模块负责读取文档，并通过 C++ FFI 调用本地手势识别引擎。
+
+![书架主页：正在读的书和进度、阅读目标、最近加入的书](docs/img/zh/home.webp)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/zh/read-sepia.webp" alt="纸色背景的双页"><br>看书时，整个窗口就是书页的颜色</td>
+    <td width="50%"><img src="docs/img/zh/read-dark.webp" alt="夜间的双页"><br>同样两页，夜间配色</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/zh/player.webp" alt="朗读的播放页，有封面和逐句文稿"><br>朗读，带逐句文稿</td>
+    <td width="50%"><img src="docs/img/zh/columns.webp" alt="双栏 PDF，侧栏显示目录"><br>双栏 PDF 和它的目录</td>
+  </tr>
+</table>
 
 ## 功能
 
@@ -211,6 +224,7 @@ cmake --build build --target gesture_replay
 ## 项目结构
 
 ```text
+docs/                             落地页（GitHub Pages）和截图
 nsh-app/
   App.tsx                         应用入口、窗口与快捷键
   App.test.tsx                    无界面与 GTK 集成测试

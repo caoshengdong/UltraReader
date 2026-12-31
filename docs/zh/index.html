@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UltraReader：Linux 上的原生 PDF 和电子书阅读器</title>
+  <meta name="description" content="Linux 上免费、开源的 PDF 和电子书阅读器。不用注册账号，可以隔空翻页，也能朗读。">
+  <link rel="canonical" href="https://caoshengdong.github.io/UltraReader/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="en" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://caoshengdong.github.io/UltraReader/zh/">
+  <link rel="alternate" hreflang="ja" href="https://caoshengdong.github.io/UltraReader/ja/">
+  <link rel="alternate" hreflang="es" href="https://caoshengdong.github.io/UltraReader/es/">
+  <link rel="alternate" hreflang="fr" href="https://caoshengdong.github.io/UltraReader/fr/">
+  <link rel="alternate" hreflang="de" href="https://caoshengdong.github.io/UltraReader/de/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="UltraReader：Linux 上的原生 PDF 和电子书阅读器">
+  <meta property="og:description" content="Linux 上免费、开源的 PDF 和电子书阅读器。不用注册账号，可以隔空翻页，也能朗读。">
+  <meta property="og:url" content="https://caoshengdong.github.io/UltraReader/zh/">
+  <meta property="og:image" content="https://caoshengdong.github.io/UltraReader/img/zh/card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="open">
+  <nav class="bar">
+    <a class="name" href="./">UltraReader</a>
+    <a href="#paper" class="wide">阅读</a>
+    <a href="#index" class="wide">索引</a>
+    <a href="#build">安装</a>
+    <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+    <details class="tongues">
+      <summary>简体中文</summary>
+      <div>
+        <a href="../" lang="en" hreflang="en">English</a>
+        <a href="../zh/" lang="zh-Hans" hreflang="zh-Hans" aria-current=page>简体中文</a>
+        <a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+        <a href="../es/" lang="es" hreflang="es">Español</a>
+        <a href="../fr/" lang="fr" hreflang="fr">Français</a>
+        <a href="../de/" lang="de" hreflang="de">Deutsch</a>
+      </div>
+    </details>
+  </nav>
+  <div class="leaf-place">
+    <svg class="drawn" viewBox="0 0 100 141.42" aria-hidden="true">
+      <circle cx="38.2" cy="79.62" r="61.8" pathLength="1"/>
+      <path class="rule" d="M100 -60V210M-60 141.42H190M38.2 79.62H190M38.2 79.62V210"/>
+    </svg>
+    <div class="leaf">
+      <h1>打开的是书，不是账号。</h1>
+      <p>UltraReader 是 Linux 上免费、开源的 PDF 和电子书阅读器。书架、笔记和阅读进度，都留在你自己的电脑里。</p>
+      <div class="go">
+        <a class="button" href="#build">从源码构建</a>
+        <a href="https://github.com/caoshengdong/UltraReader">在 GitHub 上看代码</a>
+      </div>
+    </div>
+  </div>
+  <img class="shot" src="../img/zh/home.webp" width="1920" height="1280" alt="UltraReader 的书架主页：正在读的书和进度、阅读目标、最近加入的书" fetchpriority="high">
+</header>
+<main>
+  <section class="formats">
+    <ul><li>PDF</li><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>FB2</li><li>DOCX</li><li>ODT</li><li>HTML</li><li>Markdown</li><li>TXT</li><li>CBZ</li><li>CBT</li></ul>
+    <p>书、论文和漫画都在同一个窗口里打开，搜索、笔记、标签页和快捷键也都一样。电子书由阅读器自己排成一页一页。</p>
+  </section>
+
+  <section class="paper" id="paper">
+    <div class="head">
+      <div>
+      <h2>整个窗口，就是那张纸。</h2>
+      <p class="say">打开一本书，窗口会换成书页的颜色。指针移开，工具栏也会淡出。</p>
+      </div>
+      <fieldset class="papers">
+        <legend>换一种纸试试</legend>
+        <label><input type="radio" name="paper" id="white" checked><i style="background:#ffffff"></i>白纸</label>
+        <label><input type="radio" name="paper" id="sepia"><i style="background:#f6ecd9"></i>纸色</label>
+        <label><input type="radio" name="paper" id="green"><i style="background:#ddebd6"></i>浅绿</label>
+        <label><input type="radio" name="paper" id="night"><i style="background:#18191e"></i>夜间</label>
+      </fieldset>
+    </div>
+    <div class="stack">
+      <img class="shot s-white" src="../img/zh/read-original.webp" width="1920" height="1280" loading="lazy" alt="UltraReader 里翻开的两页书，窗口和书页同色">
+      <img class="shot s-sepia" src="../img/zh/read-sepia.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-green" src="../img/zh/read-green.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-night" src="../img/zh/read-dark.webp" width="1920" height="1280" loading="lazy" alt="">
+    </div>
+  </section>
+
+  <section class="listen">
+    <div>
+      <h2>闭上眼，它接着读。</h2>
+      <p class="say">正在读的句子会标出来，读完自动翻页。点哪一句，就从哪一句读起；可以调倍速，也可以定时停止。</p>
+      <p class="say">声音可以用系统自带的，可以用你电脑上运行的开源语音，也可以填自己的密钥，使用 MiniMax、ElevenLabs、Azure 或 CosyVoice。只有选了云端服务，文字才会发给它。</p>
+    </div>
+    <img class="shot" src="../img/zh/player.webp" width="1920" height="1280" loading="lazy" alt="朗读的播放页：封面、播放按钮和逐句文稿">
+  </section>
+
+  <section class="study">
+    <div class="sheet">
+      <h2>读论文，也顺手</h2>
+      <p>双栏 PDF 需要的，这里都有。</p>
+      <div class="columns">
+        <div><h3>1. 一栏一栏读</h3><p>一栏占满窗口，读到栏尾按空格键，接着下一栏。扫描件也能用。</p></div>
+        <div><h3>2. “图 3”是哪张图</h3><p>指向图号、引文或链接，就能看到它指的内容，不用离开这一页。</p></div>
+        <div><h3>3. 笔记不动原文件</h3><p>高亮、下划线、手写和便签都可以。原文件始终不变，需要时再另存一份带批注的。</p></div>
+        <div><h3>4. 两处对照</h3><p>定理和证明并排放，都来自同一份文档。</p></div>
+        <div><h3>5. 回到源文件</h3><p>PDF 旁边有 SyncTeX 文件时，点右键就能在 LaTeX 编辑器里打开对应的那一行。</p></div>
+        <div><h3>6. 表单和打印</h3><p>直接在页面上填写，另存为新的 PDF。打印可以选页码、双面，以及是否带上批注。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hand">
+    <div>
+      <h2>捏两下，就翻页。</h2>
+      <p class="say">手上沾着面粉，或者笔记本侧着放？打开摄像头，在空中捏两下，或者捏住书页往旁边一拉。</p>
+      <p class="say">手势只在你的电脑上识别，画面不会上传。你不打开，摄像头就一直是关着的。</p>
+    </div>
+    <div class="turn" aria-hidden="true"><b></b><b></b><span class="finger"></span><span class="thumb"></span></div>
+  </section>
+
+  <section class="index" id="index">
+    <h2>索引</h2>
+    <ul>
+      <li class="letter">B</li>
+      <li>备份，一个文件存下所有记录</li>
+      <li>标签页</li>
+      <li>表单</li>
+      <li class="letter">C</li>
+      <li>裁白边</li>
+      <li>查词，用离线词典（StarDict）</li>
+      <li class="letter">D</li>
+      <li>单词卡片，来自你查过的词</li>
+      <li>对照阅读</li>
+      <li class="letter">F</li>
+      <li>繁体、简体互换</li>
+      <li class="letter">J</li>
+      <li>界面语言，十九种</li>
+      <li class="letter">M</li>
+      <li>命令面板</li>
+      <li>目录，PDF 没有时按标题生成</li>
+      <li>每日阅读目标</li>
+      <li class="letter">P</li>
+      <li>排版：字体、间距和页边距，可以只改一本</li>
+      <li class="letter">S</li>
+      <li>书单</li>
+      <li>书库（OPDS），也能连自己的 calibre</li>
+      <li>书签</li>
+      <li>搜索，一本或全部</li>
+      <li class="letter">T</li>
+      <li>同步，用你自己的文件夹</li>
+      <li>统计</li>
+      <li class="letter">X</li>
+      <li>旋转页面，或旋转整个窗口</li>
+      <li class="letter">Y</li>
+      <li>演示模式</li>
+      <li>阅读尺，标出当前行</li>
+      <li class="letter">Z</li>
+      <li>主题，十四种</li>
+      <li>自动滚动</li>
+      <li>笔记，可导出为 Markdown、HTML、CSV 或纯文本</li>
+    </ul>
+  </section>
+
+  <section class="build" id="build">
+    <div>
+      <h2>自己构建</h2>
+      <p class="say">目前还没有现成的安装包，需要从源码构建。</p>
+      <p class="say">你需要 Linux、<a href="https://github.com/longbridge/nsh">Native Shell（NSH）</a>、Rust、C++20 编译器、CMake 3.25 或更高版本、GTK4 和 SDL3。只有用手势时才需要摄像头。</p>
+      <p class="say">详细步骤、测试方法和全部快捷键都在<a href="https://github.com/caoshengdong/UltraReader/blob/main/README.zh-CN.md">说明文档</a>里。</p>
+    </div>
+    <div>
+      <button class="copy" type="button" data-done="已复制" hidden>复制</button>
+      <pre><code>git clone https://github.com/caoshengdong/UltraReader
+cd UltraReader
+LIBS="$PWD/third_party"
+export LD_LIBRARY_PATH="$LIBS/pdfium/lib:$LIBS/onnxruntime/lib"
+nsh package nsh-app --target linux --icon share/ultrareader.svg
+bin/install</code></pre>
+      <p>装好后运行 <code>ultrareader book.epub</code>，或从应用菜单里打开。</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <img src="../icon.svg" width="38" height="38" alt="">
+  <p>UltraReader 是自由软件，使用 MIT 许可证。</p>
+  <a href="https://github.com/caoshengdong/UltraReader/blob/main/README.zh-CN.md">README</a>
+  <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+  <a href="https://github.com/caoshengdong/pdfium-rs">pdfium-rs：用 Rust 写的 PDF 引擎</a>
+</footer>
+<script src="../copy.js" defer></script>
+</body>
+</html>

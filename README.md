@@ -2,9 +2,22 @@
 
 # UltraReader
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 A native reader for e-books and PDFs, designed for sideways laptops, one-page and two-page reading, search, and touch-free navigation. It opens **PDF, EPUB, MOBI / AZW3, FB2, Word (DOCX), ODT, HTML, Markdown, TXT and CBZ / CBT comics**. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module reads the documents and calls the local gesture engine through C++ FFI.
+
+![The library: books being read with their covers and progress, the reading goal, and what was added last](docs/img/en/home.webp)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/en/read-sepia.webp" alt="Two pages of a book on sepia paper"><br>A book on its own paper, up to the sides of the window</td>
+    <td width="50%"><img src="docs/img/en/read-dark.webp" alt="Two pages of a book at night"><br>The same pages at night</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/en/player.webp" alt="The player for reading aloud, with the cover and the text by sentence"><br>Reading aloud, with the text sentence by sentence</td>
+    <td width="50%"><img src="docs/img/en/columns.webp" alt="A two-column PDF with its outline in the sidebar"><br>A two-column PDF with its outline</td>
+  </tr>
+</table>
 
 ## Features
 
@@ -211,6 +224,7 @@ A camera sits in its display and turns with it, so the camera images are turned 
 ## Project layout
 
 ```text
+docs/                             The landing page, for GitHub Pages, and the screenshots
 nsh-app/
   App.tsx                         Application entry, window, and keyboard shortcuts
   App.test.tsx                    Headless and GTK integration tests
