@@ -63,11 +63,15 @@ To back it up, copy the folder `ULTRA_DATA`. To move it, copy the folder to the 
 
 ## Look at what was given
 
+Open `/review` on your server, for example `https://graph.example.org/review`, and enter the value of `ULTRA_ADMIN_TOKEN`. There you see what waits, accept or reject it, and end the handing out of something you accepted before. The page is in English and Chinese and keeps the token only until it is closed or reloaded.
+
+The same without the page:
+
 ```sh
 server=https://graph.example.org
 auth="Authorization: Bearer $ULTRA_ADMIN_TOKEN"
 
-curl -H "$auth" $server/v1/contributions              # what waits
+curl -H "$auth" $server/v1/contributions              # what waits, or with ?state=accepted what is handed out
 curl -H "$auth" $server/v1/contributions/ID           # one of them
 curl -H "$auth" -X POST $server/v1/contributions/ID/accept
 curl -H "$auth" -X POST $server/v1/contributions/ID/reject

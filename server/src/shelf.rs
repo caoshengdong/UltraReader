@@ -308,8 +308,9 @@ impl Shelf {
         Ok(self.read(id)?.map(|one| one.contribution))
     }
 
-    pub fn pending(&self) -> Vec<About> {
-        self.entries.values().filter(|one| one.about.state == State::Pending).map(|one| one.about.clone()).collect()
+    /// Those in a state, for whoever looks at them.
+    pub fn those(&self, state: State) -> Vec<About> {
+        self.entries.values().filter(|one| one.about.state == state).map(|one| one.about.clone()).collect()
     }
 
     /// Everything that is handed out.

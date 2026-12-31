@@ -170,6 +170,23 @@ async fn nobody_fills_the_server() {
 }
 
 #[tokio::test]
+async fn what_is_handed_out_can_be_looked_at_and_ended() {
+    let folder = Folder::new("review");
+    let server = folder.server(settings());
+    let id = ask(&server, "POST", "/v1/contributions", "", Some(given("a", "f"))).await.1["id"].as_str().unwrap().to_owned();
+    ask(&server, "POST", &format!("/v1/contributions/{id}/accept"), "an admin", None).await;
+    assert_eq!(ask(&server, "GET", "/v1/contributions", "an admin", None).await.1["contributions"], json!([]));
+    assert_eq!(ask(&server, "GET", "/v1/contributions?state=accepted", "an admin", None).await.1["contributions"][0]["id"], json!(id));
+    assert_eq!(ask(&server, "GET", "/v1/contributions?state=accepted", "", None).await.0, StatusCode::UNAUTHORIZED);
+    ask(&server, "POST", &format!("/v1/contributions/{id}/reject"), "an admin", None).await;
+    assert_eq!(ask(&server, "GET", "/v1/books", "", None).await.1["books"], json!([]));
+    // The page is there for everyone, and shows nothing without the token. It runs only its own script.
+    let page = server.clone().oneshot(Request::get("/review").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert!(page.headers()["content-security-policy"].to_str().unwrap().starts_with("default-src 'none'; script-src 'self'"));
+}
+
+#[tokio::test]
 async fn one_giver_leaves_room_for_others() {
     let folder = Folder::new("share");
     let server = folder.small_server(Settings { hourly: 50, ..settings() }, Room { bytes: 1024 * 1024, pending: 24 });

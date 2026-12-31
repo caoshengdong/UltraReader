@@ -164,12 +164,22 @@ async fn withdraw(Shared(app): Shared<Arc<App>>, Path(id): Path<String>, Json(Se
     }
 }
 
-async fn pending(Shared(app): Shared<Arc<App>>, headers: HeaderMap) -> Response {
+#[derive(Deserialize)]
+struct Those {
+    #[serde(default = "waiting")]
+    state: State,
+}
+
+const fn waiting() -> State {
+    State::Pending
+}
+
+async fn those(Shared(app): Shared<Arc<App>>, headers: HeaderMap, Query(Those { state }): Query<Those>) -> Response {
     if !app.is_admin(&headers) {
         return no(StatusCode::UNAUTHORIZED, "not_allowed");
     }
-    match app.shelf(|shelf| shelf.pending()).await {
-        Ok(pending) => Json(json!({"contributions": pending})).into_response(),
+    match app.shelf(move |shelf| shelf.those(state)).await {
+        Ok(those) => Json(json!({"contributions": those})).into_response(),
         Err(error) => failed(error),
     }
 }
@@ -257,12 +267,23 @@ async fn entities(Shared(app): Shared<Arc<App>>, Query(wanted): Query<Wanted>) -
     }
 }
 
+/// A file of the page for looking at what was given. It shows what strangers wrote, so it may run
+/// and load nothing but its own files, wherever that text would lead.
+fn page(kind: &'static str, content: &'static str) -> axum::routing::MethodRouter<Arc<App>> {
+    get(move || async move {
+        ([
+            (header::CONTENT_TYPE, kind), (header::X_CONTENT_TYPE_OPTIONS, "nosniff"), (header::REFERRER_POLICY, "no-referrer"), (header::CACHE_CONTROL, "no-cache"),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+        ], content)
+    })
+}
+
 pub fn router(shelf: Shelf, settings: Settings) -> Router {
     let app = Arc::new(App { shelf: Mutex::new(shelf), settings, seen: Mutex::default(), numbers: RandomState::new(),
         coming: Arc::new(Semaphore::new(16)), working: Arc::new(Semaphore::new(2)) });
     Router::new()
         .route("/v1/health", get(health))
-        .route("/v1/contributions", post(give).get(pending))
+        .route("/v1/contributions", post(give).get(those))
         .route("/v1/contributions/{id}", get(look))
         .route("/v1/contributions/{id}/withdraw", post(withdraw).layer(DefaultBodyLimit::max(1024)))
         .route("/v1/contributions/{id}/accept", post(|Shared(app): Shared<Arc<App>>, headers: HeaderMap, Path(id): Path<String>| judge(app, headers, id, State::Accepted)))
@@ -270,6 +291,9 @@ pub fn router(shelf: Shelf, settings: Settings) -> Router {
         .route("/v1/books", get(books))
         .route("/v1/books/{key}", get(book))
         .route("/v1/entities", get(entities))
+        .route("/review", page("text/html; charset=utf-8", include_str!("review/review.html")))
+        .route("/review.css", page("text/css; charset=utf-8", include_str!("review/review.css")))
+        .route("/review.js", page("text/javascript; charset=utf-8", include_str!("review/review.js")))
         .layer(DefaultBodyLimit::max(LARGEST))
         .layer(from_fn(in_time))
         .with_state(app)
