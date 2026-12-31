@@ -142,6 +142,158 @@ headless("a book put into the folder while the app is away is there when it come
   await app.waitFor("打开 columns.pdf");
 });
 
+/** A stand-in for the voices of the phone. After `left` sentences it stops, and the reading rests. */
+function voice() {
+  const state = { said: [] as { text: string; voice: string }[], shown: [] as string[], asked: [] as string[], left: 1 };
+  return {
+    state, last: () => state.said[state.said.length - 1]?.text ?? "", shown: () => state.shown[state.shown.length - 1] ?? "",
+    modules: {
+      "Pdf.ownFolder": () => fixturePath("").replace(/\/$/, ""),
+      "Speech.voices": () => JSON.stringify([{ name: "Samantha", language: "en-US" }, { name: "Ava", language: "en-US" }, { name: "Tingting", language: "zh-CN" }]),
+      "Speech.speak": (text: string, name: string) => {
+        state.said.push({ text, voice: name });
+        return --state.left > 0;
+      },
+      "Speech.stop": () => undefined,
+      "Speech.keptSize": () => 0,
+      "Speech.show": (what: string) => { state.shown.push(what); },
+      "Speech.asked": () => state.asked.shift() ?? "",
+    },
+  };
+}
+
+headless("a phone reads a book aloud, and the lock screen has its say", async () => {
+  const { state, last, shown, modules } = voice();
+  const app = await phone({ modules: { "ultra-reader-native": modules } });
+  await app.waitFor("打开 two-pages.pdf");
+  await app.press("打开 two-pages.pdf");
+  await app.waitFor("id:phone-reader");
+  await app.press("id:phone-page-number", { position: { x: 200, y: 5 } });
+  await app.waitFor("id:phone-listen");
+  await app.press("id:phone-listen");
+  await app.waitFor("继续朗读");
+  await app.waitUntil(() => app.count("id:phone-said") > 0);
+  // With its book closed there is nothing to go on with.
+  await app.press("id:phone-pages", { position: { x: 200, y: 640 } });
+  await app.waitFor("id:phone-back");
+  await app.press("id:phone-back");
+  await app.waitFor("id:phone-library");
+  expect(shown()).toBe("");
+  state.left = 1;
+  await app.waitFor("打开 The Lantern Keeper & 守灯人");
+  await app.press("打开 The Lantern Keeper & 守灯人");
+  await app.waitFor("id:phone-reader");
+  const start = number(app);
+  await app.press("id:phone-pages", { position: { x: 200, y: 640 } });
+  await app.press("id:phone-listen");
+  await app.waitFor("继续朗读");
+  expect(JSON.parse(shown())).toMatchObject({ title: "The Lantern Keeper & 守灯人", playing: false });
+  expect(state.shown.some((what) => what.includes('"playing":true'))).toBe(true);
+  // One sentence follows the other, and the pages follow them.
+  for (let time = 0; time < 60 && number(app) === start; time += 1) {
+    state.left = 2;
+    await app.press("继续朗读");
+    await app.waitUntil(() => state.left === 0 && app.count("继续朗读") === 1);
+  }
+  expect(number(app)).not.toBe(start);
+  // What the lock screen and headphones ask for is done: `ask` is heard as soon as the reading goes on.
+  const ask = async (what: string[], left: number) => {
+    state.asked.push(...what);
+    state.left = left;
+    await app.press("继续朗读");
+    await app.waitUntil(() => state.asked.length === 0 && app.count("继续朗读") === 1);
+  };
+  const saying = () => app.texts().slice(-1)[0];
+  const here = saying();
+  await ask(["next"], 1);
+  await app.waitUntil(() => saying() !== here);
+  await ask(["previous"], 1);
+  await app.waitUntil(() => saying() === here);
+  await ask(["pause"], 1);
+  // The reader may look at another page meanwhile, and comes back when they want to.
+  await app.press("id:phone-pages", { position: { x: 380, y: 640 } });
+  await app.press("id:phone-pages", { position: { x: 380, y: 640 } });
+  const away = number(app);
+  await app.press("继续朗读");
+  await app.waitFor("继续朗读");
+  expect(number(app)).toBe(away);
+  await app.press("id:phone-listen-return");
+  expect(app.count("id:phone-listen-return")).toBe(0);
+  expect(number(app)).not.toBe(away);
+  // Set in another size, it goes on with the same sentence.
+  const sentence = last();
+  await app.press("id:phone-pages", { position: { x: 200, y: 640 } });
+  await app.press("id:phone-type");
+  await app.press("增大字号");
+  await app.wait(300);
+  await app.press("完成 >> nth=1");
+  await app.press("id:phone-listen");
+  await app.waitFor("id:phone-listen-panel");
+  expect(app.texts().includes(sentence)).toBe(true);
+  state.left = 1;
+  await app.press("id:phone-listen-play");
+  await app.waitUntil(() => state.left === 0);
+  expect(last()).toBe(sentence);
+  // Another voice is taken, and the player comes back.
+  await app.press("id:phone-listen-voice");
+  await app.waitFor("id:phone-voices");
+  await app.press("Ava");
+  await app.waitFor("id:phone-listen-panel");
+  state.left = 1;
+  await app.press("id:phone-listen-play");
+  await app.waitUntil(() => state.said[state.said.length - 1].voice === "Ava");
+  await app.press("完成 >> nth=1");
+  await app.press("停止朗读");
+  await app.waitUntil(() => app.count("id:phone-listen-bar") === 0 && app.count("id:phone-said") === 0);
+  expect(shown()).toBe("");
+});
+
+headless("a phone keeps its place and notes in step with a computer", async () => {
+  const files: Record<string, string> = {};
+  let other = "[]";
+  const app = await phone({ modules: { "ultra-reader-native": {
+    "Pdf.ownFolder": () => fixturePath("").replace(/\/$/, ""),
+    "Pdf.pickFolder": () => "bookmark:AAAA:My: Books",
+    "Records.others": () => other,
+    "Records.write": (folder: string, name: string, text: string) => { files[`${folder}|${name}`] = text; },
+  } } });
+  await app.waitFor("打开 two-pages.pdf");
+  await app.press("id:phone-sync-open");
+  await app.press("选择同步文件夹…");
+  await app.waitFor("My: Books");
+  await app.waitUntil(() => Object.keys(files).length === 1);
+  await app.press("完成 >> nth=1");
+  await app.press("打开 two-pages.pdf");
+  await app.waitFor("1 / 2");
+  // The message about the start lies over the page for a moment.
+  await app.waitUntil(() => app.count("已开始同步") === 0, { timeout: 5000 });
+  await app.press("id:phone-page-number", { position: { x: 200, y: 5 } });
+  await app.waitFor("id:phone-back");
+  await app.press("id:phone-back");
+  await app.waitFor("id:phone-library");
+  const own = () => JSON.parse(Object.values(files)[0]) as { library: { id: string; title: string; page: number; path: string }[] };
+  await app.waitUntil(() => own().library.some(({ title }) => title.includes("two-pages")));
+  const [book] = own().library;
+  expect(book.path).toBe("");
+  // On the computer the reader went on to the last page and marked something.
+  const later = Date.now() + 5000;
+  const note = { id: "n1", document: book.id, page: 0, text: "marked there", note: "", color: "yellow", style: "mark", rects: [{ x: 0.1, y: 0.1, width: 0.3, height: 0.02 }], createdAt: later };
+  other = JSON.stringify([JSON.stringify({
+    format: "ultrareader-sync", version: 1, device: "0123456789abcdef", made: later, items: { [`h:${book.id}:n1`]: note, "w:lamp": { word: "lamp", book: "", at: later } },
+    times: { [`h:${book.id}:n1`]: later, "w:lamp": later }, gone: {}, library: [{ ...book, page: 2, readAt: later, placeAt: later }], stats: {},
+  })]);
+  await app.press("id:phone-sync-open");
+  await app.press("立即同步");
+  await app.waitUntil(() => Object.values(files)[0].includes("marked there"));
+  // The words are the computer's own business.
+  expect(Object.values(files)[0].includes("w:lamp")).toBe(false);
+  await app.press("完成 >> nth=1");
+  await app.press("打开 two-pages.pdf");
+  await app.waitFor("2 / 2");
+  await app.press("id:phone-page-number", { position: { x: 20, y: 5 } });
+  await app.waitUntil(() => app.count("id:phone-mark-1") > 0);
+});
+
 test("the shelf sorts as it is told", () => {
   const book = (title: string, author: string, changed: number) => ({ path: `/${title}`, name: title, changed, id: "", title, author, cover: "" });
   books.set([book("Emma", "Jane Austen", 2), book("Alice 10", "Carroll", 3), book("Alice 9", "", 1)]);

@@ -626,7 +626,6 @@
   "文件可能已移动或删除。重新选择后，会回到上次读到的位置。": "The file may have been moved or deleted. Choose it again to return to where you stopped reading.",
   "已为第 {0} 页添加书签": "Page {0} bookmarked",
   "已移除第 {0} 页的书签": "Bookmark removed from page {0}",
-  "在另一台电脑上读到了第 {0} 页": "On another computer you read up to page {0}",
   "跳过去": "Go there",
   "无法同步": "Cannot sync",
   "选择同步文件夹": "Choose the sync folder",
@@ -831,5 +830,15 @@
   "再次添加这本书，就能打开这条笔记。": "Add this book again to open this note.",
   "长按文字，就能划线和写批注。": "Touch and hold text to highlight it or write a note.",
   "点右上角的书签图标，就能记下这一页。": "Tap the bookmark icon at the top right to remember this page.",
-  "无法删除这本书": "Cannot delete this book"
+  "无法删除这本书": "Cannot delete this book",
+  "同步": "Sync",
+  "回到正在朗读的第 {0} 页": "Back to page {0}, being read aloud",
+  "从这里朗读": "Read aloud from here",
+  "在另一台设备上读到了第 {0} 页": "On another device you read up to page {0}",
+  "进度和笔记会写进你选的文件夹。在电脑上的 UltraReader 里选同一个文件夹，比如 iCloud 云盘里的，两边的记录就会合到一起。书本身不会放进去。": "Progress and notes are written to a folder you choose. Choose the same folder in UltraReader on your computer, one in iCloud Drive for example, and the records of both come together. The books themselves are not put there.",
+  "上次同步：{0}": "Last synced: {0}",
+  "还没有同步": "Not synced yet",
+  "朗读时，读到的句子会发给这个服务，费用由你的账号承担。密钥只存在这台手机的钥匙串里，不会进同步。": "While reading aloud, each sentence is sent to this service, at the cost of your account. The key is kept only in this phone’s keychain, never in sync.",
+  "更自然的声音可以在系统设置的“辅助功能”里下载，下载后会出现在这里。": "More natural voices can be downloaded in the system settings under Accessibility. They then appear here.",
+  "用自己的密钥": "With your own key"
 }

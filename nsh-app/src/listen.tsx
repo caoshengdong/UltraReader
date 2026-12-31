@@ -1,41 +1,29 @@
 import { t } from "./i18n";
-import { computed, effect, keymap, Scroll, signal, Text, View } from "nsh";
+import { effect, keymap, Scroll, signal, Text, View } from "nsh";
 import type { ViewProps, ViewRef } from "nsh";
 import { Menu } from "nsh/desktop";
-import { Button, Caption, Dialog, IconButton, Input, Select, toast } from "nsh-omarchy";
-import { Speech } from "ultra-reader-native";
+import { Button, Caption, Dialog, IconButton, Input, Select } from "nsh-omarchy";
 import { Cover } from "./bookshelf";
 import { chapterAt, chapters } from "./chapters";
 import { Glyph, GlyphButton } from "./icons";
 import type { GlyphName } from "./icons";
 import { Choices, interfaceWidth, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import {
-  chosenVoices, listenAt, listenToChapter, pageLanguage, pauseSpeech, rate, RATES, restart, said, saidLanguage, sentences, setRate, setSleep, sleep, SLEEP,
-  sleepName, speaks, step, stopSpeech, toggleSpeech, voiceFor, voices,
+  chosenVoices, listenAt, listenToChapter, rate, RATES, said, sentences, setRate, setSleep, sleep, SLEEP, sleepName, step, stopSpeech, toggleSpeech, voiceFor, voices,
 } from "./speech";
-import { documentPath, documentTitle, errorText, pages, readerSize, speech, SPEECH_BAR_HEIGHT } from "./store";
-import {
-  base64, chooseService, chooseSystem, keyOf, nameOf, playFile, serviceOf, SERVICES, settingsOf, source, synthesize, voicesAt,
-} from "./voices";
-import type { ServiceId, ServiceSettings, ServiceVoice } from "./voices";
+import { documentPath, documentTitle, pages, readerSize, speech, SPEECH_BAR_HEIGHT } from "./store";
+import { spokenLanguage, voiceChoice, voiceName } from "./voice-choice";
+import { SERVICES } from "./voices";
+import type { ServiceId } from "./voices";
 
 /** The player over the whole window. */
 export const listenOpen = signal(false);
 export const voicesOpen = signal(false);
 
-const language = computed(() => sentences().length > 0 ? saidLanguage() : pageLanguage());
 const book = () => ({ path: documentPath(), title: documentTitle(), author: "" });
 const chapterName = () => chapters()[chapterAt(said().page)]?.title.trim() ?? "";
 const sentence = () => sentences()[said().index]?.text ?? "";
 const isPlaying = () => speech() === "playing";
-
-/** Whose voice it is, in a few words. */
-export function voiceName() {
-  const id = source();
-  if (id !== "system")
-    return t(serviceOf(id)!.name);
-  return voiceFor(language(), voices(), chosenVoices()) || t("系统声音");
-}
 
 const popRates = () => void Menu.popup(RATES.map((value) => ({ label: `${value}×`, checked: value === rate(), onSelect: () => setRate(value) })));
 const popSleep = () => void Menu.popup(SLEEP.map((value) => ({ label: sleepName(value), checked: value === sleep(), onSelect: () => setSleep(value) })));
@@ -225,88 +213,11 @@ function Field(props: { label: string; children?: ViewProps["children"] }) {
 
 /** Where the voice is chosen, and where a service gets its key. */
 export function VoicesDialog() {
-  const chosen = signal<"system" | ServiceId>("system");
-  const draft = signal<ServiceSettings>({ address: "", model: "", voice: "" });
-  const key = signal("");
-  const hasKey = signal(false);
-  const found = signal<ServiceVoice[]>([]);
-  const busy = signal(false);
-  const failure = signal("");
-  const kept = signal(0);
-  const service = () => chosen() === "system" ? undefined : serviceOf(chosen());
-  let shown = 0;
-  const show = (id: "system" | ServiceId) => {
-    const own = ++shown;
-    chosen.set(id);
-    failure.set("");
-    key.set("");
-    hasKey.set(false);
-    found.set([]);
-    if (id === "system")
-      return;
-    draft.set(settingsOf(id));
-    void keyOf(id).then((known) => own === shown && hasKey.set(known !== ""), () => undefined);
-  };
+  const { chosen, draft, key, hasKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget } = voiceChoice(() => voicesOpen.set(false));
   effect(() => {
-    if (voicesOpen()) {
-      queueMicrotask(() => {
-        show(source());
-        void Speech.keptSize().then((size) => kept.set(size), () => undefined);
-        if (voices().length === 0)
-          void Speech.voices().then((list) => voices.set(JSON.parse(list)), () => undefined);
-      });
-    }
+    if (voicesOpen())
+      queueMicrotask(begin);
   });
-  const edit = (change: Partial<ServiceSettings>) => draft.set({ ...draft(), ...change });
-  const theKey = async (id: ServiceId) => key().trim() || await keyOf(id).catch(() => "");
-  /** Does something that may fail, and tells why it did. */
-  const attempt = async (work: () => Promise<void>) => {
-    busy.set(true);
-    failure.set("");
-    try {
-      await work();
-    } catch (error) {
-      const message = errorText(error);
-      failure.set(message.includes("missing: secret-tool") ? t("请先安装 libsecret（secret-tool），密钥要存进系统的密码库。") : message);
-    } finally {
-      busy.set(false);
-    }
-  };
-  const refresh = () => attempt(async () => {
-    const id = chosen() as ServiceId;
-    const list = await voicesAt(id, draft(), await theKey(id));
-    found.set(list);
-    if (list.length > 0 && !list.some((voice) => voice.id === draft().voice))
-      edit({ voice: list[0].id });
-  });
-  const hear = () => attempt(async () => {
-    const id = chosen() as ServiceId;
-    const text = t("你好，这是朗读的声音。");
-    pauseSpeech();
-    const sound = await synthesize(id, { settings: draft(), key: await theKey(id), text, language: "" });
-    await playFile(await Speech.keep(nameOf(id, draft(), text), base64(sound)), rate());
-  });
-  const use = () => attempt(async () => {
-    const id = chosen();
-    if (id === "system") {
-      chooseSystem();
-    } else {
-      if (serviceOf(id)!.needsKey && await theKey(id) === "")
-        throw new Error(t("还没有填密钥"));
-      if (draft().voice === "")
-        throw new Error(t("还没有选声音"));
-      await chooseService(id, draft(), await theKey(id));
-    }
-    voicesOpen.set(false);
-    restart();
-  });
-  const own = () => voices().filter((voice) => speaks(voice, language()))
-    .map(({ name }) => ({ value: name, label: name })).filter((item, index, all) => all.findIndex(({ value }) => value === item.value) === index);
-  const offered = () => {
-    const list = found().length > 0 ? found() : service()?.voices ?? [];
-    const items = list.map(({ id, name }) => ({ value: id, label: name }));
-    return draft().voice === "" || items.some(({ value }) => value === draft().voice) ? items : [{ value: draft().voice, label: draft().voice }, ...items];
-  };
   return (
     <Dialog
       title={t("朗读的声音")} open={voicesOpen()} onOpenChange={({ open }) => voicesOpen.set(open)}
@@ -327,8 +238,8 @@ export function VoicesDialog() {
           <If when={own().length > 0} else={<Caption>{t("系统里没有适合这种语言的声音。")}</Caption>}>
             <Field label={t("声音")}>
               <Select
-                class="self-stretch" searchable={own().length > 12} accessibilityLabel={t("声音")} value={voiceFor(language(), voices(), chosenVoices())} items={own()}
-                onChange={({ value }) => chosenVoices.update((all) => ({ ...all, [language()]: value }))}
+                class="self-stretch" searchable={own().length > 12} accessibilityLabel={t("声音")} value={voiceFor(spokenLanguage(), voices(), chosenVoices())} items={own()}
+                onChange={({ value }) => chosenVoices.update((all) => ({ ...all, [spokenLanguage()]: value }))}
               />
             </Field>
           </If>
@@ -369,10 +280,7 @@ export function VoicesDialog() {
         </If>
         <If when={failure() !== ""}><Text class="text-sm text-destructive">{failure()}</Text></If>
         <If when={kept() > 1e5}>
-          <Button class="self-start" size="small" variant="ghost" label={t("清空语音缓存（{0} MB）", Math.max(0.1, Math.round(kept() / 1e5) / 10))} onPress={() => void Speech.forgetKept().then(() => {
-            kept.set(0);
-            toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
-          }, () => undefined)} />
+          <Button class="self-start" size="small" variant="ghost" label={t("清空语音缓存（{0} MB）", Math.max(0.1, Math.round(kept() / 1e5) / 10))} onPress={() => void forget()} />
         </If>
       </View>
     </Dialog>

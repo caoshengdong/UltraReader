@@ -1,5 +1,4 @@
 import { createAnimatedValue, effect, List, safeArea, Scroll, signal, Text, token, View, windowSize } from "nsh";
-import type { JSX } from "nsh";
 import { Slider } from "nsh/base";
 import { t, tr } from "./i18n";
 import { Glyph } from "./icons";
@@ -11,8 +10,12 @@ import {
 } from "./phone";
 import type { PhoneSettings } from "./phone";
 import { clearMarks, hold, holdOn, letGo, marked, Marks, NotePanel, touchMark } from "./phone-marks";
+import { speech } from "./aloud";
+import { ListenBar, ListenPanel, listenHere } from "./phone-listen";
 import { chosenText, followAt, holding, placeAt, Slot, zoom, zoomAt, zooms } from "./phone-page";
 import { active, SearchBar, SearchPanel } from "./phone-search";
+import { Choice, Sheet } from "./phone-sheet";
+import { VoicesPanel } from "./phone-voices";
 import { PAPER, PAPER_INK } from "./types";
 
 const ink = () => PAPER_INK[paper()];
@@ -31,34 +34,6 @@ function BarButton(props: { name: GlyphName; label: string; selected?: boolean; 
       class="items-center justify-center rounded-full active:opacity-50" style={{ width: 44, height: 44 }} onPress={props.onPress}
     >
       <Glyph name={props.name} size={22} color={props.selected ? token("primary") : ink()} />
-    </View>
-  );
-}
-
-function Choice(props: { label: string; selected: boolean; onPress: () => void; children?: JSX.Element }) {
-  return (
-    <View
-      role="button" accessibilityLabel={props.label} accessibilityState={{ selected: props.selected }}
-      class={`flex-1 items-center justify-center rounded-xl border-2 bg-muted active:opacity-60 ${props.selected ? "border-primary" : "border-transparent"}`}
-      style={{ height: 48 }} onPress={props.onPress}
-    >
-      {props.children ?? <Text class="text-base text-foreground">{props.label}</Text>}
-    </View>
-  );
-}
-
-/** What comes up from the bottom of the screen. */
-function Sheet(props: { title: string; toTheEdge?: boolean; children: JSX.Element }) {
-  return (
-    <View class="absolute inset-0 justify-end">
-      <View class="absolute inset-0 bg-black/30" accessibilityLabel={t("完成")} onPress={() => panel.set("")} />
-      <View class="rounded-t-3xl bg-background" style={{ paddingLeft: safeArea().left, paddingRight: safeArea().right, paddingBottom: props.toTheEdge ? 0 : safeArea().bottom + 8, maxHeight: "86%" }}>
-        <View class="flex-row items-center justify-between px-5 pb-2 pt-5">
-          <Text class="text-lg font-semibold text-foreground">{props.title}</Text>
-          <View role="button" accessibilityLabel={t("完成")} hitSlop={12} class="active:opacity-50" onPress={() => panel.set("")}><Glyph name="close" size={20} /></View>
-        </View>
-        {props.children}
-      </View>
     </View>
   );
 }
@@ -266,11 +241,11 @@ export function PhoneReader() {
             <Slot slot={0} /><Slot slot={1} /><Slot slot={2} />
           </View>
         </View>
-        <Text testID="phone-page-number" style={{ position: "absolute", left: 0, right: 0, top: pageArea().top + pageArea().height, height: FOOTER_HEIGHT, textAlign: "center", fontSize: 12, color: ink(), opacity: zoom() > 1.01 ? 0 : 0.55 }}>
+        <Text testID="phone-page-number" style={{ position: "absolute", left: 0, right: 0, top: pageArea().top + pageArea().height, height: FOOTER_HEIGHT, textAlign: "center", fontSize: 12, color: ink(), opacity: zoom() > 1.01 || speech() !== "off" ? 0 : 0.55 }}>
           {`${page() + 1} / ${pages().length}`}
         </Text>
       </View>
-      <If when={cameFrom() >= 0 && !barsShown() && active() < 0}>
+      <If when={cameFrom() >= 0 && speech() === "off" && !barsShown() && active() < 0}>
         <View
           role="button" testID="phone-jump-back" accessibilityLabel={t("回到跳转前的页面")} class="absolute flex-row items-center gap-1 active:opacity-50" hitSlop={12}
           style={{ left: safeArea().left + 20, top: pageArea().top + pageArea().height - 3, height: FOOTER_HEIGHT - 6 }} onPress={jumpBack}
@@ -281,6 +256,7 @@ export function PhoneReader() {
       </If>
       <Marks />
       <If when={active() >= 0 && !barsShown() && panel() === ""}><SearchBar /></If>
+      <If when={speech() !== "off" && !barsShown() && active() < 0}><ListenBar /></If>
       <If when={barsShown()}>
         <View class="absolute inset-x-0 top-0 flex-row items-center" style={{ ...sides(8), paddingTop: safeArea().top, height: safeArea().top + 48, backgroundColor: paperColor() }}>
           <Edge at="bottom" />
@@ -296,6 +272,7 @@ export function PhoneReader() {
           <If when={pages().length > 1}><Scrubber /></If>
           <View class="flex-row items-center justify-around" style={{ height: 52 }}>
             <BarButton name="contents" testID="phone-contents" label={t("目录")} onPress={() => panel.set("contents")} />
+            <BarButton name="headphones" testID="phone-listen" label={t("朗读")} selected={speech() !== "off"} onPress={listenHere} />
             <BarButton name="search" testID="phone-search" label={t("搜索文档")} onPress={() => panel.set("search")} />
             <If when={documentKind() === "pdf" || asText()}><BarButton name="book" testID="phone-text" label={asText() ? t("回到原版页面") : t("重排文字，像电子书一样阅读")} selected={asText()} onPress={toggleText} /></If>
             <BarButton name="letters" testID="phone-type" label={t("主题与版式")} onPress={() => panel.set("type")} />
@@ -306,6 +283,8 @@ export function PhoneReader() {
       <If when={panel() === "type"}><TypePanel /></If>
       <If when={panel() === "search"}><SearchPanel /></If>
       <If when={panel() === "note"}><NotePanel /></If>
+      <If when={panel() === "listen"}><ListenPanel /></If>
+      <If when={panel() === "voices"}><VoicesPanel /></If>
     </View>
   );
 }

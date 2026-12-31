@@ -626,7 +626,6 @@
   "文件可能已移动或删除。重新选择后，会回到上次读到的位置。": "Tệp có thể đã bị di chuyển hoặc xóa. Chọn lại tệp để quay về vị trí bạn đọc dở lần trước.",
   "已为第 {0} 页添加书签": "Đã đánh dấu trang {0}",
   "已移除第 {0} 页的书签": "Đã xóa dấu trang ở trang {0}",
-  "在另一台电脑上读到了第 {0} 页": "Trên máy tính khác bạn đã đọc đến trang {0}",
   "跳过去": "Đi tới đó",
   "无法同步": "Không thể đồng bộ",
   "选择同步文件夹": "Chọn thư mục đồng bộ",
@@ -831,5 +830,15 @@
   "再次添加这本书，就能打开这条笔记。": "Thêm lại sách này để mở ghi chú.",
   "长按文字，就能划线和写批注。": "Chạm và giữ văn bản để tô sáng hoặc viết ghi chú.",
   "点右上角的书签图标，就能记下这一页。": "Chạm vào biểu tượng dấu trang ở góc trên bên phải để nhớ trang này.",
-  "无法删除这本书": "Không thể xóa sách này"
+  "无法删除这本书": "Không thể xóa sách này",
+  "同步": "Đồng bộ",
+  "回到正在朗读的第 {0} 页": "Quay lại trang {0} đang được đọc",
+  "从这里朗读": "Đọc to từ đây",
+  "在另一台设备上读到了第 {0} 页": "Trên thiết bị khác bạn đã đọc đến trang {0}",
+  "进度和笔记会写进你选的文件夹。在电脑上的 UltraReader 里选同一个文件夹，比如 iCloud 云盘里的，两边的记录就会合到一起。书本身不会放进去。": "Tiến độ và ghi chú được ghi vào thư mục bạn chọn. Hãy chọn cùng thư mục đó trong UltraReader trên máy tính, chẳng hạn trong iCloud Drive, và dữ liệu hai bên sẽ được gộp lại. Bản thân sách không được đưa vào đó.",
+  "上次同步：{0}": "Đồng bộ lần cuối: {0}",
+  "还没有同步": "Chưa đồng bộ",
+  "朗读时，读到的句子会发给这个服务，费用由你的账号承担。密钥只存在这台手机的钥匙串里，不会进同步。": "Khi đọc to, từng câu được gửi đến dịch vụ này và tính phí vào tài khoản của bạn. Khóa chỉ được lưu trong chuỗi khóa của điện thoại này và không bao giờ được đồng bộ.",
+  "更自然的声音可以在系统设置的“辅助功能”里下载，下载后会出现在这里。": "Có thể tải giọng đọc tự nhiên hơn trong cài đặt hệ thống, mục Trợ năng. Sau đó chúng sẽ hiện ở đây.",
+  "用自己的密钥": "Bằng khóa của bạn"
 }

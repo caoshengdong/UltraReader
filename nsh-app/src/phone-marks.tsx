@@ -2,6 +2,7 @@ import { Input } from "nsh/base";
 import { Clipboard, keyboardFrame, safeArea, signal, Text, View, windowSize } from "nsh";
 import { Haptics } from "nsh/mobile";
 import { toast } from "nsh-omarchy";
+import { startSpeech } from "./aloud";
 import { t } from "./i18n";
 import { Glyph } from "./icons";
 import { addHighlight, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, highlightColor, highlightsOn, notes, removeHighlight, updateHighlight } from "./notes";
@@ -139,13 +140,14 @@ async function copy() {
 }
 
 const MENU_HEIGHT = 52;
-const COLOR_WIDTH = 40;
-const ICON_WIDTH = 46;
+/** Narrower where the screen is. */
+const colorWidth = () => windowSize().width < 370 ? 30 : 38;
+const iconWidth = () => windowSize().width < 370 ? 40 : 45;
 
 /** What can be done with the chosen text or a highlight, beside it. */
 function MarkMenu() {
   const rects = () => chosenText()?.part.rects ?? markedOne()?.rects ?? [];
-  const width = () => 16 + HIGHLIGHT_COLORS.length * COLOR_WIDTH + (markedOne() ? 3 : 2) * ICON_WIDTH;
+  const width = () => 16 + HIGHLIGHT_COLORS.length * colorWidth() + 3 * iconWidth();
   const at = () => {
     const [first, last] = [rects()[0], rects()[rects().length - 1]];
     const [above, below] = [pointOf(first).y, pointOf({ x: last.x, y: last.y + last.height }).y];
@@ -155,15 +157,15 @@ function MarkMenu() {
     const top = above - MENU_HEIGHT - 22 >= least ? above - MENU_HEIGHT - 22 : Math.min(most, below + 26);
     return { top: Math.max(least, Math.min(most, top)), left: Math.max(safeArea().left + 8, Math.min(windowSize().width - safeArea().right - width() - 8, middle - width() / 2)) };
   };
-  const icon = (name: "note" | "copy" | "trash", label: string, act: () => void) => (
-    <View role="button" accessibilityLabel={label} class="items-center justify-center active:opacity-50" style={{ width: ICON_WIDTH, height: MENU_HEIGHT }} onPress={act}><Glyph name={name} size={20} /></View>
+  const icon = (name: "note" | "copy" | "trash" | "headphones", label: string, act: () => void) => (
+    <View role="button" accessibilityLabel={label} class="items-center justify-center active:opacity-50" style={{ width: iconWidth(), height: MENU_HEIGHT }} onPress={act}><Glyph name={name} size={20} /></View>
   );
   return (
     <View testID="phone-mark-menu" class="absolute flex-row items-center rounded-2xl border border-border bg-popover px-2 shadow-lg" style={{ ...at(), width: width(), height: MENU_HEIGHT }}>
       {HIGHLIGHT_COLORS.map((color) => (
         <View
           role="button" accessibilityLabel={t("用{0}高亮", t(HIGHLIGHT_NAMES[color]))} accessibilityState={{ selected: markedOne()?.color === color }}
-          class="items-center justify-center active:opacity-50" style={{ width: COLOR_WIDTH, height: MENU_HEIGHT }} onPress={() => { mark(color); marked.set(""); }}
+          class="items-center justify-center active:opacity-50" style={{ width: colorWidth(), height: MENU_HEIGHT }} onPress={() => { mark(color); marked.set(""); }}
         >
           <View class={`items-center justify-center rounded-full border-2 ${markedOne()?.color === color ? "border-foreground" : "border-transparent"}`} style={{ width: 30, height: 30 }}>
             <View class="rounded-full" style={{ width: 22, height: 22, backgroundColor: HIGHLIGHT_PAINT[color].swatch }} />
@@ -172,6 +174,7 @@ function MarkMenu() {
       ))}
       {icon("note", t("批注"), () => write(markedOne() ?? mark(highlightColor())))}
       {icon("copy", t("复制"), () => void copy())}
+      <If when={markedOne() === undefined}>{icon("headphones", t("从这里朗读"), () => void startSpeech())}</If>
       <If when={markedOne() !== undefined}>{icon("trash", t("删除高亮"), () => { removeHighlight(marked()); marked.set(""); })}</If>
     </View>
   );

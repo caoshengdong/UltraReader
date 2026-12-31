@@ -626,7 +626,6 @@
   "文件可能已移动或删除。重新选择后，会回到上次读到的位置。": "Il file potrebbe essere stato spostato o eliminato. Sceglilo di nuovo per tornare al punto in cui avevi interrotto la lettura.",
   "已为第 {0} 页添加书签": "Segnalibro aggiunto a pagina {0}",
   "已移除第 {0} 页的书签": "Segnalibro rimosso da pagina {0}",
-  "在另一台电脑上读到了第 {0} 页": "Su un altro computer sei arrivato a pagina {0}",
   "跳过去": "Vai",
   "无法同步": "Impossibile sincronizzare",
   "选择同步文件夹": "Scegli la cartella di sincronizzazione",
@@ -831,5 +830,15 @@
   "再次添加这本书，就能打开这条笔记。": "Aggiungi di nuovo questo libro per aprire la nota.",
   "长按文字，就能划线和写批注。": "Tieni premuto il testo per evidenziarlo o scrivere una nota.",
   "点右上角的书签图标，就能记下这一页。": "Tocca l’icona del segnalibro in alto a destra per ricordare questa pagina.",
-  "无法删除这本书": "Impossibile eliminare questo libro"
+  "无法删除这本书": "Impossibile eliminare questo libro",
+  "同步": "Sincronizza",
+  "回到正在朗读的第 {0} 页": "Torna a pagina {0}, in lettura",
+  "从这里朗读": "Leggi ad alta voce da qui",
+  "在另一台设备上读到了第 {0} 页": "Su un altro dispositivo sei arrivato a pagina {0}",
+  "进度和笔记会写进你选的文件夹。在电脑上的 UltraReader 里选同一个文件夹，比如 iCloud 云盘里的，两边的记录就会合到一起。书本身不会放进去。": "I progressi e le note vengono scritti nella cartella che scegli. Scegli la stessa cartella in UltraReader sul computer, per esempio una in iCloud Drive, e i dati dei due si uniranno. I libri non vengono messi lì.",
+  "上次同步：{0}": "Ultima sincronizzazione: {0}",
+  "还没有同步": "Non ancora sincronizzato",
+  "朗读时，读到的句子会发给这个服务，费用由你的账号承担。密钥只存在这台手机的钥匙串里，不会进同步。": "Durante la lettura ogni frase viene inviata a questo servizio, a spese del tuo account. La chiave resta solo nel portachiavi di questo telefono e non viene mai sincronizzata.",
+  "更自然的声音可以在系统设置的“辅助功能”里下载，下载后会出现在这里。": "Voci più naturali si possono scaricare nelle impostazioni di sistema, in Accessibilità. Poi compariranno qui.",
+  "用自己的密钥": "Con la tua chiave"
 }

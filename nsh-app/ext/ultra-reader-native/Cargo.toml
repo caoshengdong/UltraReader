@@ -21,8 +21,13 @@ ultra-pdf = { path = "../../../crates/ultra-pdf" }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 ultra-pdf = { path = "../../../crates/ultra-pdf", default-features = false }
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+nsh-platform-ios = { version = "0.10.1", default-features = false }
+objc2 = "0.6.4"
+objc2-foundation = "0.3.2"
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_vendor = "apple")'.dependencies]
 security-framework = "3.7"
 
 [build-dependencies]

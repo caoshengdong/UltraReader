@@ -1,3 +1,4 @@
+import { speech } from "./aloud";
 import { t, tn } from "./i18n";
 import { colorScheme, batch, computed, createAnimatedValue, reduceMotion, signal, untracked } from "nsh";
 import { windowState } from "nsh/desktop";
@@ -331,7 +332,7 @@ export const TABS_HEIGHT = 33;
 /** The height of the line below the document. */
 export const STATUS_HEIGHT = 22;
 /** Reading aloud, or the pages moving by themselves: whether it goes on, and whether it rests. */
-export const speech = signal<"off" | "playing" | "paused">("off");
+export { speech };
 export const autoRead = signal<"off" | "playing" | "paused">("off");
 /** The bar with the controls of one of them, below the pages. */
 export const BAR_HEIGHT = 40;

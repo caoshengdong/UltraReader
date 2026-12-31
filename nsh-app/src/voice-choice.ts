@@ -1,0 +1,110 @@
+import { computed, signal } from "nsh";
+import { toast } from "nsh-omarchy";
+import { Speech } from "ultra-reader-native";
+import { chosenVoices, pageLanguage, pauseSpeech, rate, restart, saidLanguage, sentences, speaks, voiceFor, voices } from "./aloud";
+import type { Voice } from "./aloud";
+import { t } from "./i18n";
+import { base64, chooseService, chooseSystem, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
+import type { ServiceId, ServiceSettings, ServiceVoice } from "./voices";
+
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
+
+/** The language that is read aloud, or would be. */
+export const spokenLanguage = computed(() => sentences().length > 0 ? saidLanguage() : pageLanguage());
+
+/** Whose voice it is, in a few words. */
+export function voiceName() {
+  const id = source();
+  if (id !== "system")
+    return t(serviceOf(id)!.name);
+  return voiceFor(spokenLanguage(), voices(), chosenVoices()) || t("系统声音");
+}
+
+/** Choosing a voice, and giving a service its key. `done` is called once one is taken. */
+export function voiceChoice(done: () => void) {
+  const chosen = signal<"system" | ServiceId>("system");
+  const draft = signal<ServiceSettings>({ address: "", model: "", voice: "" });
+  const key = signal("");
+  const hasKey = signal(false);
+  const found = signal<ServiceVoice[]>([]);
+  const busy = signal(false);
+  const failure = signal("");
+  const kept = signal(0);
+  const service = () => chosen() === "system" ? undefined : serviceOf(chosen());
+  let shown = 0;
+  const show = (id: "system" | ServiceId) => {
+    const own = ++shown;
+    chosen.set(id);
+    failure.set("");
+    key.set("");
+    hasKey.set(false);
+    found.set([]);
+    if (id === "system")
+      return;
+    draft.set(settingsOf(id));
+    void keyOf(id).then((known) => own === shown && hasKey.set(known !== ""), () => undefined);
+  };
+  /** Begins with what is chosen now. */
+  const begin = () => {
+    show(source());
+    void Speech.keptSize().then((size) => kept.set(size), () => undefined);
+    if (voices().length === 0)
+      void Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[]), () => undefined);
+  };
+  const edit = (change: Partial<ServiceSettings>) => draft.set({ ...draft(), ...change });
+  const theKey = async (id: ServiceId) => key().trim() || await keyOf(id).catch(() => "");
+  /** Does something that may fail, and tells why it did. */
+  const attempt = async (work: () => Promise<void>) => {
+    busy.set(true);
+    failure.set("");
+    try {
+      await work();
+    } catch (error) {
+      const message = errorText(error);
+      failure.set(message.includes("missing: secret-tool") ? t("请先安装 libsecret（secret-tool），密钥要存进系统的密码库。") : message);
+    } finally {
+      busy.set(false);
+    }
+  };
+  const refresh = () => attempt(async () => {
+    const id = chosen() as ServiceId;
+    const list = await voicesAt(id, draft(), await theKey(id));
+    found.set(list);
+    if (list.length > 0 && !list.some((voice) => voice.id === draft().voice))
+      edit({ voice: list[0].id });
+  });
+  const hear = () => attempt(async () => {
+    const id = chosen() as ServiceId;
+    const text = t("你好，这是朗读的声音。");
+    pauseSpeech();
+    const sound = await synthesize(id, { settings: draft(), key: await theKey(id), text, language: "" });
+    await playFile(await Speech.keep(nameOf(id, draft(), text), base64(sound)), rate());
+  });
+  const use = () => attempt(async () => {
+    const id = chosen();
+    if (id === "system") {
+      chooseSystem();
+    } else {
+      if (serviceOf(id)!.needsKey && await theKey(id) === "")
+        throw new Error(t("还没有填密钥"));
+      if (draft().voice === "")
+        throw new Error(t("还没有选声音"));
+      await chooseService(id, draft(), await theKey(id));
+    }
+    done();
+    restart();
+  });
+  /** The voices of the system for the language that is read. */
+  const own = () => voices().filter((voice) => speaks(voice, spokenLanguage()))
+    .map(({ name }) => ({ value: name, label: name })).filter((item, index, all) => all.findIndex(({ value }) => value === item.value) === index);
+  const offered = () => {
+    const list = found().length > 0 ? found() : service()?.voices ?? [];
+    const items = list.map(({ id, name }) => ({ value: id, label: name }));
+    return draft().voice === "" || items.some(({ value }) => value === draft().voice) ? items : [{ value: draft().voice, label: draft().voice }, ...items];
+  };
+  const forget = () => Speech.forgetKept().then(() => {
+    kept.set(0);
+    toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
+  }, () => undefined);
+  return { chosen, draft, key, hasKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget };
+}

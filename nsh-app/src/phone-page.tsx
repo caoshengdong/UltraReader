@@ -2,6 +2,7 @@ import { AlertDialog } from "nsh/base";
 import { effect, openUrl, Scroll, signal, View } from "nsh";
 import type { ScrollRef } from "nsh";
 import { PageImage, Pdf } from "ultra-reader-native";
+import { saidOn } from "./aloud";
 import { t } from "./i18n";
 import { HIGHLIGHT_PAINT, highlightsOn, markedPart } from "./notes";
 import { afterTurn, asText, documentKind, jump, page, pageArea, pages, paper, paperNumber, pixelRatio, rightToLeft, turn, version } from "./phone";
@@ -209,6 +210,9 @@ function Overlay(props: { index: number }) {
           </View>
         )}
       </Each>
+      <If when={saidOn(props.index).length > 0}>
+        {saidOn(props.index).map((rect) => <View testID="phone-said" style={{ ...part(rect), borderRadius: 3, backgroundColor: "#0a84ff30" }} />)}
+      </If>
       <If when={chosenText()?.page === props.index}>
         {(chosenText()?.part.rects ?? []).map((rect) => <View testID="phone-chosen" style={{ ...part(rect), backgroundColor: "#0a84ff44" }} />)}
       </If>

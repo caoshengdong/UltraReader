@@ -21,8 +21,12 @@
       "env": ["ULTRAREADER_TEST_FILE", "ULTRAREADER_SCREENSHOTS", "ULTRAREADER_WINDOW_SIZE"]
     }
   },
+  "icon": {
+    "ios": "icon-ios.svg"
+  },
   "ios": {
     "infoPlist": {
+      "UIBackgroundModes": ["audio"],
       "UIFileSharingEnabled": true,
       "LSSupportsOpeningDocumentsInPlace": true
     }

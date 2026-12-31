@@ -58,12 +58,14 @@ export const page = signal(0);
 export const version = signal(0);
 export const rightToLeft = signal(false);
 export const barsShown = signal(false);
-export type Panel = "" | "contents" | "type" | "search" | "note";
+export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices";
 export const panel = signal<Panel>("");
 /** The page the reader jumped away from, or -1. */
 export const cameFrom = signal(-1);
 /** Called once another page is read, or the same one in another layout (`anew`). */
 export const afterTurn: ((anew: boolean) => void)[] = [];
+/** Called before the open book is closed or another one takes its place. */
+export const beforeLeaving: (() => void)[] = [];
 /** How far the row of pages is moved. */
 export const track = createAnimatedValue(0);
 
@@ -202,8 +204,12 @@ function show(info: DocumentInfo, at: number) {
   });
 }
 
+/** The cover of the open book, or an empty text. */
+export const coverOf = () => books().find((book) => book.path === path)?.cover ?? "";
+export const authorOf = () => books().find((book) => book.path === path)?.author ?? "";
+
 /** The page a place in the text of the open book is on now. The notes of the book are put where their text is. */
-async function pageOf(id: string, place: string) {
+export async function pageOf(id: string, place: string) {
   const answer = await Pdf.locate(JSON.stringify({ position: place, ...notePlaces(id) })).catch(() => "");
   if (answer === "")
     return null;
@@ -232,6 +238,7 @@ export async function open(book: Pick<PhoneBook, "path">, text?: boolean, from?:
   if (opening() !== "")
     return;
   opening.set(book.path);
+  beforeLeaving.forEach((then) => then());
   try {
     const id = books().find(({ path: other }) => other === book.path)?.id ?? "";
     const wanted = text ?? (recall(`${id}~text`)?.readAt ?? 0) > (recall(id)?.readAt ?? 0);
@@ -264,6 +271,7 @@ export function toggleText() {
 }
 
 export async function close() {
+  beforeLeaving.forEach((then) => then());
   keep();
   batch(() => {
     documentId.set("");
