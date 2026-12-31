@@ -33,7 +33,7 @@ export async function openAt(book: Findable, { page, place }: Placed) {
 export function PlaceList(props: { rows: () => PlaceRow[]; onPress: (book: Findable, found: Placed) => void }) {
   return (
     <List
-      each={props.rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={36} contentClass="px-6 pb-6"
+      each={props.rows()} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={36} contentClass="px-8 pb-6"
       keyExtractor={(row, index) => `${row.book.path}:${index}`}
     >
       {(row) => {

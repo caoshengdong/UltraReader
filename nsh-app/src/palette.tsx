@@ -299,7 +299,7 @@ function PaletteCard() {
   keymap.bind("up", () => move(-1), { when: "always", repeat: true });
   return (
     <View
-      testID="palette" class="border border-border bg-background shadow-lg"
+      testID="palette" class="rounded-xl border border-border bg-popover shadow-lg"
       style={{ width: "92%", maxWidth: 600, maxHeight: "70%", marginTop: 72 }}
       role="dialog" accessibilityLabel={t("命令面板")} onPress={() => undefined}
     >

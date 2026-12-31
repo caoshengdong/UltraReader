@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UltraReader：Linux のための PDF と電子書籍のネイティブリーダー</title>
+  <meta name="description" content="Linux で使える無料・オープンソースの PDF・電子書籍リーダー。アカウント不要。手を触れずにページをめくり、読み上げもできます。">
+  <link rel="canonical" href="https://caoshengdong.github.io/UltraReader/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="en" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://caoshengdong.github.io/UltraReader/zh/">
+  <link rel="alternate" hreflang="ja" href="https://caoshengdong.github.io/UltraReader/ja/">
+  <link rel="alternate" hreflang="es" href="https://caoshengdong.github.io/UltraReader/es/">
+  <link rel="alternate" hreflang="fr" href="https://caoshengdong.github.io/UltraReader/fr/">
+  <link rel="alternate" hreflang="de" href="https://caoshengdong.github.io/UltraReader/de/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="UltraReader：Linux のための PDF と電子書籍のネイティブリーダー">
+  <meta property="og:description" content="Linux で使える無料・オープンソースの PDF・電子書籍リーダー。アカウント不要。手を触れずにページをめくり、読み上げもできます。">
+  <meta property="og:url" content="https://caoshengdong.github.io/UltraReader/ja/">
+  <meta property="og:image" content="https://caoshengdong.github.io/UltraReader/img/ja/card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="open">
+  <nav class="bar">
+    <a class="name" href="./">UltraReader</a>
+    <a href="#paper" class="wide">読む</a>
+    <a href="#index" class="wide">索引</a>
+    <a href="#build">ビルド</a>
+    <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+    <details class="tongues">
+      <summary>日本語</summary>
+      <div>
+        <a href="../" lang="en" hreflang="en">English</a>
+        <a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+        <a href="../ja/" lang="ja" hreflang="ja" aria-current=page>日本語</a>
+        <a href="../es/" lang="es" hreflang="es">Español</a>
+        <a href="../fr/" lang="fr" hreflang="fr">Français</a>
+        <a href="../de/" lang="de" hreflang="de">Deutsch</a>
+      </div>
+    </details>
+  </nav>
+  <div class="leaf-place">
+    <svg class="drawn" viewBox="0 0 100 141.42" aria-hidden="true">
+      <circle cx="38.2" cy="79.62" r="61.8" pathLength="1"/>
+      <path class="rule" d="M100 -60V210M-400 141.42H420M38.2 79.62H420M38.2 79.62V210"/>
+    </svg>
+    <div class="leaf">
+      <h1>開くのは本。<br>アカウントでは<br>なく。</h1>
+      <p>UltraReader は、Linux で使える無料・オープンソースの PDF・電子書籍リーダーです。本棚もメモも読んだ位置も、あなたのコンピューターに残ります。</p>
+      <div class="go">
+        <a class="button" href="#build">ソースからビルド</a>
+        <a href="https://github.com/caoshengdong/UltraReader">GitHub でコードを見る</a>
+      </div>
+    </div>
+  </div>
+  <img class="shot" src="../img/ja/home.webp" width="1920" height="1280" alt="UltraReader のホーム：読書中の本と進み具合、読書の目標、最近追加した本" fetchpriority="high">
+</header>
+<main>
+  <section class="formats">
+    <ul><li>PDF</li><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>FB2</li><li>DOCX</li><li>ODT</li><li>HTML</li><li>Markdown</li><li>TXT</li><li>CBZ</li><li>CBT</li></ul>
+    <p>本も論文もコミックも、同じウィンドウで開きます。検索、メモ、タブ、ショートカットも同じです。電子書籍のページは、リーダーが自分で組みます。</p>
+  </section>
+
+  <section class="paper" id="paper">
+    <div class="head">
+      <div>
+      <h2>ウィンドウが、そのまま紙になる。</h2>
+      <p class="say">本を開くと、ウィンドウ全体がページの色になります。ポインターを離すと、ツールバーも薄れて消えます。</p>
+      </div>
+      <fieldset class="papers">
+        <legend>別の紙を試す</legend>
+        <label><input type="radio" name="paper" id="white" checked><i style="background:#ffffff"></i>白</label>
+        <label><input type="radio" name="paper" id="sepia"><i style="background:#f6ecd9"></i>セピア</label>
+        <label><input type="radio" name="paper" id="green"><i style="background:#ddebd6"></i>グリーン</label>
+        <label><input type="radio" name="paper" id="night"><i style="background:#18191e"></i>夜</label>
+      </fieldset>
+    </div>
+    <div class="stack">
+      <img class="shot s-white" src="../img/ja/read-original.webp" width="1920" height="1280" loading="lazy" alt="UltraReader で開いた本の見開き。ウィンドウもページと同じ色">
+      <img class="shot s-sepia" src="../img/ja/read-sepia.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-green" src="../img/ja/read-green.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-night" src="../img/ja/read-dark.webp" width="1920" height="1280" loading="lazy" alt="">
+    </div>
+  </section>
+
+  <section class="listen">
+    <div>
+      <h2>目を閉じても、続きを読んでくれる。</h2>
+      <p class="say">読んでいる文に印が付き、ページは自動でめくられます。文を押せばそこから読み始めます。速さを変えたり、タイマーで止めたりもできます。</p>
+      <p class="say">声は、システムのもの、自分のコンピューターで動くオープンソースのもの、または自分の API キーで使う MiniMax、ElevenLabs、Azure、CosyVoice から選べます。文章がクラウドに送られるのは、クラウドの声を選んだときだけです。</p>
+    </div>
+    <img class="shot" src="../img/ja/player.webp" width="1920" height="1280" loading="lazy" alt="読み上げのプレーヤー：表紙、操作ボタン、一文ずつの本文">
+  </section>
+
+  <section class="study">
+    <div class="sheet">
+      <h2>論文を読むときも</h2>
+      <p>二段組の PDF に必要なものを、ひととおり。</p>
+      <div class="columns">
+        <div><h3>1. 一段ずつ読む</h3><p>一つの段がウィンドウいっぱいに広がります。段の終わりでスペースキーを押すと次の段へ。スキャンした文書でも使えます。</p></div>
+        <div><h3>2. 「図 3」はどの図？</h3><p>図番号、引用、リンクにポインターを合わせると、その先の内容が見えます。ページを離れる必要はありません。</p></div>
+        <div><h3>3. 元のファイルは変えない</h3><p>ハイライト、下線、手書き、付箋。元のファイルはそのままで、必要なときにメモ入りのコピーを保存できます。</p></div>
+        <div><h3>4. 二か所を並べる</h3><p>定理とその証明を、同じ文書から並べて読めます。</p></div>
+        <div><h3>5. ソースに戻る</h3><p>PDF のそばに SyncTeX ファイルがあれば、右クリックで LaTeX エディターの該当行を開けます。</p></div>
+        <div><h3>6. フォームと印刷</h3><p>ページの上で記入し、新しい PDF として保存。印刷はページ範囲、両面、メモの有無を選べます。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hand">
+    <div>
+      <h2>二度つまむと、ページがめくれる。</h2>
+      <p class="say">粉だらけの手でも、横向きに置いたノートパソコンでも。カメラをオンにして、空中で二度つまむか、ページをつかんで横に引きます。</p>
+      <p class="say">手の認識はあなたのコンピューターの中だけで行います。映像がアップロードされることはなく、オンにするまでカメラは動きません。</p>
+    </div>
+    <div class="turn" aria-hidden="true"><b></b><b></b><span class="finger"></span><span class="thumb"></span></div>
+  </section>
+
+  <section class="index" id="index">
+    <h2>索引</h2>
+    <ul>
+      <li class="letter">あ行</li>
+      <li>アウトライン（ない PDF では見出しから作成）</li>
+      <li>印刷</li>
+      <li>オフライン辞書（StarDict）</li>
+      <li class="letter">か行</li>
+      <li>回転（ページだけ、またはウィンドウごと）</li>
+      <li>簡体字と繁体字の切り替え</li>
+      <li>コマンドパレット</li>
+      <li class="letter">さ行</li>
+      <li>しおり</li>
+      <li>自動スクロール</li>
+      <li>書体、行間、余白（すべての本、または一冊だけ）</li>
+      <li>全文検索（一冊、または本棚全体）</li>
+      <li class="letter">た行</li>
+      <li>タブ</li>
+      <li>単語カード（調べた語から）</li>
+      <li>定規（読んでいる行に）</li>
+      <li>テーマ、14 種類</li>
+      <li>統計</li>
+      <li>同期（自分のフォルダーで）</li>
+      <li>読書の目標</li>
+      <li class="letter">は行</li>
+      <li>バックアップ（一つのファイルに）</li>
+      <li>発表モード</li>
+      <li>表示言語、19 言語</li>
+      <li>フォーム</li>
+      <li>ブックリスト</li>
+      <li>本のカタログ（OPDS）と自分の calibre</li>
+      <li class="letter">ま行</li>
+      <li>メモの書き出し（Markdown、HTML、CSV、テキスト）</li>
+      <li class="letter">や行</li>
+      <li>余白の切り取り</li>
+    </ul>
+  </section>
+
+  <section class="build" id="build">
+    <div>
+      <h2>自分でビルドする</h2>
+      <p class="say">すぐに使えるパッケージはまだないため、ソースからビルドします。</p>
+      <p class="say">必要なものは、Linux、<a href="https://github.com/longbridge/nsh">Native Shell（NSH）</a>、Rust、C++20 対応コンパイラー、CMake 3.25 以降、GTK4、SDL3 です。カメラはジェスチャーを使うときだけ必要です。</p>
+      <p class="say">詳しくは <a href="https://github.com/caoshengdong/UltraReader#readme">README</a> をご覧ください。</p>
+    </div>
+    <div>
+      <button class="copy" type="button" data-done="コピーしました" hidden>コピー</button>
+      <pre><code>git clone https://github.com/caoshengdong/UltraReader
+cd UltraReader
+LIBS="$PWD/third_party"
+export LD_LIBRARY_PATH="$LIBS/pdfium/lib:$LIBS/onnxruntime/lib"
+nsh package nsh-app --target linux --icon share/ultrareader.svg
+bin/install</code></pre>
+      <p>あとは <code>ultrareader book.epub</code> で起動するか、アプリの一覧から開きます。</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <img src="../icon.svg" width="38" height="38" alt="">
+  <p>UltraReader は MIT ライセンスの自由ソフトウェアです。</p>
+  <a href="https://github.com/caoshengdong/UltraReader#readme">README</a>
+  <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+  <a href="https://github.com/caoshengdong/pdfium-rs">pdfium-rs：Rust で書かれた PDF エンジン</a>
+</footer>
+<script src="../copy.js" defer></script>
+</body>
+</html>

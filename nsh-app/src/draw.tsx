@@ -240,7 +240,7 @@ export function DrawBar() {
   keymap.bind("mod+z", takeBack);
   return (
     <View class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "box-none" }}>
-      <View testID="draw-bar" class="flex-row items-center gap-3 border border-border bg-background px-3 py-2 shadow-lg">
+      <View testID="draw-bar" class="flex-row items-center gap-3 rounded-xl border border-border bg-popover px-3 py-2 shadow-lg">
         <If when={drawing() === "ink"} else={<Text class="text-xs text-foreground">{t("点一下页面，在那里贴一张便签。按 Esc 取消。")}</Text>}>
           <View class="flex-row items-center gap-1">
             {INK_COLORS.map((color) => (

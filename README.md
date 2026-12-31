@@ -2,9 +2,22 @@
 
 # UltraReader
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 A native reader for e-books and PDFs, designed for sideways laptops, one-page and two-page reading, search, and touch-free navigation. It opens **PDF, EPUB, MOBI / AZW3, FB2, Word (DOCX), ODT, HTML, Markdown, TXT and CBZ / CBT comics**. The interface uses **Native Shell (NSH), TSX, and Omarchy native components**. A Rust nshm module reads the documents and calls the local gesture engine through C++ FFI.
+
+![The library: books being read with their covers and progress, the reading goal, and what was added last](docs/img/en/home.webp)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/en/read-sepia.webp" alt="Two pages of a book on sepia paper"><br>A book on its own paper, up to the sides of the window</td>
+    <td width="50%"><img src="docs/img/en/read-dark.webp" alt="Two pages of a book at night"><br>The same pages at night</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/en/player.webp" alt="The player for reading aloud, with the cover and the text by sentence"><br>Reading aloud, with the text sentence by sentence</td>
+    <td width="50%"><img src="docs/img/en/columns.webp" alt="A two-column PDF with its outline in the sidebar"><br>A two-column PDF with its outline</td>
+  </tr>
+</table>
 
 ## Features
 
@@ -20,8 +33,8 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **The text of a PDF set anew** like an e-book, for small windows.
 - **Text selection and copying**: drag to select, across pages too; double-click for a word. A right click offers what fits the selection.
 - **Bookmarks, highlights and notes**: highlight, underline or strike text through, write on the page by hand, and put sticky notes on it. Everything is listed in the sidebar, for one document or for all, and can be exported as Markdown, HTML, CSV or plain text. The file itself is never changed; a copy of a PDF can be saved with the notes in it.
-- **A shelf** of the books in the folders you choose, with covers, search, sorting, favorites and lists, and **catalogs** (OPDS) to download free books from, or books from your own calibre.
-- **Reading aloud** with the system's voices, the sentence marked and the page turned, with a sleep timer. Pages can also scroll by themselves, and a ruler can mark the line being read.
+- **A library** that opens with the books you are reading, your reading goal and what was added last. At its side are the shelf, all notes, catalogs and your lists. The shelf has the books in the folders you choose, with covers, search, sorting, favorites and lists, and **catalogs** (OPDS) to download free books from, or books from your own calibre.
+- **Reading aloud**, the sentence marked and the page turned, also while you look through the library. The player has the cover, the text sentence by sentence, the chapters, the speed and a sleep timer; press a sentence, or right-click on a page, to go on from there. The voice is the system's, that of an open source program on your own computer (such as [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)), or, with your own key, one of MiniMax, ElevenLabs, Azure, Alibaba Cloud CosyVoice or any service with `/v1/audio/speech`. Sentences are sent to a cloud service only once you choose one, and its key is kept in the system's key store alone. Pages can also scroll by themselves, and a ruler can mark the line being read.
 - **Looking words up** in offline dictionaries (StarDict) or, when you ask for it, on the web. Looked-up words come back as cards to learn.
 - **Reading statistics**: time per day and document, the time left in a chapter and a book, and a daily goal.
 - **Backup and sync**: all records in one file, or merged between computers through a folder that you sync yourself, for example with Syncthing.
@@ -35,6 +48,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Nineteen interface languages**, following the system or chosen in the settings.
 - **Books set your way**: typeface, size, weight, spacing and margins, for all books or for one alone, and Chinese ones in Simplified or Traditional characters.
 - **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
+- **Nothing but the book**: the window takes on the color of its paper, and the toolbar fades when the pointer leaves it. *Themes & layout* (Aa) has the type size, six looks, one page or two, and how pages turn.
 - **Page colors**: original, sepia, night, several others or two of your own, and darker text for pale scans.
 - **Automatic, full-page, page-width, and page-height fitting**, plus zoom and centered full-page layout.
 - **Independent page and window rotation**, including a fully rotated toolbar, thumbnail panel, and camera preview.
@@ -58,7 +72,7 @@ Building requires:
 - GTK4 and SDL3
 - A camera, only if you want gesture navigation
 
-A few features use programs of the system when they are there: reading aloud needs Speech Dispatcher (`spd-say`) with a voice, printing needs CUPS (`lp`), and parting words needs the hyphenation patterns of the book's language (packages such as `hyphen-en`).
+A few features use programs of the system when they are there: reading aloud with the system's voice needs Speech Dispatcher (`spd-say`) with a voice, keeping the key to a cloud voice needs libsecret (`secret-tool`), printing needs CUPS (`lp`), and parting words needs the hyphenation patterns of the book's language (packages such as `hyphen-en`).
 
 ## Build and test
 
@@ -210,6 +224,7 @@ A camera sits in its display and turns with it, so the camera images are turned 
 ## Project layout
 
 ```text
+docs/                             The landing page, for GitHub Pages, and the screenshots
 nsh-app/
   App.tsx                         Application entry, window, and keyboard shortcuts
   App.test.tsx                    Headless and GTK integration tests
@@ -225,6 +240,8 @@ nsh-app/
   src/                            Reader, toolbar, settings, and gesture setup components
     themes.ts                     The palettes of the themes
     i18n.ts, locales/             The interface languages: a table per language
+    voices.ts                     The voices of services and of programs on this computer
+  ext/nsh-omarchy/                The controls, with a softer look
   ext/ultra-reader-native/
     src/lib.rs                    Async Rust nshm interface
     src/books.rs                  E-books behind the interface PDFs have

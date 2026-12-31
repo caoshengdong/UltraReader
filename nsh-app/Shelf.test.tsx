@@ -114,8 +114,7 @@ headless("books are kept together in lists", async () => {
   await app.press("确定书单名称");
   const lists = () => JSON.parse(app.storage().shelf ?? "{}").lists as { name: string; books: string[] }[];
   await app.waitUntil(() => lists()?.length === 1 && lists()[0].books.length === 1);
-  await app.press("书单");
-  await app.press("想读 · 1");
+  await app.press("想读");
   await app.waitFor("text:1 本");
   await app.press("管理书单");
   await app.chooseMenuItem("重命名书单…");

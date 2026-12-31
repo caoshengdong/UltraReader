@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UltraReader: a native PDF and e-book reader for Linux</title>
+  <meta name="description" content="A free, open source reader for PDFs and e-books on Linux. No account, on-device page turning by hand, and reading aloud.">
+  <link rel="canonical" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="x-default" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="en" href="https://caoshengdong.github.io/UltraReader/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://caoshengdong.github.io/UltraReader/zh/">
+  <link rel="alternate" hreflang="ja" href="https://caoshengdong.github.io/UltraReader/ja/">
+  <link rel="alternate" hreflang="es" href="https://caoshengdong.github.io/UltraReader/es/">
+  <link rel="alternate" hreflang="fr" href="https://caoshengdong.github.io/UltraReader/fr/">
+  <link rel="alternate" hreflang="de" href="https://caoshengdong.github.io/UltraReader/de/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="UltraReader: a native PDF and e-book reader for Linux">
+  <meta property="og:description" content="A free, open source reader for PDFs and e-books on Linux. No account, on-device page turning by hand, and reading aloud.">
+  <meta property="og:url" content="https://caoshengdong.github.io/UltraReader/">
+  <meta property="og:image" content="https://caoshengdong.github.io/UltraReader/img/en/card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="open">
+  <nav class="bar">
+    <a class="name" href="./">UltraReader</a>
+    <a href="#paper" class="wide">Reading</a>
+    <a href="#index" class="wide">Index</a>
+    <a href="#build">Build</a>
+    <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+    <details class="tongues">
+      <summary>English</summary>
+      <div>
+        <a href="./" lang="en" hreflang="en" aria-current=page>English</a>
+        <a href="zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+        <a href="ja/" lang="ja" hreflang="ja">日本語</a>
+        <a href="es/" lang="es" hreflang="es">Español</a>
+        <a href="fr/" lang="fr" hreflang="fr">Français</a>
+        <a href="de/" lang="de" hreflang="de">Deutsch</a>
+      </div>
+    </details>
+  </nav>
+  <div class="leaf-place">
+    <svg class="drawn" viewBox="0 0 100 141.42" aria-hidden="true">
+      <circle cx="38.2" cy="79.62" r="61.8" pathLength="1"/>
+      <path class="rule" d="M100 -60V210M-400 141.42H420M38.2 79.62H420M38.2 79.62V210"/>
+    </svg>
+    <div class="leaf">
+      <h1>Open a book, <br>not an account.</h1>
+      <p>UltraReader is a free, open source reader for PDFs and <span class="whole">e-books</span> on Linux. Your library, notes and progress stay on your computer.</p>
+      <div class="go">
+        <a class="button" href="#build">Build it from source</a>
+        <a href="https://github.com/caoshengdong/UltraReader">See the code on GitHub</a>
+      </div>
+    </div>
+  </div>
+  <img class="shot" src="img/en/home.webp" width="1920" height="1280" alt="The library in UltraReader: books being read with their covers and progress, the reading goal, and books added last" fetchpriority="high">
+</header>
+<main>
+  <section class="formats">
+    <ul><li>PDF</li><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>FB2</li><li>DOCX</li><li>ODT</li><li>HTML</li><li>Markdown</li><li>TXT</li><li>CBZ</li><li>CBT</li></ul>
+    <p>Books, papers and comics open in the same window, with the same search, notes, tabs and shortcuts. Books are set into pages by the reader itself.</p>
+  </section>
+
+  <section class="paper" id="paper">
+    <div class="head">
+      <div>
+      <h2>The window becomes the paper.</h2>
+      <p class="say">Open a book and the whole window takes on the color of its page. Move the pointer away and the toolbar fades.</p>
+      </div>
+      <fieldset class="papers">
+        <legend>Try another paper</legend>
+        <label><input type="radio" name="paper" id="white" checked><i style="background:#ffffff"></i>White</label>
+        <label><input type="radio" name="paper" id="sepia"><i style="background:#f6ecd9"></i>Sepia</label>
+        <label><input type="radio" name="paper" id="green"><i style="background:#ddebd6"></i>Green</label>
+        <label><input type="radio" name="paper" id="night"><i style="background:#18191e"></i>Night</label>
+      </fieldset>
+    </div>
+    <div class="stack">
+      <img class="shot s-white" src="img/en/read-original.webp" width="1920" height="1280" loading="lazy" alt="Two pages of an open book in UltraReader, the window in the color of the paper">
+      <img class="shot s-sepia" src="img/en/read-sepia.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-green" src="img/en/read-green.webp" width="1920" height="1280" loading="lazy" alt="">
+      <img class="shot s-night" src="img/en/read-dark.webp" width="1920" height="1280" loading="lazy" alt="">
+    </div>
+  </section>
+
+  <section class="listen">
+    <div>
+      <h2>Close your eyes. It keeps reading.</h2>
+      <p class="say">The sentence being read is marked and the page turns by itself. Press any sentence to go on from there, change the speed, or let a timer stop it.</p>
+      <p class="say">Use the voice of your system, an open source voice running on your own computer, or your own key for MiniMax, ElevenLabs, Azure or CosyVoice. Text goes to a cloud service only if you choose one.</p>
+    </div>
+    <img class="shot" src="img/en/player.webp" width="1920" height="1280" loading="lazy" alt="The player for reading aloud: cover, controls, and the text sentence by sentence">
+  </section>
+
+  <section class="study">
+    <div class="sheet">
+      <h2>For papers, too</h2>
+      <p>What two-column PDFs need, in a reader that does not mind the small print.</p>
+      <div class="columns">
+        <div><h3>1. Column by column</h3><p>A column fills the window. At its end, Space goes on to the next one. Scans work too.</p></div>
+        <div><h3>2. What “Figure 3” means</h3><p>Point at a mention, a citation or a link to see what it leads to, without leaving the page.</p></div>
+        <div><h3>3. Notes that leave the file alone</h3><p>Highlight, underline, write by hand and add sticky notes. The original never changes; save a copy with the notes when you want one.</p></div>
+        <div><h3>4. Two places at once</h3><p>Keep the theorem beside its proof, both from the same document.</p></div>
+        <div><h3>5. Back to the source</h3><p>With a SyncTeX file next to the PDF, a right click opens the line in your LaTeX editor.</p></div>
+        <div><h3>6. Forms and printing</h3><p>Fill in fields on the page and save them as a new PDF. Print a range, on both sides, with or without notes.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hand">
+    <div>
+      <h2>Pinch twice. The page turns.</h2>
+      <p class="say">Hands full of dough, or a laptop on its side? Turn on the camera and pinch the air twice, or take hold of the page and pull it across.</p>
+      <p class="say">The hand is recognized on your computer. Camera images are never uploaded, and the camera stays off until you turn it on.</p>
+    </div>
+    <div class="turn" aria-hidden="true"><b></b><b></b><span class="finger"></span><span class="thumb"></span></div>
+  </section>
+
+  <section class="index" id="index">
+    <h2>Index</h2>
+    <ul>
+      <li class="letter">A</li>
+      <li>Annotations, exported as Markdown, HTML, CSV or text</li>
+      <li>Automatic scrolling</li>
+      <li class="letter">B</li>
+      <li>Backup in one file</li>
+      <li>Bookmarks</li>
+      <li class="letter">C</li>
+      <li>Catalogs (OPDS), and your own calibre</li>
+      <li>Chinese, simplified or traditional</li>
+      <li>Command palette</li>
+      <li class="letter">D</li>
+      <li>Dictionaries, offline (StarDict)</li>
+      <li class="letter">F</li>
+      <li>Fonts, spacing and margins, for all books or one</li>
+      <li>Forms</li>
+      <li class="letter">G</li>
+      <li>Goals for daily reading</li>
+      <li class="letter">H</li>
+      <li>Hyphenation</li>
+      <li class="letter">L</li>
+      <li>Languages of the interface, nineteen</li>
+      <li>Lists of books</li>
+      <li class="letter">M</li>
+      <li>Margins, cropped</li>
+      <li class="letter">O</li>
+      <li>Outline, made from headings if a PDF has none</li>
+      <li class="letter">P</li>
+      <li>Presentation mode</li>
+      <li class="letter">R</li>
+      <li>Rotation of the page or the whole window</li>
+      <li>Ruler for the line being read</li>
+      <li class="letter">S</li>
+      <li>Search in one book or all of them</li>
+      <li>Statistics</li>
+      <li>Sync through a folder of your own</li>
+      <li class="letter">T</li>
+      <li>Tabs</li>
+      <li>Themes, fourteen</li>
+      <li class="letter">W</li>
+      <li>Word cards, from what you looked up</li>
+    </ul>
+  </section>
+
+  <section class="build" id="build">
+    <div>
+      <h2>Build it yourself</h2>
+      <p class="say">There is no ready-made package yet, so you build UltraReader from source.</p>
+      <p class="say">You need Linux, <a href="https://github.com/longbridge/nsh">Native Shell (NSH)</a>, Rust, a C++20 compiler, CMake 3.25 or newer, GTK4 and SDL3. A camera is only for gestures.</p>
+      <p class="say">The <a href="https://github.com/caoshengdong/UltraReader#readme">README</a> has the details, the tests and all shortcuts.</p>
+    </div>
+    <div>
+      <button class="copy" type="button" data-done="Copied" hidden>Copy</button>
+      <pre><code>git clone https://github.com/caoshengdong/UltraReader
+cd UltraReader
+LIBS="$PWD/third_party"
+export LD_LIBRARY_PATH="$LIBS/pdfium/lib:$LIBS/onnxruntime/lib"
+nsh package nsh-app --target linux --icon share/ultrareader.svg
+bin/install</code></pre>
+      <p>Then start it with <code>ultrareader book.epub</code>, or from your application launcher.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <img src="icon.svg" width="38" height="38" alt="">
+  <p>UltraReader is free software under the MIT license.</p>
+  <a href="https://github.com/caoshengdong/UltraReader#readme">README</a>
+  <a href="https://github.com/caoshengdong/UltraReader">GitHub</a>
+  <a href="https://github.com/caoshengdong/pdfium-rs">pdfium-rs, the PDF engine in Rust</a>
+</footer>
+<script src="copy.js" defer></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ mod print;
 mod shelf;
 mod source;
 mod speech;
+mod voices;
 mod sync;
 mod words;
 
@@ -969,6 +970,43 @@ impl Speech {
     /// Ends what is being said.
     pub async fn stop() -> Result<(), String> {
         blocking(speech::stop).await.map_err(|error| error.to_string())
+    }
+
+    /// Where a sentence that a service said before is kept, or an empty text.
+    pub async fn kept(name: String) -> Result<String, String> {
+        let folder = voices::folder()?;
+        blocking(move || voices::kept(&folder, &name)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Keeps what a service said, given in base64, and answers where.
+    pub async fn keep(name: String, sound: String) -> Result<String, String> {
+        let folder = voices::folder()?;
+        blocking(move || {
+            let sound = STANDARD.decode(sound).map_err(|error| error.to_string())?;
+            voices::keep(&folder, &name, &sound)
+        }).await.map_err(|error| error.to_string())?
+    }
+
+    /// How many bytes of it are kept.
+    pub async fn kept_size() -> Result<f64, String> {
+        let folder = voices::folder()?;
+        blocking(move || voices::kept_size(&folder) as f64).await.map_err(|error| error.to_string())
+    }
+
+    /// Lets go of it all.
+    pub async fn forget_kept() -> Result<(), String> {
+        let folder = voices::folder()?;
+        blocking(move || voices::forget_kept(&folder)).await.map_err(|error| error.to_string())?
+    }
+
+    /// The key to a service, from the key store of the system, or an empty text.
+    pub async fn key(service: String) -> Result<String, String> {
+        blocking(move || voices::key(&service)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Keeps the key to a service there. An empty one is taken out of it.
+    pub async fn set_key(service: String, key: String) -> Result<(), String> {
+        blocking(move || voices::set_key(&service, &key)).await.map_err(|error| error.to_string())?
     }
 }
 

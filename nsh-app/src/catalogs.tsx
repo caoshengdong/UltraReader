@@ -2,8 +2,9 @@ import { t } from "./i18n";
 import { keepRecord } from "./keep";
 import { batch, Image, List, signal, Storage, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
-import { Button, Caption, Dialog, IconButton, Input, ListItem, Title, toast } from "nsh-omarchy";
+import { Button, Caption, Dialog, IconButton, Input, ListItem, toast } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
+import { base64 } from "./voices";
 import { errorText, openKnown } from "./store";
 
 const STORAGE_KEY = "catalogs";
@@ -163,15 +164,6 @@ function best(entry: Entry) {
   return null;
 }
 
-/** As base64, piece by piece: a book is too long for one call. */
-function base64(bytes: Uint8Array) {
-  const PIECE = 0x6000;
-  const parts: string[] = [];
-  for (let at = 0; at < bytes.length; at += PIECE)
-    parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + PIECE))));
-  return parts.join("");
-}
-
 /** Fetches a book into the reader's folder and puts it on the shelf. */
 async function download(entry: Entry, { onKept, onOpen }: Shelving) {
   const file = best(entry);
@@ -240,7 +232,7 @@ function AddCatalog() {
 
 function Sources() {
   return (
-    <View class="px-4 gap-1">
+    <View class="gap-1" style={{ paddingLeft: 23, paddingRight: 24 }}>
       {saved().sources.map((it) => (
         <View class="flex-row items-center gap-2">
           <ListItem class="flex-1" style={{ height: 52 }} accessibilityLabel={t("打开书库 {0}", it.name)} onPress={() => enter(it)}>
@@ -288,9 +280,9 @@ export function Catalogs(props: Shelving) {
   const page = () => trail().at(-1);
   return (
     <View testID="catalogs" class="flex-1 self-stretch" style={{ minHeight: 0 }}>
-      <View class="flex-row items-center gap-3 px-6 pt-5 pb-3">
-        <IconButton class="self-center" style={{ marginLeft: -8 }} icon="chevron-left" label={source() ? t("上一页") : t("返回书架")} onPress={() => source() ? back() : catalogsOpen.set(false)} />
-        <Title>{source()?.name ?? t("书库")}</Title>
+      <View class="flex-row items-center gap-3 px-8 pb-6">
+        <If when={source() !== null}><IconButton class="self-center" style={{ marginLeft: -8 }} icon="chevron-left" label={t("上一页")} onPress={back} /></If>
+        <Text class="font-bold text-foreground" style={{ fontSize: 28, lineHeight: 36, numberOfLines: 1 }}>{source()?.name ?? t("书库")}</Text>
         <View class="flex-1" style={{ minWidth: 0 }}><Caption>{trail().length > 1 ? page()?.title ?? "" : ""}</Caption></View>
         <If when={source() !== null && searchTemplate() !== ""}>
           <View style={{ width: 240 }}>
@@ -300,18 +292,18 @@ export function Catalogs(props: Shelving) {
       </View>
       <If when={source() === null}><Sources /></If>
       <If when={failure() !== ""}>
-        <View class="px-6 py-4 gap-2"><Text class="text-sm text-foreground">{t("打不开书库")}</Text><Caption>{failure()}</Caption></View>
+        <View class="px-8 py-4 gap-2"><Text class="text-sm text-foreground">{t("打不开书库")}</Text><Caption>{failure()}</Caption></View>
       </If>
       <If when={source() !== null && (page()?.entries.length ?? 0) > 0}>
         <List
-          each={page()?.entries ?? []} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={84} contentClass="px-6 pb-3"
+          each={page()?.entries ?? []} style={{ flex: 1, minHeight: 0 }} estimatedItemSize={84} contentClass="px-8 pb-3"
           keyExtractor={(entry, index) => `${trail().length}:${index}:${entry.title}`}
         >
           {(entry) => <EntryRow entry={entry} shelving={props} />}
         </List>
       </If>
       <If when={source() !== null}>
-        <View class="flex-row items-center justify-center gap-3 px-6 py-2" style={{ minHeight: 44 }}>
+        <View class="flex-row items-center justify-center gap-3 px-8 py-2" style={{ minHeight: 44 }}>
           <If when={loading()}><Caption>{t("正在读取书库…")}</Caption></If>
           <If when={!loading() && failure() === "" && page()?.entries.length === 0}><Caption>{t("没有结果")}</Caption></If>
           <If when={!loading() && (page()?.next ?? "") !== ""}>

@@ -153,6 +153,10 @@ export type SidebarTab = "pages" | "outline" | "notes" | "search";
 export type GestureKind = "pinch" | "drag" | "scroll" | "hold" | "point" | "zoom";
 
 /** The paper of a page before it is drawn. */
+/** The color of the text on each paper. */
+export const PAPER_INK: Record<Exclude<PageColors, "own">, string> = {
+  original: "#18181a", sepia: "#43362a", green: "#26362a", gray: "#2a2c32", dark: "#d6d8dc", black: "#bcbdc2",
+};
 export const PAPER: Record<Exclude<PageColors, "own">, string> = {
   original: "#ffffff", sepia: "#f6ecd9", green: "#ddebd6", gray: "#e2e3e6", dark: "#18191e", black: "#000000",
 };

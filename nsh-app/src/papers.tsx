@@ -2,16 +2,16 @@ import { t, tr } from "./i18n";
 import { signal, Text, View } from "nsh";
 import { Caption, Input } from "nsh-omarchy";
 import { ownColors, pageColors, setOwnColors, setPageColors } from "./store";
-import { PAPER } from "./types";
+import { PAPER, PAPER_INK } from "./types";
 import type { OwnColors, PageColors } from "./types";
 
-const PAPERS: { colors: Exclude<PageColors, "own">; name: string; ink: string }[] = [
-  { colors: "original", name: tr("原色"), ink: "#18181a" },
-  { colors: "sepia", name: tr("纸色"), ink: "#43362a" },
-  { colors: "green", name: tr("淡绿"), ink: "#26362a" },
-  { colors: "gray", name: tr("浅灰"), ink: "#2a2c32" },
-  { colors: "dark", name: tr("夜间"), ink: "#d6d8dc" },
-  { colors: "black", name: tr("纯黑"), ink: "#bcbdc2" },
+const PAPERS: { colors: Exclude<PageColors, "own">; name: string }[] = [
+  { colors: "original", name: tr("原色") },
+  { colors: "sepia", name: tr("纸色") },
+  { colors: "green", name: tr("淡绿") },
+  { colors: "gray", name: tr("浅灰") },
+  { colors: "dark", name: tr("夜间") },
+  { colors: "black", name: tr("纯黑") },
 ];
 
 function Paper(props: { colors: PageColors; name: string; paper: string; ink: string }) {
@@ -22,7 +22,7 @@ function Paper(props: { colors: PageColors; name: string; paper: string; ink: st
       style={{ width: 66 }} onPress={() => setPageColors(props.colors)}
     >
       <View
-        class={`items-center justify-center border ${chosen() ? "border-primary" : "border-border hover:border-muted-foreground"}`}
+        class={`items-center justify-center rounded-full border ${chosen() ? "border-primary" : "border-border hover:border-muted-foreground"}`}
         style={{ width: 44, height: 44, borderWidth: chosen() ? 2 : 1, backgroundColor: props.paper }}
       >
         <Text class="text-base font-semibold" style={{ color: props.ink }}>{t("文")}</Text>
@@ -75,7 +75,7 @@ export function PagePapers() {
   return (
     <View class="gap-3">
       <View class="flex-row flex-wrap" style={{ columnGap: 8, rowGap: 10 }}>
-        {PAPERS.map((item) => <Paper colors={item.colors} name={t(item.name)} paper={PAPER[item.colors]} ink={item.ink} />)}
+        {PAPERS.map((item) => <Paper colors={item.colors} name={t(item.name)} paper={PAPER[item.colors]} ink={PAPER_INK[item.colors]} />)}
         <Paper colors="own" name={t("自选")} paper={ownColors().paper} ink={ownColors().ink} />
       </View>
       <If when={pageColors() === "own"}>

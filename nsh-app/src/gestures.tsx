@@ -323,7 +323,7 @@ export function GestureHud() {
     <If when={gestureEnabled()}>
       <View
         testID="gesture-hud"
-        class="absolute flex-row items-center gap-3 border border-border bg-background px-3 py-2"
+        class="absolute flex-row items-center gap-3 rounded-xl border border-border bg-popover px-3 py-2"
         style={{ pointerEvents: "none", right: 16, bottom: 16, opacity: handVisible() || feedback() ? 0.96 : 0.75 }}
       >
         <If when={handVisible()}>

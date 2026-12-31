@@ -4,8 +4,8 @@ UltraReader uses these projects and models:
 
 - Starter files from the Omarchy app templates (Omacut, Monologue, and other Omarchy apps), Copyright (c) David Heinemeier Hansson, MIT license.
 - [Native Shell (NSH)](https://github.com/longbridge/nsh), Apache-2.0 license, native TSX/Rust UI framework.
-- [nsh-omarchy](https://github.com/huacnlee/nsh-omarchy), Omarchy native components and live system theme.
-- The hand icon in `nsh-app/src/icons.tsx` is from [Lucide](https://github.com/lucide-icons/lucide), Copyright (c) Lucide Contributors, ISC license.
+- The controls in `nsh-app/ext/nsh-omarchy` are [nsh-omarchy](https://github.com/native-shell/nsh-omarchy) with another look, Copyright (c) 2026 Jason Lee, MIT license (its text is beside them).
+- The hand and some other icons in `nsh-app/src/icons.tsx` are from [Lucide](https://github.com/lucide-icons/lucide), Copyright (c) Lucide Contributors, ISC license.
 - The colors of the named themes in `nsh-app/src/themes.ts` are those their projects publish: [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme), [One Dark](https://github.com/atom/one-dark-syntax), [Nord](https://www.nordtheme.com), [Dracula](https://draculatheme.com), [Catppuccin](https://catppuccin.com), [Gruvbox](https://github.com/morhetz/gruvbox), [Rosé Pine](https://rosepinetheme.com) and [Solarized](https://ethanschoonover.com/solarized/), all under the MIT license.
 - [SDL3](https://github.com/libsdl-org/SDL), zlib license, supplied by the host system.
 - [PDFium](https://pdfium.googlesource.com/pdfium/), distributed through [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries). See `third_party/pdfium/LICENSE` and `third_party/pdfium/licenses/`.
@@ -14,4 +14,5 @@ UltraReader uses these projects and models:
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), v1.23.2, MIT license. See `third_party/onnxruntime/LICENSE` and `ThirdPartyNotices.txt`.
 - MediaPipe palm detection and 21-point hand landmark ONNX models, obtained from [RealtimeONNXHandtracking](https://github.com/betodamian/RealtimeONNXHandtracking), which credits [PINTO_model_zoo](https://github.com/PINTO0309/PINTO_model_zoo/tree/main/098_palm_detection/onnx) and [hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx).
 - `keypoint_classifier.onnx` and its labels from [PINTO0309/hand-gesture-recognition-using-onnx](https://github.com/PINTO0309/hand-gesture-recognition-using-onnx), Apache-2.0 license, used to classify open palm, closed fist and pointing gestures. See `third_party/models/LICENSE`.
+- The landing page in `docs/` uses renamed Latin subsets of Libre Baskerville, Lora and Josefin Sans, SIL Open Font License 1.1. See `docs/fonts/LICENSE.txt`.
 - `tests/data/hand.rgb` is a resized RGB conversion of the demonstration image in RealtimeONNXHandtracking, used only as a model test fixture.

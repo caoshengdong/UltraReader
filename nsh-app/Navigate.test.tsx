@@ -58,7 +58,7 @@ headless("chapters are walked through, and the status line tells what is left", 
   await app.waitUntil(() => page() > second);
   await app.keyboard.press("mod+pageup");
   await app.waitUntil(() => page() === second);
-  expect(app.texts().some((text) => /^\d+%$/.test(text))).toBe(true);
+  expect(app.texts().some((text) => /^\d+ \/ 6 · \d+%$/.test(text))).toBe(true);
   // The line can be put away, and the choice is kept.
   await app.keyboard.press("mod+k");
   await app.type("命令面板", "状态栏");

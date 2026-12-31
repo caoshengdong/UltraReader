@@ -125,7 +125,7 @@ export function LinkPreview(props: {
   return (
     <If when={shown() !== null}>
       <View
-        testID="link-preview" class="absolute overflow-hidden border border-border bg-background shadow-lg"
+        testID="link-preview" class="absolute overflow-hidden rounded-xl border border-border bg-popover shadow-lg"
         style={{ ...place(), pointerEvents: "none" }}
       >
         <If when={target() >= 0} else={
@@ -138,7 +138,7 @@ export function LinkPreview(props: {
             pixelRatio={props.pixelRatio()} colors={props.colors()} version={pageVersion()}
             style={{ position: "absolute", left: 0, top: top(), width: place().width, height: height(), backgroundColor: props.paper() }}
           />
-          <View class="absolute border border-border bg-background px-2 py-1" style={{ right: 6, bottom: 6 }}>
+          <View class="absolute rounded-md border border-border bg-popover px-2 py-1" style={{ right: 6, bottom: 6 }}>
             <Caption>{t("第 {0} 页", target() + 1)}</Caption>
           </View>
         </If>

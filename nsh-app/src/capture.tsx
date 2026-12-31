@@ -79,7 +79,7 @@ export async function finishCapture() {
 export function CapturePrompt() {
   return (
     <View testID="capture-prompt" class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "none" }}>
-      <View class="border border-border bg-background px-3 py-2 shadow-md">
+      <View class="rounded-xl border border-border bg-popover px-3 py-2 shadow-md">
         <Text class="text-xs text-foreground">{t("在页面上拖出一块区域，松开后复制成图片。按 Esc 取消。")}</Text>
       </View>
     </View>

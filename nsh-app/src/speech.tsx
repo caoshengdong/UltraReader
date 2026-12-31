@@ -1,30 +1,29 @@
 import { t } from "./i18n";
-import { computed, effect, keymap, signal, Storage, Text, View } from "nsh";
-import { Menu } from "nsh/desktop";
-import { Button, Select, toast } from "nsh-omarchy";
+import { computed, signal, Storage } from "nsh";
+import { toast } from "nsh-omarchy";
 import { Pdf, Speech } from "ultra-reader-native";
-import { chapterAt } from "./chapters";
-import { GlyphButton } from "./icons";
+import { chapterAt, chapters } from "./chapters";
+import { loadVoices, prepare, sayWithService, setServiceRate, source, stopService } from "./voices";
 import { afterLeaving, afterLayout, autoRead, currentPage, currentSpread, documentId, errorText, goToPage, pages, revealSoon, selection, showPart, speech } from "./store";
 import type { PageRect } from "./types";
 
 const STORAGE_KEY = "speech";
-export const RATES = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5];
+export const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 /** Minutes, or the end of the chapter. */
-const SLEEP = ["off", "15", "30", "45", "60", "chapter"] as const;
-type Sleep = typeof SLEEP[number];
+export const SLEEP = ["off", "15", "30", "45", "60", "chapter"] as const;
+export type Sleep = typeof SLEEP[number];
 
 interface Sentence { text: string; rects: PageRect[] }
-interface Voice { name: string; language: string }
+export interface Voice { name: string; language: string }
 
 /** What is being said: a page from 0 and the place among its sentences. */
-const said = signal({ page: 0, index: 0 });
-const sentences = signal<Sentence[]>([]);
-const rate = signal(1);
+export const said = signal({ page: 0, index: 0 });
+export const sentences = signal<Sentence[]>([]);
+export const rate = signal(1);
 /** The reader's own voices, by language. Other languages are said by the first good one. */
-const chosenVoices = signal<Record<string, string>>({});
-const voices = signal<Voice[]>([]);
-const sleep = signal<Sleep>("off");
+export const chosenVoices = signal<Record<string, string>>({});
+export const voices = signal<Voice[]>([]);
+export const sleep = signal<Sleep>("off");
 let sleepAt = 0;
 let sleepChapter = -1;
 /** Counts what was started: an answer to something earlier is not listened to. */
@@ -61,7 +60,7 @@ export function languageOf(text: string, otherwise = "en") {
 }
 
 /** Speech Dispatcher says `cmn` for Mandarin. */
-const speaks = (voice: Voice, language: string) => {
+export const speaks = (voice: Voice, language: string) => {
   const [own] = voice.language.toLowerCase().split("-");
   return own === language || (language === "zh" && (own === "cmn" || own === "yue"));
 };
@@ -75,28 +74,40 @@ export function voiceFor(language: string, all: Voice[], chosen: Record<string, 
 }
 
 /** The language of most of the page: a single sentence in Latin letters says little about it. */
-const pageLanguage = computed(() => languageOf(sentences().map(({ text }) => text).join(" ").slice(0, 4000)));
-const saidLanguage = () => {
-  const text = sentences()[said().index]?.text ?? "";
-  return languageOf(text, /[\u0370-\uffff]/.test(text) || !(pageLanguage() in WORDS) ? "en" : pageLanguage());
-};
+export const pageLanguage = computed(() => languageOf(sentences().map(({ text }) => text).join(" ").slice(0, 4000)));
+export const saidLanguage = () => languageAt(said().index);
 
 async function sentencesOf(page: number): Promise<Sentence[]> {
   return JSON.parse(await Pdf.sentences(page)) as Sentence[];
 }
+
+/** Ends what is being said, whoever says it. */
+function silence() {
+  stopService();
+  return Speech.stop().catch(() => undefined);
+}
+
+/** The language of a sentence among those of its page. */
+function languageAt(index: number) {
+  const text = sentences()[index]?.text ?? "";
+  return languageOf(text, /[\u0370-\uffff]/.test(text) || !(pageLanguage() in WORDS) ? "en" : pageLanguage());
+}
+
+/** How many sentences are asked for before they are due. */
+const AHEAD = 3;
 
 export function stopSpeech() {
   ++turn;
   speech.set("off");
   sleep.set("off");
   sentences.set([]);
-  void Speech.stop().catch(() => undefined);
+  silence();
 }
 
-function pauseSpeech() {
+export function pauseSpeech() {
   ++turn;
   speech.set("paused");
-  void Speech.stop().catch(() => undefined);
+  silence();
 }
 
 function showSaid() {
@@ -149,7 +160,10 @@ async function play() {
     showSaid();
     const language = saidLanguage();
     try {
-      const whole = await Speech.speak(sentences()[index].text, voiceFor(language, voices(), chosenVoices()), language, rate());
+      const { text } = sentences()[index];
+      const saying = source() === "system" ? Speech.speak(text, voiceFor(language, voices(), chosenVoices()), language, rate()) : sayWithService(text, language, rate());
+      prepare(sentences().slice(index + 1, index + 1 + AHEAD).map((next, after) => ({ text: next.text, language: languageAt(index + 1 + after) })));
+      const whole = await saying;
       failed = "";
       // Something else ended it: the reader goes on when asked to.
       if (!whole && mine === turn) {
@@ -161,8 +175,13 @@ async function play() {
         return;
       // A single sentence that a voice cannot say is passed over.
       const message = errorText(error);
-      if (failed !== "" || message.includes("missing:")) {
-        stopSpeech();
+      // A service that refuses one sentence refuses the next one as well, and may ask money for it.
+      if (failed !== "" || message.includes("missing:") || source() !== "system") {
+        // With a service the player stays: another voice or key may do.
+        if (source() === "system")
+          stopSpeech();
+        else
+          pauseSpeech();
         toast({
           id: "speech", title: t("无法朗读"), kind: "error",
           description: message.includes("missing:") ? t("请先安装 Speech Dispatcher（spd-say）和一个语音引擎。") : message,
@@ -217,7 +236,7 @@ afterLayout.push(() => {
     return;
   const playing = speech() === "playing";
   const mine = ++turn;
-  void Speech.stop().catch(() => undefined).then(() => {
+  void silence().then(() => {
     if (mine !== turn)
       return;
     if (playing)
@@ -238,10 +257,10 @@ export function toggleSpeech() {
 }
 
 /** One sentence on or back. */
-async function step(delta: 1 | -1) {
+export async function step(delta: 1 | -1) {
   const playing = speech() === "playing";
   const mine = ++turn;
-  await Speech.stop().catch(() => undefined);
+  await silence();
   const { page, index } = said();
   if (index + delta >= 0 && (index + delta < sentences().length || delta === 1)) {
     said.set({ page, index: index + delta });
@@ -266,21 +285,23 @@ async function step(delta: 1 | -1) {
     void play();
 }
 
-function setSleep(value: Sleep) {
+export function setSleep(value: Sleep) {
   sleep.set(value);
   sleepAt = Date.now() + Number(value) * 60_000;
   sleepChapter = chapterAt(said().page);
 }
 
-function save() {
+export function save() {
   void Storage.setItem(STORAGE_KEY, JSON.stringify({ rate: rate(), voices: chosenVoices() })).catch(() => undefined);
 }
 
 export async function loadSpeech() {
+  await loadVoices();
   try {
     const saved = JSON.parse(await Storage.getItem(STORAGE_KEY) ?? "{}");
-    if (RATES.includes(saved?.rate))
-      rate.set(saved.rate);
+    // One that was offered before becomes the nearest there is.
+    if (typeof saved?.rate === "number" && Number.isFinite(saved.rate))
+      rate.set(RATES.reduce((best, one) => Math.abs(one - saved.rate) < Math.abs(best - saved.rate) ? one : best));
     if (typeof saved?.voices === "object" && saved.voices !== null)
       chosenVoices.set(Object.fromEntries(Object.entries(saved.voices).filter(([, name]) => typeof name === "string")) as Record<string, string>);
   } catch {
@@ -288,56 +309,63 @@ export async function loadSpeech() {
   }
 }
 
+/** Reads on from another place: a page from 0 and one of its sentences. */
+export async function listenAt(page: number, index = 0) {
+  const mine = ++turn;
+  await silence();
+  let [at, found] = [page, await sentencesOf(page).catch((): Sentence[] => [])];
+  while (found.length === 0 && at + 1 < pages().length && mine === turn)
+    found = await sentencesOf(++at).catch(() => []);
+  if (mine !== turn || found.length === 0)
+    return;
+  sentences.set(found);
+  said.set({ page: at, index: Math.min(index, found.length - 1) });
+  await play();
+}
+
+/** Reads on from the sentence at a point of a page, if there is one. */
+export async function listenFrom(page: number, at: { x: number; y: number }) {
+  const found = await sentencesOf(page).catch((): Sentence[] => []);
+  const index = found.findIndex(({ rects }) => rects.some((rect) =>
+    at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height));
+  if (index < 0)
+    return false;
+  if (speech() === "off") {
+    autoRead.set("off");
+    if (voices().length === 0)
+      await Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[])).catch(() => undefined);
+  }
+  selection.set(null);
+  void listenAt(page, index);
+  return true;
+}
+
+/** To the start of the chapter, or of the one before or after it. */
+export function listenToChapter(delta: 1 | -1) {
+  const here = chapterAt(said().page);
+  const start = chapters()[here]?.page ?? 0;
+  // As a player does: back is first to where this one starts.
+  const next = delta < 0 && (said().page > start || said().index > 2) ? start : chapters()[here + delta]?.page;
+  if (next !== undefined)
+    void listenAt(next);
+}
+
+export function setRate(value: number) {
+  rate.set(value);
+  if (source() === "system")
+    restart();
+  else {
+    save();
+    // What is being said goes on at the new pace.
+    setServiceRate(value);
+  }
+}
+
 /** What changed is heard at once. */
-function restart() {
+export function restart() {
   save();
   if (speech() === "playing")
-    void Speech.stop().catch(() => undefined).then(play);
+    void silence().then(play);
 }
 
-const sleepName = (value: Sleep) => value === "off" ? t("不定时") : value === "chapter" ? t("读完本章") : t("{0} 分钟", value);
-
-/** The controls, below the pages while the document is read aloud. */
-export function SpeechBar() {
-  const playing = () => speech() === "playing";
-  const language = computed(() => sentences().length > 0 ? saidLanguage() : pageLanguage());
-  const own = () => voices().filter((voice) => speaks(voice, language()));
-  keymap.bind("space", toggleSpeech);
-  keymap.bind("alt+down", () => void step(1));
-  keymap.bind("alt+up", () => void step(-1));
-  return (
-    <View testID="speech-bar" class="flex-row items-center gap-2 border-t border-border bg-background px-3" style={{ height: 40 }}>
-      <GlyphButton name="back" label={t("上一句")} onPress={() => void step(-1)} />
-      <GlyphButton name={playing() ? "pause" : "play"} label={playing() ? t("暂停朗读") : t("继续朗读")} onPress={toggleSpeech} />
-      <GlyphButton name="forward" label={t("下一句")} onPress={() => void step(1)} />
-      <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1, minWidth: 0 }}>{sentences()[said().index]?.text ?? ""}</Text>
-      <If when={own().length > 1}>
-        <View style={{ width: 170 }}>
-          <Select
-            size="small" searchable={own().length > 12} accessibilityLabel={t("朗读的声音")} value={voiceFor(language(), voices(), chosenVoices())}
-            items={own().map(({ name }) => ({ value: name, label: name })).filter((item, index, all) => all.findIndex(({ value }) => value === item.value) === index)}
-            onChange={({ value }) => {
-              chosenVoices.update((chosen) => ({ ...chosen, [language()]: value }));
-              restart();
-            }}
-          />
-        </View>
-      </If>
-      <Button class="self-center"
-        size="small" variant="ghost" label={`${rate()}×`} accessibilityLabel={`${t("朗读速度")}：${rate()}×`}
-        onPress={() => void Menu.popup(RATES.map((value) => ({
-          label: `${value}×`, checked: value === rate(),
-          onSelect: () => {
-            rate.set(value);
-            restart();
-          },
-        })))}
-      />
-      <Button class="self-center"
-        size="small" variant="ghost" label={sleepName(sleep())} accessibilityLabel={`${t("定时停止")}：${sleepName(sleep())}`}
-        onPress={() => void Menu.popup(SLEEP.map((value) => ({ label: sleepName(value), checked: value === sleep(), onSelect: () => setSleep(value) })))}
-      />
-      <GlyphButton name="close" label={t("停止朗读")} onPress={stopSpeech} />
-    </View>
-  );
-}
+export const sleepName = (value: Sleep) => value === "off" ? t("不定时") : value === "chapter" ? t("读完本章") : t("{0} 分钟", value);

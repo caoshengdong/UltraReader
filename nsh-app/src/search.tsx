@@ -181,7 +181,7 @@ export function SearchBar() {
     <If when={searchOpen()}>
       <View
         testID="search-bar"
-        class="absolute flex-row items-center gap-1 border border-border bg-background px-2 py-2 shadow-md"
+        class="absolute flex-row items-center gap-1 rounded-xl border border-border bg-popover px-2 py-2 shadow-md"
         style={{ top: 12, right: 16 }}
       >
         <Input

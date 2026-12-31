@@ -90,7 +90,7 @@ export function MarkPrompt() {
   const known = () => Object.entries(marks[documentId()] ?? {}).sort(([a], [b]) => a.localeCompare(b));
   return (
     <View class="absolute items-center" style={{ left: 0, right: 0, bottom: 24, pointerEvents: "none" }}>
-      <View testID="mark-prompt" class="flex-row items-center gap-3 border border-border bg-background px-4 py-2 shadow-lg">
+      <View testID="mark-prompt" class="flex-row items-center gap-3 rounded-xl border border-border bg-popover px-4 py-2 shadow-lg">
         <Text class="text-sm text-foreground">{marking() === "set" ? t("按一个字母，记下现在的位置") : t("按一个字母，回到记下的位置")}</Text>
         {marking() === "go" ? known().slice(0, 12).map(([letter, { page }]) => (
           <View class="flex-row items-center gap-1"><Shortcut keys={letter} /><Text class="text-xs text-muted-foreground">{`${page}`}</Text></View>

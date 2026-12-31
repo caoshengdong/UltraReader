@@ -54,8 +54,8 @@ export const THEMES: Palette[] = [
   palette("solarized-light", "Solarized Light", "light", "fdf6e3 eee8d5 e6dfc8 586e75 7b8b8f 073642 268bd2 fdf6e3 e4dcc4 d9d1b8 dc322f b58900 859900"),
 ];
 
-/** The component set draws square controls, whatever the theme says: what the app draws itself stays with them. */
-const RADIUS = "0rem";
+/** The corners of `rounded-*` in what the app draws itself, round as those of its controls. */
+const RADIUS = "0.5rem";
 
 /** A palette as the tokens that classes and the component set name. */
 function tokens(p: Palette): Record<string, string> {
@@ -77,7 +77,51 @@ export const themeChoice = signal("system");
 
 const find = (id: string) => THEMES.find((theme) => theme.id === id);
 
+/** A color between two, `share` of the way to the second. */
+function mix(from: string, to: string, share: number) {
+  const part = (color: string, at: number) => parseInt(color.slice(at, at + 2), 16);
+  return `#${[1, 3, 5].map((at) => Math.round(part(from, at) + (part(to, at) - part(from, at)) * share).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** A palette on the paper of a book: what is around the page is made of its two colors. */
+export function onPaper(base: Palette, paper: string, ink: string): Palette {
+  return {
+    ...base, background: paper, surface: mix(paper, ink, 0.04), inset: mix(paper, ink, 0.07), foreground: ink, bright: ink,
+    secondary: mix(paper, ink, 0.62), selection: mix(paper, ink, 0.09), border: mix(paper, ink, 0.12),
+  };
+}
+
+interface Ground {
+  paper: string;
+  ink: string;
+  /** The paper is white because the book has no other: a dark window stays as it is. */
+  plain: boolean;
+}
+
+/** The paper the window takes on while a book is read. */
+let ground: Ground | null = null;
+
+export function setGround(next: Ground | null) {
+  if (next?.paper === ground?.paper && next?.ink === ground?.ink && next?.plain === ground?.plain)
+    return;
+  ground = next;
+  apply(themeChoice());
+}
+
+/** Whether a color is a dark one. */
+export const isDark = (color: string) => [1, 3, 5].reduce((sum, at, index) => sum + parseInt(color.slice(at, at + 2), 16) * [0.3, 0.59, 0.11][index], 0) < 110;
+
 function apply(choice: string) {
+  if (ground && !ground.plain) {
+    const mode = isDark(ground.paper) ? "dark" : "light";
+    const own = find(choice);
+    const base = own?.mode === mode ? own : THEMES[mode === "light" ? 0 : 1];
+    Omarchy.stopFollowing();
+    const colors = tokens(onPaper(base, ground.paper, ground.ink));
+    setTheme({ cssVars: { theme: { radius: RADIUS }, light: colors, dark: colors } });
+    setColorScheme(mode);
+    return;
+  }
   if (choice === "omarchy") {
     setTheme(null);
     Omarchy.followSystem();
@@ -85,7 +129,8 @@ function apply(choice: string) {
   }
   Omarchy.stopFollowing();
   const one = find(choice);
-  const light = tokens(one ?? THEMES[0]);
+  const usual = one ?? THEMES[0];
+  const light = tokens(ground && usual.mode === "light" ? onPaper(usual, ground.paper, ground.ink) : usual);
   const dark = tokens(one ?? THEMES[1]);
   setTheme({ cssVars: { theme: { radius: RADIUS }, light, dark } });
   setColorScheme(one?.mode ?? "system");

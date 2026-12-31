@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { computed, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh-omarchy";
+import { Input } from "nsh-omarchy";
 import { library } from "./library";
 import { allNotes, findNotes, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES, HIGHLIGHT_PAINT, nameOf } from "./notes";
 import type { HighlightColor } from "./notes";
@@ -37,21 +37,20 @@ export function AllNotes(props: { onOpen: () => void }) {
   const rows = computed(() => noteRows(words(), colors()));
   return (
     <View testID="all-notes" class="flex-1" style={{ minHeight: 0 }}>
-      <View class="flex-row items-center gap-3 px-6 pb-2">
+      <Text class="px-8 pb-6 font-bold text-foreground" style={{ fontSize: 28, lineHeight: 36 }}>{t("全部笔记")}</Text>
+      <View class="flex-row items-center gap-3 px-8 pb-3">
         <View style={{ width: 240 }}>
           <Input placeholder={t("筛选笔记")} accessibilityLabel={t("筛选全部笔记")} value={words()} onChange={({ value }) => words.set(value)} />
         </View>
         {HIGHLIGHT_COLORS.map((color) => (
           <View
             role="button" accessibilityLabel={t(HIGHLIGHT_NAMES[color])} accessibilityState={{ selected: colors().includes(color) }}
-            class={`items-center justify-center border ${colors().includes(color) ? "border-foreground" : "border-transparent"}`} style={{ width: 24, height: 24 }}
+            class={`items-center justify-center rounded-full border ${colors().includes(color) ? "border-foreground" : "border-transparent"}`} style={{ width: 24, height: 24 }}
             onPress={() => colors.set(colors().includes(color) ? colors().filter((other) => other !== color) : [...colors(), color])}
           >
-            <View style={{ width: 14, height: 14, backgroundColor: HIGHLIGHT_PAINT[color].swatch }} />
+            <View class="rounded-full" style={{ width: 14, height: 14, backgroundColor: HIGHLIGHT_PAINT[color].swatch }} />
           </View>
         ))}
-        <View class="flex-1" />
-        <Button class="self-center" label={t("返回书架")} size="small" variant="ghost" onPress={() => allNotesOpen.set(false)} />
       </View>
       <If when={rows().length > 0} else={
         <View class="flex-1 items-center justify-center"><Text class="text-sm text-muted-foreground">{t("没有找到笔记")}</Text></View>
