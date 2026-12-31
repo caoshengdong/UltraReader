@@ -56,14 +56,27 @@ export function setLanguage(code: string) {
   void Storage.setItem(STORAGE_KEY, languageChoice()).catch(() => undefined);
 }
 
+/** Languages that count nothing, and not only one thing, in the singular. */
+const ZERO_IS_SINGULAR = ["fr", "pt-BR", "hi"];
+
 /**
- * `text` in the language shown, with `{0}`, `{1}`… filled in. It reads the language, so what
- * shows it follows a change of language. Text a table lacks is shown in English, else as written.
+ * `text` in the language shown, with `{0}`, `{1}`… filled in. A translation gives a word that
+ * depends on a number as `{0:day|days}`: the singular, then the plural. Languages with more
+ * forms than two word such text so that it needs none ("Дней: {0}").
+ * It reads the language, so what shows it follows a change of language. Text a table lacks is
+ * shown in English, else as written.
  */
 export function t(text: string, ...values: (string | number)[]) {
   const shown = language();
   const found = shown === SOURCE_LANGUAGE ? text : TABLES[shown]?.[text] ?? TABLES.en?.[text] ?? text;
-  return values.length === 0 ? found : found.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ""));
+  if (values.length === 0)
+    return found;
+  return found.replace(/\{(\d+)(?::([^{}|]*)\|([^{}|]*))?\}/g, (_, index, one?: string, many?: string) => {
+    const value = values[Number(index)] ?? "";
+    if (one === undefined)
+      return String(value);
+    return Number(value) === 1 || (Number(value) === 0 && ZERO_IS_SINGULAR.includes(shown)) ? one : many ?? "";
+  });
 }
 
 /** Marks text of a table that is read before the language is known: `t()` translates it where it is shown. */
