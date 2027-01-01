@@ -2,6 +2,26 @@
   "name": "UltraReader",
   "id": "dev.ultrareader.app",
   "singleInstance": true,
+  "fileTypes": [
+    { "name": "PDF", "extensions": ["pdf"], "mimeTypes": ["application/pdf"], "contentTypes": ["com.adobe.pdf"] },
+    {
+      "name": "E-book",
+      "extensions": ["epub", "fb2", "fbz", "mobi", "azw", "azw3", "prc", "cbz", "cbt"],
+      "mimeTypes": [
+        "application/epub+zip", "application/x-fictionbook+xml", "application/x-zip-compressed-fb2", "application/x-mobipocket-ebook",
+        "application/vnd.amazon.mobi8-ebook", "application/vnd.comicbook+zip", "application/x-cbz"
+      ],
+      "contentTypes": ["org.idpf.epub-container"]
+    },
+    {
+      "name": "Document",
+      "extensions": ["txt", "md", "markdown", "docx", "docm", "odt"],
+      "mimeTypes": [
+        "text/plain", "text/markdown", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text"
+      ]
+    }
+  ],
   "capabilities": {
     "application": true,
     "windows": true,
