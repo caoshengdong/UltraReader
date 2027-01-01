@@ -213,6 +213,14 @@ export async function keyOf(id: ServiceId) {
   return key;
 }
 
+/** Takes a key out of the key store. A service that needs it does not read any more then. */
+export async function forgetVoiceKey(id: ServiceId) {
+  await Speech.setKey(id, "");
+  keys.set(id, "");
+  if (source() === id && serviceOf(id)!.needsKey)
+    chooseSystem();
+}
+
 async function setKey(id: ServiceId, key: string) {
   if (id === "local" || await keyOf(id).catch(() => "") === key)
     return;

@@ -101,7 +101,19 @@ export async function chooseModel(id: ModelServiceId, settings: ModelSettings, k
   }
   saved.set({ ...saved(), [id]: settings });
   modelService.set(id);
-  void Storage.setItem(STORAGE_KEY, JSON.stringify({ chosen: id, services: saved() })).catch(() => undefined);
+  keep();
+}
+
+const keep = () => void Storage.setItem(STORAGE_KEY, JSON.stringify({ chosen: modelService(), services: saved() })).catch(() => undefined);
+
+/** Takes a key out of the key store. Without one, a service that needs it is not chosen any more. */
+export async function forgetModelKey(id: ModelServiceId) {
+  await Speech.setKey(keyName(id), "");
+  keys.set(id, "");
+  if (modelService() === id && modelServiceOf(id)!.needsKey) {
+    modelService.set(null);
+    keep();
+  }
 }
 
 const base = (settings: ModelSettings) => settings.address.trim().replace(/\/+$/, "");

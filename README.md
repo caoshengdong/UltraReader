@@ -46,6 +46,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Printing** of a PDF: pages, copies, both sides, with or without the notes.
 - **From a PDF to its LaTeX source**: with a SyncTeX file beside it, a right click opens the line in your editor.
 - **Fourteen themes**: neutral light and dark by default, following the system; a warm pair; Tokyo Night, One Dark, Nord, Dracula, Catppuccin, Gruvbox, Rosé Pine and Solarized; or the Omarchy desktop's theme.
+- **All settings in one window** (the gear, or Ctrl+,): theme and language, how pages look, the model and key for the knowledge graph, the voice and its key, book and dictionary folders, sync and backup, gestures and shortcuts. Keys can be taken out again there.
 - **Nineteen interface languages**, following the system or chosen in the settings.
 - **Books set your way**: typeface, size, weight, spacing and margins, for all books or for one alone, and Chinese ones in Simplified or Traditional characters.
 - **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
@@ -137,6 +138,12 @@ cd nsh-app
 nsh run Phone.tsx --target ios
 ```
 
+That is the build for development: it gets its pages from the computer over a WebSocket and shows nothing once that command has ended. An app that runs on its own is packaged:
+
+```bash
+nsh package Phone.tsx --target ios-simulator --run
+```
+
 Books come in through the plus button or the app's folder in Files. Form fields are not on the phone yet, text is chosen within one page, and it has only been run in the simulator: the buttons of the lock screen and of headphones, and a folder in iCloud Drive, still have to be tried on a real phone.
 
 ## Keyboard shortcuts
@@ -182,7 +189,8 @@ Books come in through the plus button or the app's folder in Files. Form fields 
 | Ctrl+Shift+M | Toggle page-by-page and continuous scrolling |
 | Ctrl+T | Show or hide the sidebar |
 | Ctrl+Shift+F | Toggle full-screen mode |
-| Ctrl+. | Show or hide reading settings |
+| Ctrl+, | Settings |
+| Ctrl+. | Show or hide reading settings beside the page |
 | F | Cycle automatic, page-width, page-height, and full-page fitting |
 | C | Crop or restore the white margins |
 | V | Read column by column, or whole pages |

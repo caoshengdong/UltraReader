@@ -4,7 +4,7 @@ import { Speech } from "ultra-reader-native";
 import { chosenVoices, pageLanguage, pauseSpeech, rate, restart, saidLanguage, sentences, speaks, voiceFor, voices } from "./aloud";
 import type { Voice } from "./aloud";
 import { t } from "./i18n";
-import { base64, chooseService, chooseSystem, isVoiceKeyFor, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
+import { base64, chooseService, chooseSystem, forgetVoiceKey, isVoiceKeyFor, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
 import type { ServiceId, ServiceSettings, ServiceVoice } from "./voices";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
@@ -92,13 +92,17 @@ export function voiceChoice(done: () => void) {
       chooseSystem();
     } else {
       // All of one moment: the fields may show another service before the key is there.
-      const settings = draft();
+      const [settings, own] = [draft(), shown];
       const mine = await theKey(id);
       if (serviceOf(id)!.needsKey && mine === "")
         throw new Error(t("还没有填密钥"));
       if (settings.voice === "")
         throw new Error(t("还没有选声音"));
       await chooseService(id, settings, mine);
+      if (own === shown) {
+        key.set("");
+        isKept.set(mine !== "");
+      }
     }
     done();
     restart();
@@ -111,9 +115,14 @@ export function voiceChoice(done: () => void) {
     const items = list.map(({ id, name }) => ({ value: id, label: name }));
     return draft().voice === "" || items.some(({ value }) => value === draft().voice) ? items : [{ value: draft().voice, label: draft().voice }, ...items];
   };
+  const forgetKey = () => attempt(async () => {
+    await forgetVoiceKey(chosen() as ServiceId);
+    isKept.set(false);
+    toast({ id: "voices", title: t("密钥已从这台电脑删除"), timeout: 2500 });
+  });
   const forget = () => Speech.forgetKept().then(() => {
     kept.set(0);
     toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
   }, () => undefined);
-  return { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget };
+  return { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget, forgetKey };
 }

@@ -22,7 +22,7 @@ headless("in a document from right to left the next page lies on the left", asyn
   await app.waitFor("第 1 页，共 6 页");
   await app.keyboard.press("space");
   await app.keyboard.press("pagedown");
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("从右往左翻页");
   await app.waitUntil(() => storage(app, "library")?.[0]?.view?.rightToLeft === false);
 });
@@ -168,7 +168,8 @@ headless("the records are written into a file and joined to those of another com
   await app.waitFor("第 2 页，共 6 页");
   await app.keyboard.press("mod+d");
   await app.waitUntil(() => (app.storage().notes ?? "").includes('"page":1'));
-  await app.press("阅读设置");
+  await app.press("设置");
+  await app.press("记录与同步");
   await app.press("备份阅读记录");
   await app.waitUntil(() => written !== "");
   const other = JSON.parse(written) as { format: string; kept: Record<string, string> };
@@ -190,7 +191,8 @@ headless("the records are written into a file and joined to those of another com
     modules: picking("book.pdf", { "ultra-reader-native": { "Pdf.pickText": () => written } }),
   });
   await again.waitFor("选择文件");
-  await again.press("阅读设置");
+  await again.press("设置");
+  await again.press("记录与同步");
   await again.press("恢复阅读记录");
   await again.waitFor("text:已恢复阅读记录");
   const joined = Object.values(storage(again, "notes"))[0] as { bookmarks: { page: number }[] };
@@ -207,7 +209,8 @@ headless("the records are written into a file and joined to those of another com
 headless("a file that is no backup changes nothing", async () => {
   const app = await open("./App.tsx", { ...reading, modules: picking("", { "ultra-reader-native": { "Pdf.pickText": () => "[1, 2]" } }) });
   await app.waitFor("选择文件");
-  await app.press("阅读设置");
+  await app.press("设置");
+  await app.press("记录与同步");
   await app.press("恢复阅读记录");
   await app.waitFor("text:这不是 UltraReader 的备份文件");
 });
@@ -219,7 +222,7 @@ headless("pale text is made darker, and the file is shown in its folder", async 
   });
   await app.press("选择文件");
   await app.waitFor("第 1 页，共 6 页");
-  await app.keyboard.press("mod+,");
+  await app.keyboard.press("mod+.");
   await app.press("强");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").ink === 3);
   await app.keyboard.press("escape");
@@ -277,14 +280,14 @@ headless("the text of a PDF is set anew, and its pages come back at the same pla
   await app.waitUntil(() => app.count("第 4 页，共 6 页") === 0);
   // The one tab stays, and the text can be made larger.
   expect(app.count("关闭 几何之美")).toBeLessThan(2);
-  await app.keyboard.press("mod+,");
+  await app.keyboard.press("mod+.");
   await app.waitFor("text:排版");
   // How it is laid out is kept while the pages are shown.
   await app.press("只用于这份文档");
   await app.press("增大字号");
   const own = () => JSON.parse(app.storage().library ?? "[]")[0]?.typeset?.fontSize;
   await app.waitUntil(() => own() > 0);
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.keyboard.press("t");
   await app.waitFor("第 4 页，共 6 页");
   await app.press("下一页");

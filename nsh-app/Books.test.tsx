@@ -45,14 +45,14 @@ headless("larger type lays a book out on more pages and keeps the place and the 
   const before = notes().bookmarks[0];
   expect(before.place).toBe(place);
 
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.waitFor("text:排版");
   for (let step = 0; step < 6; ++step)
     await app.press("增大字号");
   await app.waitUntil(() => (kept(app, BOOK)?.pageCount ?? 0) > pages);
   // The chapter starts on a later page now, the reader is still at its start, and so is the bookmark.
   await app.waitUntil(() => kept(app, BOOK)?.place === place && (kept(app, BOOK)?.page ?? 0) > (before.page + 1));
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.waitFor("移除本页书签");
   expect(JSON.parse(app.storage().reading ?? "{}").typeset.fontSize).toBe(18);
 
@@ -75,14 +75,14 @@ headless("the other kinds of books open, and a PDF has no typesetting", async ()
     if (title !== "")
       expect(known.title).toBe(title);
     expect(app.count("text:无法打开文件")).toBe(0);
-    await app.press("阅读设置");
+    await app.keyboard.press("mod+.");
     await app.waitFor("text:页面适配");
     // A comic has no text to set.
     expect(app.count("text:排版")).toBe(file.endsWith(".cbz") ? 0 : 1);
   }
   const pdf = await openFixture("two-pages.pdf");
   await pdf.waitFor("第 1 页，共 2 页");
-  await pdf.press("阅读设置");
+  await pdf.keyboard.press("mod+.");
   await pdf.waitFor("text:页面适配");
   expect(pdf.count("text:排版")).toBe(0);
 });
@@ -101,7 +101,7 @@ headless("a book is set in any installed font, with spacing to taste", async () 
   const app = await openFixture("books/sample.epub", { width: 1100, height: 800 });
   await app.waitFor("第 1 页");
   const set = () => JSON.parse(app.storage().reading ?? "{}").typeset as TypesetSettings;
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.waitFor("text:排版");
   await app.press("更多排版选项");
   const pages = await pageCount(app, BOOK);
@@ -129,7 +129,7 @@ headless("a book can be set in a way of its own", async () => {
   await app.waitFor("第 1 页");
   const common = () => JSON.parse(app.storage().reading ?? "{}").typeset as TypesetSettings;
   const own = () => kept(app, BOOK)?.typeset;
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("增大字号");
   await app.waitUntil(() => common()?.fontSize === 12);
   await app.press("只用于这份文档");
@@ -148,7 +148,7 @@ headless("a book can be set in a way of its own", async () => {
   const again = await openFixture("books/sample.epub", { width: 1100, height: 800, storage: app.storage() });
   await again.waitFor("第 1 页");
   await again.waitUntil(() => kept(again, BOOK)?.pageCount === pages);
-  await again.press("阅读设置");
+  await again.keyboard.press("mod+.");
   await again.waitFor("text:字号 14");
   await again.press("只用于这份文档");
   await again.waitFor("text:字号 12");
@@ -158,7 +158,7 @@ headless("a book can be set in a way of its own", async () => {
 headless("a Chinese book is read in the other characters", async () => {
   const app = await openFixture("books/sample-gbk.txt", { width: 1100, height: 800 });
   await app.waitFor("第 1 页");
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.waitFor("text:简体和繁体");
   await app.press("目录");
   await app.waitFor("text:第一卷 潮起");

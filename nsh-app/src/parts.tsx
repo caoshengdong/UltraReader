@@ -2,6 +2,7 @@ import { t } from "./i18n";
 import { colorScheme, Text, View } from "nsh";
 import { currentWindow, windowState } from "nsh/desktop";
 import type { ViewProps } from "nsh";
+import { Caption } from "nsh-omarchy";
 import { screenRotation } from "./store";
 
 /** One of a few things: they stand in a row, and in more than one where a language has long words. */
@@ -87,4 +88,14 @@ export function formatDay(time: number, now = new Date()) {
   // Each language writes a date its own way: its table orders the month, the day and the year.
   return date.getFullYear() === now.getFullYear() ? t("{0}月{1}日", date.getMonth() + 1, date.getDate())
     : t("{0}年{1}月{2}日", date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/** Settings that belong together. */
+export function Section(props: { title: string; children?: ViewProps["children"] }) {
+  return (
+    <View class="gap-2 border-b border-border px-4 py-4">
+      <Caption>{props.title}</Caption>
+      {props.children}
+    </View>
+  );
 }

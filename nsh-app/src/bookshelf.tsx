@@ -16,6 +16,7 @@ import {
   renamed, rescan, scanning, share, shelf, shelfOpen, shownList, SORT_NAMES, SORTS, takeIn, toggleFavorite, toggleInList, wanted, withList,
 } from "./shelf";
 import type { About, Filter, ShelfBook, Sort } from "./shelf";
+import { openSettings } from "./settings-open";
 import { everyDay, lastDays, statsOpen, streak } from "./stats";
 import { dailyGoal, GOALS, pages, pickPdf } from "./store";
 
@@ -141,7 +142,7 @@ const openFile = () => {
 };
 
 /** The places of the library, from the top of the window down, with the system's window buttons above them. */
-function Sidebar(props: { onSettings: () => void }) {
+function Sidebar() {
   return (
     <View testID="shelf-places" class="border-r border-border bg-card" style={{ width: SIDEBAR_WIDTH }}>
       <View desktop={{ windowDrag: true }} style={{ height: TOP_BAR_HEIGHT }} />
@@ -157,7 +158,7 @@ function Sidebar(props: { onSettings: () => void }) {
           <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>{t("打开文件…")}</Text>
         </View>
         <IconButton class="self-center" icon="folder" label={t("文件夹")} onPress={showFolders} />
-        <IconButton class="self-center" icon="settings" label={t("阅读设置")} onPress={props.onSettings} />
+        <IconButton class="self-center" icon="settings" label={t("设置")} onPress={() => openSettings()} />
       </View>
     </View>
   );
@@ -432,12 +433,12 @@ function Grid() {
 }
 
 /** The library: its places at the side, and beside them what is in the one that is looked at. It fills the window. */
-export function Shelf(props: { onSettings: () => void }) {
+export function Shelf() {
   queueMicrotask(() => void rescan());
   const close = () => shelfOpen.set(false);
   return (
     <View testID="shelf" class="flex-1 flex-row self-stretch bg-background" style={{ minHeight: 0 }}>
-      <If when={!narrow()}><Sidebar onSettings={props.onSettings} /></If>
+      <If when={!narrow()}><Sidebar /></If>
       <View class="flex-1" style={{ minWidth: 0 }}>
         <View desktop={{ windowDrag: true }} class="flex-row items-center gap-2 px-3" style={{ height: TOP_BAR_HEIGHT }}>
           <If when={narrow()}>
@@ -448,7 +449,7 @@ export function Shelf(props: { onSettings: () => void }) {
           <If when={narrow()}>
             <IconButton class="self-center" icon="plus" label={t("选择文件")} onPress={openFile} />
             <IconButton class="self-center" icon="folder" label={t("文件夹")} onPress={showFolders} />
-            <IconButton class="self-center" icon="settings" label={t("阅读设置")} onPress={props.onSettings} />
+            <IconButton class="self-center" icon="settings" label={t("设置")} onPress={() => openSettings()} />
           </If>
           <If when={pages().length > 0}><IconButton class="self-center" icon="x" label={t("关闭书架")} onPress={close} /></If>
           <WindowButtonsSpace side="right" />

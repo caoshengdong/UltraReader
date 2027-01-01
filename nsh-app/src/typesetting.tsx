@@ -2,8 +2,7 @@ import { t } from "./i18n";
 import { signal, Text, View } from "nsh";
 import { Button, Caption, Combobox } from "nsh-omarchy";
 import { Pdf } from "ultra-reader-native";
-import { Section } from "./chrome";
-import { Choices, Toggle } from "./parts";
+import { Choices, Toggle, Section } from "./parts";
 import {
   isChinese, bookTypeset, canHyphenate, FONT_SIZES, INDENTS, LETTER_SPACINGS, LINE_HEIGHTS, MARGINS, PARAGRAPH_GAPS, setOwnTypeset, setTypeset, typeset, TYPESET_DEFAULT, typesetting, WEIGHTS,
 } from "./store";

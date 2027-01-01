@@ -110,9 +110,9 @@ test("pinching up scrolls a page that is taller than the window", async () => {
   const app = await openDocument({
     modules: camera.modules, storage: { gestures: JSON.stringify({ version: 2, configured: true, switchedOn: ["scroll"] }) },
   });
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("页宽");
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.scroll("id:single-page-viewport", 1);
   const before = app.layout("第 1 页")?.y ?? 0;
   await app.keyboard.press("g");

@@ -1,13 +1,11 @@
-import { effect, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import type { ViewProps } from "nsh";
-import { Button, Caption, Dialog, Input, Select, toast } from "nsh-omarchy";
+import { Button, Caption, Input, Select, toast } from "nsh-omarchy";
 import { t } from "./i18n";
-import { chooseModel, isKeyFor, MODEL_SERVICES, modelKeyOf, modelsAt, modelService, modelServiceOf, modelSettingsOf } from "./models";
+import { chooseModel, forgetModelKey, isKeyFor, MODEL_SERVICES, modelKeyOf, modelsAt, modelService, modelServiceOf, modelSettingsOf } from "./models";
 import type { ModelServiceId, ModelSettings } from "./models";
 import { errorText } from "./store";
 import { OTHER_ADDRESS } from "./voices";
-
-export const modelOpen = signal(false);
 
 /** Choosing a model, and giving a service its key. `done` is called once one is taken. */
 export function modelChoice(done: () => void) {
@@ -76,23 +74,53 @@ export function modelChoice(done: () => void) {
     if (settings.model === "")
       throw new Error(t("还没有选模型"));
     await chooseModel(id, settings, mine);
+    if (own === shown) {
+      key.set("");
+      isKept.set(mine !== "");
+    }
     toast({ id: "model", title: t("已连接 {0}", t(modelServiceOf(id)!.name)), description: settings.model, kind: "success", timeout: 2500 });
     done();
+  });
+  /** Lets go of the key. A service that needs one is not asked any more then. */
+  const forgetKey = () => attempt(async () => {
+    await forgetModelKey(service());
+    isKept.set(false);
+    toast({ id: "model", title: t("密钥已从这台电脑删除"), timeout: 2500 });
   });
   const offered = () => {
     const list = [...new Set([...(modelServiceOf(service())?.models ?? []), ...found()])];
     return (draft().model === "" || list.includes(draft().model) ? list : [draft().model, ...list]).map((value) => ({ value, label: value }));
   };
-  return { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered };
+  return { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered, forgetKey };
 }
 
-function Field(props: { label: string; children?: ViewProps["children"] }) {
+export function Field(props: { label: string; children?: ViewProps["children"] }) {
   return <View class="gap-1"><Caption>{props.label}</Caption>{props.children}</View>;
 }
 
-/** The fields of the choice, for the dialog of a computer and the page of a phone. */
+/** The key of a service. One that is kept is not shown, only that it is there. */
+export function KeyField(props: { value: string; hasKey: boolean; losesKey: boolean; busy: boolean; onChange: (value: string) => void; onForget: () => void }) {
+  return (
+    <View class="gap-1">
+      <Field label={t("密钥（API Key）")}>
+        <View class="flex-row items-center gap-2">
+          <View class="flex-1" style={{ minWidth: 0 }}>
+            <Input
+              masked class="self-stretch" accessibilityLabel={t("密钥（API Key）")} placeholder={props.hasKey ? t("已保存，留空则不变") : ""} value={props.value}
+              onChange={({ value }) => props.onChange(value)}
+            />
+          </View>
+          <If when={props.hasKey}><Button class="self-center" label={t("删除密钥")} variant="ghost" disabled={props.busy} onPress={props.onForget} /></If>
+        </View>
+      </Field>
+      <If when={props.losesKey}><Caption>{t(OTHER_ADDRESS)}</Caption></If>
+    </View>
+  );
+}
+
+/** The fields of the choice. */
 export function ModelFields(props: { choice: ReturnType<typeof modelChoice> }) {
-  const { service, draft, key, hasKey, losesKey, busy, failure, show, edit, refresh, offered } = props.choice;
+  const { service, draft, key, hasKey, losesKey, busy, failure, show, edit, refresh, offered, forgetKey } = props.choice;
   const about = () => modelServiceOf(service())?.about ?? "";
   return (
     <View class="gap-3" testID="models">
@@ -106,15 +134,7 @@ export function ModelFields(props: { choice: ReturnType<typeof modelChoice> }) {
       <Field label={t("服务地址")}>
         <Input class="self-stretch" accessibilityLabel={t("服务地址")} placeholder="https://" value={draft().address} onChange={({ value }) => edit({ address: value })} />
       </Field>
-      <If when={service() !== "ollama"}>
-        <Field label={t("密钥（API Key）")}>
-          <Input
-            masked class="self-stretch" accessibilityLabel={t("密钥（API Key）")} placeholder={hasKey() ? t("已保存，留空则不变") : ""} value={key()}
-            onChange={({ value }) => key.set(value)}
-          />
-        </Field>
-        <If when={losesKey()}><Caption>{t(OTHER_ADDRESS)}</Caption></If>
-      </If>
+      <If when={service() !== "ollama"}><KeyField value={key()} hasKey={hasKey()} losesKey={losesKey()} busy={busy()} onChange={(value) => key.set(value)} onForget={() => void forgetKey()} /></If>
       <Field label={t("模型")}>
         <View class="flex-row items-center gap-2">
           <View class="flex-1" style={{ minWidth: 0 }}>
@@ -130,24 +150,5 @@ export function ModelFields(props: { choice: ReturnType<typeof modelChoice> }) {
       </If>
       <If when={failure() !== ""}><Text class="text-sm text-destructive">{failure()}</Text></If>
     </View>
-  );
-}
-
-export function ModelDialog() {
-  const choice = modelChoice(() => modelOpen.set(false));
-  effect(() => {
-    if (modelOpen())
-      queueMicrotask(choice.begin);
-  });
-  return (
-    <Dialog
-      title={t("连接模型")} open={modelOpen()} onOpenChange={({ open }) => modelOpen.set(open)}
-      footer={[
-        <Button label={t("取消")} variant="ghost" onPress={() => modelOpen.set(false)} />,
-        <Button label={t("使用这个模型")} variant="primary" disabled={choice.busy()} onPress={() => void choice.use()} />,
-      ]}
-    >
-      <ModelFields choice={choice} />
-    </Dialog>
   );
 }

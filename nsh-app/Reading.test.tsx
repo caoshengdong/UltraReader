@@ -197,9 +197,9 @@ headless("a broken file leaves the open document alone", async () => {
 headless("the space bar reads on before it turns the page", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("页宽");
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.waitFor("id:page-text-1");
   const before = app.layout("第 1 页")?.y ?? 0;
   await app.keyboard.press("space");
@@ -269,9 +269,9 @@ headless("each document keeps its own layout", async () => {
 headless("a page comes back scrolled as it was", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("页宽");
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.scroll("id:single-page-viewport", 300);
   const before = app.layout("第 1 页")?.y ?? 0;
   await app.waitUntil(() => documents(app)[0]?.position > 0.1);
@@ -303,7 +303,7 @@ headless("the reader goes on with the last document when asked to", async () => 
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
   await app.press("下一页");
-  await app.press("阅读设置");
+  await app.press("设置");
   await app.press("启动时继续上次打开的文档");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").reopenLast === true && documents(app)[0]?.page === 2);
   const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
@@ -334,7 +334,8 @@ headless("the last page is kept when the window closes right after it", async ()
 headless("the PDF engine can be changed while a document is open, and the choice is kept", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
-  await app.press("阅读设置");
+  await app.press("设置");
+  await app.press("高级");
   await app.press("使用 pdfium-rs（实验性）");
   await app.waitUntil(() => JSON.parse(app.storage().reading ?? "{}").rustEngine === true);
   await app.press("关闭设置");
@@ -345,7 +346,8 @@ headless("the PDF engine can be changed while a document is open, and the choice
 
   const again = await openFixture("book.pdf", { storage: app.storage() });
   await again.waitFor("Geometry 几何");
-  await again.press("阅读设置");
+  await again.press("设置");
+  await again.press("高级");
   await again.press("使用 pdfium-rs（实验性）");
   await again.waitUntil(() => JSON.parse(again.storage().reading ?? "{}").rustEngine === false);
 });
@@ -411,9 +413,9 @@ headless("a paper from right to left begins with its right column", async () => 
     const [whole, view] = [app.layout("id:page-text-1"), app.layout("id:single-page-viewport")];
     return whole && view ? (view.x + view.width / 2 - whole.x) / whole.width : -1;
   };
-  await app.keyboard.press("mod+,");
+  await app.keyboard.press("mod+.");
   await app.press("从右往左翻页");
-  await app.press("关闭设置");
+  await app.press("关闭阅读设置");
   await app.keyboard.press("v");
   await app.waitUntil(() => middle() > 0.4 && middle() < 0.45);
   for (let step = 0; step < 6 && middle() < 0.5; step++) {

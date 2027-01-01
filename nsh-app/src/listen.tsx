@@ -1,24 +1,23 @@
 import { t } from "./i18n";
 import { effect, keymap, Scroll, signal, Text, View } from "nsh";
-import type { ViewProps, ViewRef } from "nsh";
+import type { ViewRef } from "nsh";
 import { Menu } from "nsh/desktop";
-import { Button, Caption, Dialog, IconButton, Input, Select } from "nsh-omarchy";
+import { Button, Caption, IconButton } from "nsh-omarchy";
 import { Cover } from "./bookshelf";
 import { chapterAt, chapters } from "./chapters";
 import { Glyph, GlyphButton } from "./icons";
 import type { GlyphName } from "./icons";
 import { Choices, interfaceWidth, TOP_BAR_HEIGHT, WindowButtonsSpace } from "./parts";
 import {
-  chosenVoices, listenAt, listenToChapter, rate, RATES, said, sentences, setRate, setSleep, sleep, SLEEP, sleepName, step, stopSpeech, toggleSpeech, voiceFor, voices,
+  listenAt, listenToChapter, rate, RATES, said, sentences, setRate, setSleep, sleep, SLEEP, sleepName, step,
+  stopSpeech, toggleSpeech,
 } from "./speech";
+import { openSettings } from "./settings-open";
 import { documentPath, documentTitle, pages, readerSize, speech, SPEECH_BAR_HEIGHT } from "./store";
-import { spokenLanguage, voiceChoice, voiceName } from "./voice-choice";
-import { OTHER_ADDRESS, SERVICES } from "./voices";
-import type { ServiceId } from "./voices";
+import { voiceName } from "./voice-choice";
 
 /** The player over the whole window. */
 export const listenOpen = signal(false);
-export const voicesOpen = signal(false);
 
 const book = () => ({ path: documentPath(), title: documentTitle(), author: "" });
 const chapterName = () => chapters()[chapterAt(said().page)]?.title.trim() ?? "";
@@ -66,7 +65,7 @@ export function SpeechBar() {
         <If when={roomy()}>
           <Button class="self-center" size="small" variant="ghost" label={`${rate()}×`} accessibilityLabel={`${t("朗读速度")}：${rate()}×`} onPress={popRates} />
           <Button class="self-center" size="small" variant="ghost" label={sleepName(sleep())} accessibilityLabel={`${t("定时停止")}：${sleepName(sleep())}`} onPress={popSleep} />
-          <Button class="self-center" size="small" variant="ghost" label={voiceName()} accessibilityLabel={`${t("朗读的声音")}：${voiceName()}`} onPress={() => voicesOpen.set(true)} />
+          <Button class="self-center" size="small" variant="ghost" label={voiceName()} accessibilityLabel={`${t("朗读的声音")}：${voiceName()}`} onPress={() => openSettings("voice", () => undefined)} />
         </If>
         <GlyphButton name="close" label={t("停止朗读")} onPress={stopSpeech} />
       </View>
@@ -126,7 +125,7 @@ function Controls(props: { cover: number }) {
       <View class="flex-row gap-2 self-stretch">
         <Setting sign={`${rate()}×`} name={t("朗读速度")} value={t("倍速")} onPress={popRates} />
         <Setting glyph="timer" name={t("定时停止")} value={sleepName(sleep())} onPress={popSleep} />
-        <Setting glyph="headphones" name={t("朗读的声音")} value={voiceName()} onPress={() => voicesOpen.set(true)} />
+        <Setting glyph="headphones" name={t("朗读的声音")} value={voiceName()} onPress={() => openSettings("voice", () => undefined)} />
       </View>
     </View>
   );
@@ -204,86 +203,5 @@ export function ListenPage() {
         </If>
       </View>
     </View>
-  );
-}
-
-function Field(props: { label: string; children?: ViewProps["children"] }) {
-  return <View class="gap-1"><Caption>{props.label}</Caption>{props.children}</View>;
-}
-
-/** Where the voice is chosen, and where a service gets its key. */
-export function VoicesDialog() {
-  const { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget } = voiceChoice(() => voicesOpen.set(false));
-  effect(() => {
-    if (voicesOpen())
-      queueMicrotask(begin);
-  });
-  return (
-    <Dialog
-      title={t("朗读的声音")} open={voicesOpen()} onOpenChange={({ open }) => voicesOpen.set(open)}
-      footer={[
-        <Button label={t("试听")} variant="ghost" disabled={busy() || chosen() === "system"} onPress={() => void hear()} />,
-        <Button label={t("取消")} variant="ghost" onPress={() => voicesOpen.set(false)} />,
-        <Button label={t("使用这个声音")} variant="primary" disabled={busy()} onPress={() => void use()} />,
-      ]}
-    >
-      <View class="gap-3" testID="voices">
-        <Field label={t("声音来源")}>
-          <Select
-            class="self-stretch" accessibilityLabel={t("声音来源")} value={chosen()} onChange={({ value }) => show(value as "system" | ServiceId)}
-            items={[{ value: "system", label: t("系统声音") }, ...SERVICES.map(({ id, name }) => ({ value: id, label: t(name) }))]}
-          />
-        </Field>
-        <If when={chosen() === "system"}>
-          <If when={own().length > 0} else={<Caption>{t("系统里没有适合这种语言的声音。")}</Caption>}>
-            <Field label={t("声音")}>
-              <Select
-                class="self-stretch" searchable={own().length > 12} accessibilityLabel={t("声音")} value={voiceFor(spokenLanguage(), voices(), chosenVoices())} items={own()}
-                onChange={({ value }) => chosenVoices.update((all) => ({ ...all, [spokenLanguage()]: value }))}
-              />
-            </Field>
-          </If>
-        </If>
-        <If when={chosen() !== "system"}>
-          <Caption>{t(service()?.about ?? "")}</Caption>
-          <Field label={t("服务地址")}>
-            <Input class="self-stretch" accessibilityLabel={t("服务地址")} placeholder="https://" value={draft().address} onChange={({ value }) => edit({ address: value })} />
-          </Field>
-          <If when={chosen() !== "local"}>
-            <Field label={t("密钥（API Key）")}>
-              <Input
-                masked class="self-stretch" accessibilityLabel={t("密钥（API Key）")} placeholder={hasKey() ? t("已保存，留空则不变") : ""} value={key()}
-                onChange={({ value }) => key.set(value)}
-              />
-            </Field>
-            <If when={losesKey()}><Caption>{t(OTHER_ADDRESS)}</Caption></If>
-          </If>
-          <If when={chosen() !== "azure"}>
-            <Field label={t("模型")}>
-              <If when={(service()?.models.length ?? 0) > 1} else={<Input class="self-stretch" accessibilityLabel={t("模型")} value={draft().model} onChange={({ value }) => edit({ model: value })} />}>
-                <Select class="self-stretch" accessibilityLabel={t("模型")} value={draft().model} items={(service()?.models ?? []).map((value) => ({ value, label: value }))} onChange={({ value }) => edit({ model: value })} />
-              </If>
-            </Field>
-          </If>
-          <Field label={t("声音")}>
-            <View class="flex-row items-center gap-2">
-              <View class="flex-1" style={{ minWidth: 0 }}>
-                <If when={offered().length > 1} else={<Input class="self-stretch" accessibilityLabel={t("声音")} value={draft().voice} onChange={({ value }) => edit({ voice: value })} />}>
-                  <Select class="self-stretch" searchable accessibilityLabel={t("声音")} value={draft().voice} items={offered()} onChange={({ value }) => edit({ voice: value })} />
-                </If>
-              </View>
-              <If when={service()?.list !== undefined}><Button class="self-center" label={t("刷新声音列表")} disabled={busy()} onPress={() => void refresh()} /></If>
-            </View>
-          </Field>
-          <If when={chosen() !== "local"}>
-            <Caption>{t("朗读时，读到的句子会发给这个服务，费用由你的账号承担。密钥只存在这台电脑的系统密码库里，不会进备份和同步。")}</Caption>
-          </If>
-        </If>
-        <If when={failure() !== ""}><Text class="text-sm text-destructive">{failure()}</Text></If>
-        <If when={kept() > 1e5}>
-          <Button class="self-start" size="small" variant="ghost" label={t("清空语音缓存（{0} MB）", Math.max(0.1, Math.round(kept() / 1e5) / 10))} onPress={() => void forget()} />
-        </If>
-      </View>
-    </Dialog>
   );
 }

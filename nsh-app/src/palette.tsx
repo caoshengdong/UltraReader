@@ -3,7 +3,7 @@ import { batch, computed, keymap, List, signal, Text, View } from "nsh";
 import type { ListRef } from "nsh";
 import { Caption, Input, ListItem, Shortcut } from "nsh-omarchy";
 import { changeChapter } from "./chapters";
-import { settingsOpen } from "./chrome";
+import { closeSettings, openSettings, panelOpen } from "./settings-open";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import { recentDocuments } from "./library";
 import { openHints } from "./links";
@@ -41,7 +41,8 @@ import {
 
 /** The presentation, with nothing over it, or back from it. */
 export function present() {
-  settingsOpen.set(false);
+  closeSettings();
+  panelOpen.set(false);
   togglePresentation();
 }
 
@@ -161,7 +162,11 @@ export const COMMANDS: Command[] = [
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("生词本"), run: () => wordsOpen.set(true) },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },
-  { title: tr("阅读设置"), shortcut: "mod-period", run: () => settingsOpen.set(true) },
+  { title: tr("阅读设置"), shortcut: "mod-period", run: () => panelOpen.set(true), when: reading },
+  { title: tr("设置"), shortcut: "mod-comma", run: () => openSettings() },
+  { title: tr("连接模型…"), run: () => openSettings("model") },
+  { title: tr("朗读的声音"), run: () => openSettings("voice") },
+  { title: tr("多台电脑同步"), run: () => openSettings("records") },
   { title: tr("键盘快捷键"), shortcut: "f1", run: () => shortcutsOpen.set(true) },
 ];
 

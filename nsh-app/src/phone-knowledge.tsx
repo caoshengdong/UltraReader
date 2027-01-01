@@ -9,7 +9,7 @@ import {
   canJoin, chosen, entities, estimate, graphOf, hasKnowledge, host, known, openKnowledge, partHere, pauseReading, reading, readingFailure, readParts, wayBetween,
 } from "./knowledge";
 import type { Graph } from "./knowledge";
-import { modelChoice } from "./model-dialog";
+import { modelChoice } from "./model-choice";
 import { costOf, MODEL_SERVICES, modelService, modelServiceOf, modelSettingsOf } from "./models";
 import type { ModelServiceId } from "./models";
 import { asText, barsShown, books, documentId, documentTitle, jump, open, originOf, page, pages, panel, placeOf } from "./phone";

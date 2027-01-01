@@ -10,9 +10,9 @@ import {
   canJoin, chosen, entities, estimate, exportKnowledge, forgetKnowledge, graphOf, hasKnowledge, known, knowledgeOpen, openKnowledge, partHere, reading, readParts, wayBetween,
 } from "./knowledge";
 import type { Graph } from "./knowledge";
-import { ModelDialog, modelOpen } from "./model-dialog";
 import { costOf, modelService, modelServiceOf, modelSettingsOf } from "./models";
 import { Choices, interfaceWidth } from "./parts";
+import { openSettings } from "./settings-open";
 import { afterLeaving, documentTitle, errorText, pages } from "./store";
 
 const startOpen = signal(false);
@@ -38,7 +38,7 @@ const unread = () => (known()?.parts ?? []).flatMap((part, number) => part.read 
 /** Starts to read, once a model is there. */
 function start() {
   if (modelService() === null)
-    modelOpen.set(true);
+    openSettings("model", () => startOpen.set(true));
   else
     startOpen.set(true);
 }
@@ -64,7 +64,7 @@ function StartDialog() {
       footer={[
         <Button label={t("换模型…")} variant="ghost" onPress={() => batch(() => {
           startOpen.set(false);
-          modelOpen.set(true);
+          openSettings("model", () => startOpen.set(true));
         })} />,
         <Button label={t("取消")} variant="ghost" onPress={() => startOpen.set(false)} />,
         <Button label={t("开始读")} variant="primary" disabled={parts().length === 0} onPress={() => {
@@ -167,7 +167,7 @@ function showMenu() {
     { label: t("导出为 Markdown…"), onSelect: () => void exportKnowledge("md") },
     { label: t("导出为 JSON…"), onSelect: () => void exportKnowledge("json") },
     { type: "separator" as const },
-    { label: t("换模型…"), onSelect: () => modelOpen.set(true) },
+    { label: t("换模型…"), onSelect: () => openSettings("model") },
     { label: t("清除这本书的知识图谱…"), onSelect: () => forgetting.set(true) },
   ]);
 }
@@ -205,7 +205,7 @@ export function KnowledgePage() {
         <Caption>{progress()}</Caption>
         <View class="flex-1" />
         <If when={hasKnowledge() && reading() === null && (unread().length > 0 || canJoin())}>
-          <Button label={unread().length > 0 ? t("继续读…") : t("归纳全书")} onPress={() => unread().length > 0 ? start() : modelService() === null ? modelOpen.set(true) : void readParts([])} />
+          <Button label={unread().length > 0 ? t("继续读…") : t("归纳全书")} onPress={() => unread().length > 0 ? start() : modelService() === null ? openSettings("model", () => void readParts([])) : void readParts([])} />
         </If>
         <If when={hasKnowledge()}><Button label={t("贡献和获取…")} onPress={() => commonsOpen.set(true)} /></If>
         <IconButton icon="menu" label={t("更多")} onPress={() => showMenu()} />
@@ -222,7 +222,6 @@ export function KnowledgePage() {
       </If>
       <StartDialog />
       <ForgetDialog />
-      <ModelDialog />
       <CommonsDialog />
     </View>
   );

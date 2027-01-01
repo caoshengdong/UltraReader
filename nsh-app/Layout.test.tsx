@@ -19,7 +19,7 @@ headless("the toolbar's middle is the window's, beside the system's window butto
     const app = await openFixture("book.pdf", { platform });
     await app.waitFor("第 1 页，共 6 页");
     near((box(app, "上一页").x + box(app, "双页（封面单独一页）").right) / 2, 600, `${platform} 工具栏中间`);
-    for (const label of ["书架", "上一页", "当前页码", "放大", "单页", "搜索", "朗读", "开启手势", "阅读设置"])
+    for (const label of ["书架", "上一页", "当前页码", "放大", "单页", "搜索", "朗读", "开启手势", "设置"])
       near(box(app, label).middle, (TOP_BAR_HEIGHT - 1) / 2, `${platform} ${label}`);
   }
 });
@@ -148,7 +148,7 @@ headless("the page of a book is seen whole, with the player below it too", async
 
 headless("what is at the foot of the library's sidebar stays in it in every language", async () => {
   const book = { id: "1", title: "Book", path: "/gone/1.pdf", page: 1, pageCount: 9, zoom: 1, rotation: 0, readAt: 5 };
-  for (const [language, choose, settings] of [["fr", "Choisir un fichier", "Réglages de lecture"], ["ja", "ファイルを選択", "閲覧設定"], ["ru", "Выбрать файл", "Настройки чтения"], ["id", "Pilih berkas", "Pengaturan membaca"]]) {
+  for (const [language, choose, settings] of [["fr", "Choisir un fichier", "Réglages"], ["ja", "ファイルを選択", "設定"], ["ru", "Выбрать файл", "Настройки"], ["id", "Pilih berkas", "Pengaturan"]]) {
     const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", storage: { language, library: JSON.stringify([book]) } });
     await app.waitFor("id:shelf-places");
     const side = box(app, "id:shelf-places");
