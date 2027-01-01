@@ -173,7 +173,6 @@ export const formEdits = signal(0);
 export const pageVersion = computed(() => documentVersion() + formEdits());
 export const loading = signal(false);
 export const documentError = signal("");
-export const shortcutsOpen = signal(false);
 export const selection = signal<TextSelection | null>(null);
 /** The document that waits for its password. */
 export const passwordRequest = signal<{ source: DocumentSource; message: string } | null>(null);

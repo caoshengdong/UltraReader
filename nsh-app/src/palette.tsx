@@ -35,7 +35,7 @@ import {
   autoRead, speech, toggleFullScreen,
   canGoBack, canGoForward, canReopen, reopenClosed, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
-  rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
+  rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, showSidebar,
   showStatus, sidebarTab, switchDocument, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
 } from "./store";
 
@@ -167,7 +167,7 @@ export const COMMANDS: Command[] = [
   { title: tr("连接模型…"), run: () => openSettings("model") },
   { title: tr("朗读的声音"), run: () => openSettings("voice") },
   { title: tr("多台电脑同步"), run: () => openSettings("records") },
-  { title: tr("键盘快捷键"), shortcut: "f1", run: () => shortcutsOpen.set(true) },
+  { title: tr("键盘快捷键"), shortcut: "f1", run: () => openSettings("shortcuts") },
 ];
 
 export const paletteOpen = signal(false);

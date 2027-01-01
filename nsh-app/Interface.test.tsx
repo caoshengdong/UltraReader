@@ -137,7 +137,7 @@ headless("a command gets the key the reader presses for it, and keeps it", async
   await change("查词", "pagedown");
   await app.waitFor("这个键已经有固定的用处");
   expect(JSON.parse(app.storage().keys)).toEqual({ right: "j", l: "h", h: "l", "mod+b": "" });
-  await app.press("知道了");
+  await app.press("关闭设置");
   await app.keyboard.press("j");
   await app.waitFor("第 2 页，共 6 页");
   await app.keyboard.press("right");
@@ -147,7 +147,7 @@ headless("a command gets the key the reader presses for it, and keeps it", async
   await app.waitFor("第 3 页，共 6 页");
   await app.keyboard.press("f1");
   await app.press("全部复原");
-  await app.press("知道了");
+  await app.press("关闭设置");
   await app.keyboard.press("right");
   await app.waitFor("第 4 页，共 6 页");
   expect(app.storage().keys).toBe("{}");

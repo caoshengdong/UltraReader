@@ -169,7 +169,7 @@ headless("the records are written into a file and joined to those of another com
   await app.keyboard.press("mod+d");
   await app.waitUntil(() => (app.storage().notes ?? "").includes('"page":1'));
   await app.press("设置");
-  await app.press("记录与同步");
+  await app.press("id:settings-records");
   await app.press("备份阅读记录");
   await app.waitUntil(() => written !== "");
   const other = JSON.parse(written) as { format: string; kept: Record<string, string> };
@@ -192,7 +192,7 @@ headless("the records are written into a file and joined to those of another com
   });
   await again.waitFor("选择文件");
   await again.press("设置");
-  await again.press("记录与同步");
+  await again.press("id:settings-records");
   await again.press("恢复阅读记录");
   await again.waitFor("text:已恢复阅读记录");
   const joined = Object.values(storage(again, "notes"))[0] as { bookmarks: { page: number }[] };
@@ -210,7 +210,7 @@ headless("a file that is no backup changes nothing", async () => {
   const app = await open("./App.tsx", { ...reading, modules: picking("", { "ultra-reader-native": { "Pdf.pickText": () => "[1, 2]" } }) });
   await app.waitFor("选择文件");
   await app.press("设置");
-  await app.press("记录与同步");
+  await app.press("id:settings-records");
   await app.press("恢复阅读记录");
   await app.waitFor("text:这不是 UltraReader 的备份文件");
 });

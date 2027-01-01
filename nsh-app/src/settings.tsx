@@ -17,13 +17,14 @@ import { modelService, modelServiceOf, modelSettingsOf } from "./models";
 import { notes } from "./notes";
 import { PagePapers } from "./papers";
 import { Choices, formatDay, interfaceWidth, Section, Toggle, TOP_BAR_HEIGHT } from "./parts";
-import { closeSettings, panelOpen, settingsPage, settled } from "./settings-open";
+import { closeSettings, panelOpen, settingsOpen, settingsPage, settled } from "./settings-open";
 import type { SettingsPage } from "./settings-open";
+import { askingFor, ShortcutList } from "./keys";
 import { addFolder, removeFolder, shelf } from "./shelf";
 import { statsOpen } from "./stats";
 import {
   calmBars, cropBox, documentKind, fitMode, ink, openKnown, pageLayout, pages, readsColumns, reopenLast, resetScreenRotation, rightToLeft, rotateClockwise,
-  rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation, setPageLayout, setRustEngine, setViewMode, shortcutsOpen, showSidebar, showsText,
+  rotateCounterclockwise, rotateScreen, rotation, rustEngine, screenRotation, setPageLayout, setRustEngine, setViewMode, showSidebar, showsText,
   showStatus, sourceEditor, toggleColumns, toggleCrop, toggleText, viewMode, zoom,
 } from "./store";
 import { chooseSyncFolder, endSync, sync, syncFolder } from "./sync";
@@ -297,19 +298,16 @@ function RecordsPage() {
   );
 }
 
-function ControlPage() {
+function GesturePage() {
   return (
     <>
-      <Section title={t("手势")}>
+      <Section title={t("翻页")}>
         <Toggle label={t("用摄像头识别手势翻页")} checked={gestureEnabled()} onChange={() => void toggleGestures()} />
         <Caption>{t("画面只在这台电脑上处理。")}</Caption>
         <Button class="self-start" label={t("手势设置…")} size="small" onPress={() => {
           closeSettings();
           void openGestureSetup();
         }} />
-      </Section>
-      <Section title={t("键盘快捷键")}>
-        <Button class="self-start" label={t("查看和更改…")} accessibilityLabel={t("键盘快捷键")} size="small" onPress={() => shortcutsOpen.set(true)} />
       </Section>
     </>
   );
@@ -364,14 +362,16 @@ function RecentDocuments(props: { onOpen?: () => void }) {
   );
 }
 
+/** One short word for each, so that the list is even. */
 const PAGES: { id: SettingsPage; name: string; icon?: IconName; glyph?: GlyphName }[] = [
   { id: "general", name: tr("通用"), icon: "settings" },
   { id: "reading", name: tr("阅读"), glyph: "letters" },
-  { id: "model", name: tr("知识图谱"), glyph: "graph" },
-  { id: "voice", name: tr("朗读"), glyph: "headphones" },
-  { id: "library", name: tr("书架与词典"), glyph: "library" },
-  { id: "records", name: tr("记录与同步"), glyph: "sync" },
-  { id: "control", name: tr("手势与快捷键"), glyph: "hand" },
+  { id: "model", name: tr("知识"), glyph: "graph" },
+  { id: "voice", name: tr("语音"), glyph: "headphones" },
+  { id: "library", name: tr("书架"), glyph: "library" },
+  { id: "records", name: tr("数据"), glyph: "sync" },
+  { id: "gestures", name: tr("手势"), glyph: "hand" },
+  { id: "shortcuts", name: tr("快捷键"), glyph: "keyboard" },
   { id: "advanced", name: tr("高级"), icon: "terminal" },
 ];
 
@@ -398,6 +398,11 @@ export function SettingsWindow() {
     begun.add(page);
     queueMicrotask(choice.begin);
   });
+  // No key is waited for that nobody sees any more.
+  effect(() => {
+    if (settingsPage() !== "shortcuts" || !settingsOpen())
+      askingFor.set("");
+  });
   const narrow = () => interfaceWidth() < 720;
   const current = () => PAGES.find(({ id }) => id === settingsPage()) ?? PAGES[0];
   return (
@@ -416,11 +421,11 @@ export function SettingsWindow() {
                 return (
                   <View
                     role="tab" accessibilityLabel={t(page.name)} accessibilityState={{ selected: shown() }} testID={`settings-${page.id}`}
-                    class={`flex-row items-center gap-3 rounded-lg px-2.5 ${shown() ? "bg-foreground/10" : "hover:bg-foreground/5"}`} style={{ minHeight: 34 }}
+                    class={`flex-row items-center gap-3 rounded-lg px-2.5 ${shown() ? "bg-foreground/10" : "hover:bg-foreground/5"}`} style={{ height: 34 }}
                     onPress={() => settingsPage.set(page.id)}
                   >
                     {page.icon ? <Icon name={page.icon} size={16} class="text-foreground" /> : <Glyph name={page.glyph ?? "library"} />}
-                    <If when={!narrow()}><Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0, numberOfLines: 2 }}>{t(page.name)}</Text></If>
+                    <If when={!narrow()}><Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0, numberOfLines: 1 }}>{t(page.name)}</Text></If>
                   </View>
                 );
               })}
@@ -438,7 +443,8 @@ export function SettingsWindow() {
           <Page id="voice"><VoicePage choice={voice} /></Page>
           <Page id="library"><LibraryPage /></Page>
           <Page id="records"><RecordsPage /></Page>
-          <Page id="control"><ControlPage /></Page>
+          <Page id="gestures"><GesturePage /></Page>
+          <Page id="shortcuts"><ShortcutList /></Page>
           <Page id="advanced"><Advanced /></Page>
         </View>
       </View>

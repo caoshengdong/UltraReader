@@ -1,7 +1,7 @@
 import { signal } from "nsh";
 
 /** The pages of the settings. */
-export type SettingsPage = "general" | "reading" | "model" | "voice" | "library" | "records" | "control" | "advanced";
+export type SettingsPage = "general" | "reading" | "model" | "voice" | "library" | "records" | "gestures" | "shortcuts" | "advanced";
 
 export const settingsOpen = signal(false);
 export const settingsPage = signal<SettingsPage>("general");

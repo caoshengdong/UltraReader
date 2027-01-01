@@ -1,8 +1,8 @@
 // The reader's own keys for what the app does.
-import { computed, effect, keymap, Scroll, signal, Storage, Text, View } from "nsh";
-import { Button, Caption, Dialog, Shortcut, toast } from "nsh-omarchy";
+import { computed, effect, keymap, signal, Storage, Text, View } from "nsh";
+import { Button, Caption, dismissToast, Shortcut, toast } from "nsh-omarchy";
 import { t, tr } from "./i18n";
-import { shortcutsOpen } from "./store";
+import { Section } from "./parts";
 
 const STORAGE_KEY = "keys";
 
@@ -139,52 +139,42 @@ const SHORTCUTS: [title: string, rows: [keys: string, action: string][]][] = [
   [tr("其他"), [["mod-k", tr("命令面板：命令、章节、文档和页码")], ["mod-b", tr("书架")], ["d", tr("查词")], ["k", tr("知识图谱")], ["mod-o", tr("打开文件")], ["mod-p", tr("打印")], ["mod-w", tr("关闭当前标签页")], ["mod-shift-t", tr("重新打开关闭的标签页")], ["ctrl-tab", tr("下一个标签页（加 Shift 为上一个）")], ["g", tr("开启 / 关闭手势")], ["mod-comma", tr("设置")], ["mod-period", tr("阅读设置")]]],
 ];
 
-export function ShortcutsDialog() {
-  const close = () => {
-    askingFor.set("");
-    shortcutsOpen.set(false);
-  };
+/** All of them, each with a button that hears another key for it. */
+export function ShortcutList() {
   return (
-    <Dialog
-      title={t("键盘快捷键")} description={t("点一个快捷键，再按下想用的键。")} open={shortcutsOpen()}
-      onOpenChange={({ open }) => {
-        if (!open)
-          close();
-      }}
-      footer={[
-        Object.keys(ownKeys()).length > 0 && <Button label={t("全部复原")} variant="ghost" onPress={() => keep({})} />,
-        <Button label={t("知道了")} variant="primary" onPress={close} />,
-      ]}
-    >
+    <>
       <If when={askingFor() !== ""}><KeyListener /></If>
-      <Scroll style={{ maxHeight: 440 }}>
-        <View class="gap-4">
-          {SHORTCUTS.map(([title, rows]) => (
-            <View class="gap-2">
-              <Caption>{t(title)}</Caption>
-              {rows.map(([hint, action]) => {
-                const key = bound(hint);
-                return (
-                  <View class="flex-row items-center justify-between gap-8">
-                    <Text class="flex-1 text-sm text-foreground">{t(action)}</Text>
-                    <View
-                      accessibilityLabel={t("更改快捷键：{0}", t(action))} class="cursor-pointer px-1 py-0.5 hover:bg-accent"
-                      onPress={() => askingFor.set(askingFor() === key ? "" : key)}
-                    >
-                      <If
-                        when={askingFor() === key}
-                        else={<If when={hintNow(hint) !== undefined} else={<Text class="text-xs text-muted-foreground">{t("无")}</Text>}><Shortcut keys={hintNow(hint) ?? ""} /></If>}
-                      >
-                        <Text class="text-xs text-primary">{t("按下新的键，退格为不设")}</Text>
-                      </If>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      </Scroll>
-    </Dialog>
+      <View class="flex-row items-center justify-between gap-4 px-4 pt-3" style={{ minHeight: 40 }}>
+        <View class="flex-1" style={{ minWidth: 0 }}><Caption>{t("点一个快捷键，再按下想用的键。")}</Caption></View>
+        <If when={Object.keys(ownKeys()).length > 0}><Button class="self-center" label={t("全部复原")} size="small" variant="ghost" onPress={() => keep({})} /></If>
+      </View>
+      {SHORTCUTS.map(([title, rows]) => (
+        <Section title={t(title)}>
+          {rows.map(([hint, action]) => {
+            const key = bound(hint);
+            return (
+              <View class="flex-row items-center justify-between gap-8">
+                <Text class="flex-1 text-sm text-foreground">{t(action)}</Text>
+                <View
+                  accessibilityLabel={t("更改快捷键：{0}", t(action))} class="cursor-pointer rounded-md px-1 py-0.5 hover:bg-accent"
+                  onPress={() => {
+                    // A notice would take the Escape that is meant for the key.
+                    dismissToast("keys");
+                    askingFor.set(askingFor() === key ? "" : key);
+                  }}
+                >
+                  <If
+                    when={askingFor() === key}
+                    else={<If when={hintNow(hint) !== undefined} else={<Text class="text-xs text-muted-foreground">{t("无")}</Text>}><Shortcut keys={hintNow(hint) ?? ""} /></If>}
+                  >
+                    <Text class="text-xs text-primary">{t("按下新的键，退格为不设")}</Text>
+                  </If>
+                </View>
+              </View>
+            );
+          })}
+        </Section>
+      ))}
+    </>
   );
 }

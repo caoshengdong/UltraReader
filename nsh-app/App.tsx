@@ -19,7 +19,7 @@ import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
 import { loadAnswers } from "./src/answers";
-import { askingFor, bindKey, loadKeys, ShortcutsDialog } from "./src/keys";
+import { askingFor, bindKey, loadKeys } from "./src/keys";
 import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
@@ -52,7 +52,7 @@ import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSetti
 import {
   applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, jumpToPage, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
+  setPageLayout, setViewMode, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
   documentKind, nearBars, ownColors, pageColors,
 } from "./src/store";
 
@@ -135,8 +135,8 @@ function App() {
       askingFor.set("");
     else if (paletteOpen())
       closePalette();
-    else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen() || wordsOpen())
-      [infoOpen, statsOpen, shortcutsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
+    else if (infoOpen() || statsOpen() || printOpen() || wordsOpen())
+      [infoOpen, statsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
     else if (settingsOpen())
       closeSettings();
     else if (drawing() !== "off")
@@ -192,7 +192,7 @@ function App() {
   bindKey("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
   bindKey("mod+t", () => showSidebar.update((shown) => !shown));
   bindKey("mod+shift+f", toggleFullScreen);
-  bindKey("f1", () => shortcutsOpen.set(true));
+  bindKey("f1", () => openSettings("shortcuts"));
 
   // A document opens at its remembered page, so what is remembered comes first.
   const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync(), loadAnswers(), loadKeys()]).then(() => {
@@ -317,7 +317,6 @@ function App() {
         </If>
       </If>
       <If when={settingsOpen()}><SettingsWindow /></If>
-      <ShortcutsDialog />
       <PasswordDialog />
       <LinkDialog />
       <StatsDialog />
