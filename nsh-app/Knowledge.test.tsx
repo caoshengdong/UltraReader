@@ -306,3 +306,44 @@ headless("Claude is asked in its own way", async () => {
   expect(costOf("claude-sonnet-5-6", 1e6, 1e6)).toBe(12);
   expect(costOf("a-model", 1e6, 1e6)).toBe(null);
 });
+
+headless("what is said of a relation has room in its row", async () => {
+  const { network } = model((asked) => {
+    const content = answerTo(asked) as { relations: { from: string; to: string; about: string }[] };
+    for (const relation of content.relations)
+      relation.about = `${relation.from}和${relation.to}：${"这一句很长，要占两三行。".repeat(5)}`;
+    return { body: JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] }) };
+  });
+  const app = await openChronicle({ network });
+  await app.press("开始读…");
+  await app.press("开始读");
+  await app.waitUntil(() => app.count("id:entities") > 0 && app.count("id:reading") === 0);
+  await app.press("人物 项梁");
+  await app.waitFor("id:entity");
+  const row = app.layout("叔侄 项羽")!;
+  const told = app.layout(`text:项梁和项羽：${"这一句很长，要占两三行。".repeat(5)}`)!;
+  expect(told.height).toBeGreaterThan(20);
+  expect(told.y >= row.y && told.y + told.height <= row.y + row.height).toBe(true);
+});
+
+headless("DeepSeek answers at once, with room for a long chapter", async () => {
+  const { askModel } = await import("./src/models");
+  const sent: Record<string, unknown>[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (request: Request) => {
+    sent.push(JSON.parse(await request.text()));
+    return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "{}" } }], usage: { prompt_tokens: 5, completion_tokens: 6 } }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const question = { system: "s", text: "t", schema: { type: "object" } };
+    await askModel("deepseek", { address: "https://api.deepseek.com/v1", model: "deepseek-flash" }, "k", question);
+    await askModel("moonshot", { address: "https://api.moonshot.cn/v1", model: "a-model" }, "k", question);
+  } finally {
+    globalThis.fetch = real;
+  }
+  // It would think first, and its thoughts would take the room of the answer.
+  expect(sent[0].thinking).toEqual({ type: "disabled" });
+  expect(sent[0].max_tokens as number).toBeGreaterThan(30000);
+  // Others do not know these words.
+  expect("thinking" in sent[1] || "max_tokens" in sent[1]).toBe(false);
+});

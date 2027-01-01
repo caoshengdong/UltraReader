@@ -1,4 +1,5 @@
 import { batch, computed, List, Scroll, signal, Text, View } from "nsh";
+import type { ViewProps } from "nsh";
 import { Button, Caption, IconButton, Input, ListItem, Progress } from "nsh-omarchy";
 import { KindSign } from "./graph";
 import { t } from "./i18n";
@@ -134,6 +135,16 @@ function Heading(props: { text: string }) {
   return <Text class="pt-1 text-xs font-semibold text-muted-foreground">{props.text}</Text>;
 }
 
+/** A row as high as what is in it: those of a list are all of one height. */
+function TallRow(props: { label: string; touch?: boolean; onPress: () => unknown; children?: ViewProps["children"] }) {
+  return (
+    <View
+      role="button" accessibilityLabel={props.label} class={`gap-0.5 rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/10 ${props.touch ? "py-2.5" : "py-1"}`}
+      onPress={() => void props.onPress()}
+    >{props.children}</View>
+  );
+}
+
 /** What one has to do with another, read from the one that is shown. */
 export function tieText(relation: Relation, of: string) {
   const label = relation.label || t(TIE_NAMES[relation.tie]);
@@ -204,17 +215,15 @@ export function EntityCard(props: { onJump?: () => void; onClose: () => void; gr
                 {relations().map((relation) => (
                   <View class="flex-row items-center">
                     <View class="flex-1" style={{ minWidth: 0 }}>
-                      <ListItem accessibilityLabel={`${tieText(relation, details()?.id ?? "")} ${relation.other.name}`} onPress={() => pick(relation.other.id)}>
-                        <View class={`flex-1 gap-0.5 ${props.touch ? "py-2.5" : "py-1"}`} style={{ minWidth: 0 }}>
-                          <View class="flex-row items-center gap-1.5">
-                            <Text class="text-xs text-muted-foreground" style={{ flexShrink: 0, maxWidth: 110, numberOfLines: 1 }}>{tieText(relation, details()?.id ?? "")}</Text>
-                            <KindSign kind={relation.other.kind} size={11} />
-                            <Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0, numberOfLines: 1 }}>{relation.other.name}</Text>
-                          </View>
-                          <If when={relation.about !== ""}><Text class="text-xs text-muted-foreground" style={{ numberOfLines: 3 }}>{relation.about}</Text></If>
-                          <If when={relation.concluded}><Text class="text-xs text-muted-foreground italic">{t("由模型从全书归纳，原文没有直接说")}</Text></If>
+                      <TallRow touch={props.touch} label={`${tieText(relation, details()?.id ?? "")} ${relation.other.name}`} onPress={() => pick(relation.other.id)}>
+                        <View class="flex-row items-center gap-1.5">
+                          <Text class="text-xs text-muted-foreground" style={{ flexShrink: 0, maxWidth: 110, numberOfLines: 1 }}>{tieText(relation, details()?.id ?? "")}</Text>
+                          <KindSign kind={relation.other.kind} size={11} />
+                          <Text class="flex-1 text-sm text-foreground" style={{ minWidth: 0, numberOfLines: 1 }}>{relation.other.name}</Text>
                         </View>
-                      </ListItem>
+                        <If when={relation.about !== ""}><Text class="text-xs text-muted-foreground" style={{ numberOfLines: 3 }}>{relation.about}</Text></If>
+                        <If when={relation.concluded}><Text class="text-xs text-muted-foreground italic">{t("由模型从全书归纳，原文没有直接说")}</Text></If>
+                      </TallRow>
                     </View>
                     <If when={relation.places.length > 0}>
                       <View
@@ -242,8 +251,8 @@ export function EntityCard(props: { onJump?: () => void; onClose: () => void; gr
             <If when={(details()?.elsewhere.length ?? 0) > 0}>
               <Heading text={t("其他书里也有")} />
               {(details()?.elsewhere ?? []).map((other) => (
-                <ListItem
-                  accessibilityLabel={t("打开《{0}》", other.title)}
+                <TallRow
+                  touch={props.touch} label={t("打开《{0}》", other.title)}
                   onPress={() => {
                     if (props.onBook)
                       return props.onBook(other.book);
@@ -253,11 +262,9 @@ export function EntityCard(props: { onJump?: () => void; onClose: () => void; gr
                     return undefined;
                   }}
                 >
-                  <View class="flex-1 gap-0.5 py-1" style={{ minWidth: 0 }}>
-                    <Text class="text-sm text-foreground" style={{ numberOfLines: 1 }}>{other.title}</Text>
-                    <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 2 }}>{other.about}</Text>
-                  </View>
-                </ListItem>
+                  <Text class="text-sm text-foreground" style={{ numberOfLines: 1 }}>{other.title}</Text>
+                  <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 2 }}>{other.about}</Text>
+                </TallRow>
               ))}
             </If>
             <View class="flex-row flex-wrap gap-1 pt-2">

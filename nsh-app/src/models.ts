@@ -209,8 +209,8 @@ async function askOthers(id: ModelServiceId, settings: ModelSettings, key: strin
         model: settings.model, messages: [{ role: "system", content: system }, { role: "user", content: question.text }],
         ...(how === "schema" ? { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: question.schema } } }
           : how === "object" ? { response_format: { type: "json_object" } } : {}),
-        // It writes no more than half of what it could, unless it is told.
-        ...(id === "deepseek" ? { max_tokens: 8192 } : {}),
+        // It thinks first unless it is told not to, and its thoughts take the room of the answer.
+        ...(id === "deepseek" ? { thinking: { type: "disabled" }, max_tokens: 32768 } : {}),
       }), { signal }));
       formOf.set(name, form);
       const answer = await response.json();
@@ -236,7 +236,9 @@ export async function askModel(id: ModelServiceId, settings: ModelSettings, key:
 }
 
 /** In dollars for a million tokens read and written. Only what is known for sure. */
-const PRICES: [name: RegExp, input: number, output: number][] = [[/^claude-opus-5-[56]/, 4, 20], [/^claude-sonnet-5/, 2, 10], [/^claude-haiku-5-5/, 0.1, 0.5]];
+const PRICES: [name: RegExp, input: number, output: number][] = [[/^claude-opus-5-[56]/, 4, 20], [/^claude-sonnet-5/, 2, 10], [/^claude-haiku-5-5/, 0.1, 0.5],
+  // What it takes at busy hours: half of it at others.
+  [/^deepseek-flash/, 0.3, 1.2], [/^deepseek-v4-pro/, 1.32, 3.96]];
 
 /** What reading so many tokens may cost, in dollars, or null where the price is not known. */
 export function costOf(model: string, input: number, output: number) {
