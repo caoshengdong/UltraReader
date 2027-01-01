@@ -70,8 +70,9 @@ fn in_order(mut evidence: Vec<Evidence>) -> Vec<Evidence> {
 }
 
 /// Joins what the sources say. `across` tells who is the same beyond what the names tell, and what
-/// belongs together across the sources. `hidden` are those the reader does not want.
-pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Ontology {
+/// belongs together across the sources: the first `concluded` of them are a model's, which must not
+/// contradict the sources, and the others the reader's own. `hidden` are those the reader does not want.
+pub fn join(sources: &[&Findings], across: &[&Across], concluded: usize, hidden: &[Named]) -> Ontology {
     // Everyone of one kind and name is one, to begin with.
     let mut keys: Vec<Key> = Vec::new();
     let mut at: HashMap<Key, usize> = HashMap::new();
@@ -174,10 +175,35 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
         }
     }
     let find = |named: &Named| at.get(&key(named.kind, &named.name)).copied();
-    for same in across.iter().flat_map(|across| &across.same) {
-        let found: Vec<usize> = same.iter().filter_map(find).collect();
-        for pair in found.windows(2) {
-            groups.unite(pair[0], pair[1]);
+    let same = |across: &[&Across]| -> Vec<(usize, usize)> {
+        across.iter().flat_map(|across| &across.same).flat_map(|same| {
+            let found: Vec<usize> = same.iter().filter_map(find).collect();
+            found.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>()
+        }).collect()
+    };
+    let (told, own) = across.split_at(concluded.min(across.len()));
+    // The reader knows.
+    for (one, other) in same(own) {
+        groups.unite(one, other);
+    }
+    // A model that looks at names alone takes those for one who are only met together. Where the
+    // chapters give both a name in common, one that lists them apart may be wrong; else none may.
+    let called: Vec<HashSet<String>> = claims.iter().zip(&keys).map(|(claims, (_, name))| {
+        claims.iter().flat_map(|(_, claim)| &claim.aliases).map(|alias| folded(alias)).chain([name.clone()]).filter(|name| is_telling(name)).collect()
+    }).collect();
+    let has_common = |(one, other): &(usize, usize)| {
+        !called[*one].is_disjoint(&called[*other]) || keys[*one].1.contains(&keys[*other].1) || keys[*other].1.contains(&keys[*one].1)
+    };
+    let (common, guessed): (Vec<_>, Vec<_>) = same(told).into_iter().partition(has_common);
+    for (pairs, slips) in [(common, 1), (guessed, 0)] {
+        for (one, other) in pairs {
+            let (one, other) = (groups.root(one), groups.root(other));
+            let mut sources = |root: usize| -> HashSet<usize> {
+                (0..keys.len()).filter(|index| groups.root(*index) == root).flat_map(|index| told_by[index].iter().copied()).collect()
+            };
+            if sources(one).intersection(&sources(other)).count() <= slips {
+                groups.unite(one, other);
+            }
         }
     }
     let unwanted: HashSet<usize> = hidden.iter().filter_map(find).map(|index| groups.root(index)).collect();
@@ -259,7 +285,8 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
             };
             if let (Some(from), Some(to)) = (end(link.from), end(link.to)) {
                 // That something only came later needs no word of its own, and the words differ in every chapter.
-                let label = if link.tie == Tie::Before { String::new() } else { link.label.clone() };
+                let is_plain = link.tie == Tie::Before || link.tie == Tie::Causes && link.label == "leads to";
+                let label = if is_plain { String::new() } else { link.label.clone() };
                 add(source, Relation {
                     from, to, tie: link.tie, label, about: link.about.clone(), evidence: link.evidence.clone(), support: 0, concluded: false,
                 });
@@ -413,7 +440,7 @@ mod tests {
     fn one_under_several_names_becomes_one() {
         let first = Findings { claims: vec![person("刘邦", &["沛公", "刘季"]), person("项羽", &["项王"])], links: vec![link(0, 1, Tie::Conflict, "对手")] };
         let second = Findings { claims: vec![person("沛公", &[]), person("项羽", &["项籍"])], links: vec![link(1, 0, Tie::Conflict, "对手")] };
-        let book = join(&[&first, &second], &[], &[]);
+        let book = join(&[&first, &second], &[], 0, &[]);
         assert_eq!(names(&book), [("刘邦", vec!["沛公", "刘季"]), ("项羽", vec!["项王", "项籍"])]);
         assert_eq!(book.relations.len(), 1);
         assert_eq!(book.relations[0].support, 2);
@@ -425,35 +452,35 @@ mod tests {
         let first = Findings { claims: vec![person("周武王", &["武王"])], links: vec![] };
         let second = Findings { claims: vec![person("秦武王", &["武王"])], links: vec![] };
         let third = Findings { claims: vec![person("武王", &[])], links: vec![] };
-        assert_eq!(join(&[&first, &second, &third], &[], &[]).entities.len(), 3);
+        assert_eq!(join(&[&first, &second, &third], &[], 0, &[]).entities.len(), 3);
         // A person has nothing to do with a thing: a ship may have the name of a queen.
         let ship = Findings { claims: vec![claim(Kind::Thing, "周武王", &[])], links: vec![] };
-        assert_eq!(join(&[&first, &ship], &[], &[]).entities.len(), 2);
+        assert_eq!(join(&[&first, &ship], &[], 0, &[]).entities.len(), 2);
     }
 
     #[test]
     fn one_taken_for_another_kind_elsewhere_stays_one() {
         let of = |kind, aliases: &[&str]| Findings { claims: vec![claim(kind, "十常侍", aliases), person("何进", &[])], links: vec![link(0, 1, Tie::Conflict, "对手")] };
         let (first, second) = (of(Kind::Group, &[]), of(Kind::Person, &["侍"]));
-        let mut book = join(&[&first, &second], &[], &[]);
+        let mut book = join(&[&first, &second], &[], 0, &[]);
         assert_eq!((book.entities.len(), book.relations.len(), book.relations[0].support), (2, 1, 2));
         let kind = |book: &Ontology| book.entities.iter().find(|entity| entity.name == "十常侍").unwrap().kind;
         assert_eq!(kind(&book), Kind::Group);
-        assert_eq!(kind(&join(&[&first, &second, &second], &[], &[])), Kind::Person);
+        assert_eq!(kind(&join(&[&first, &second, &second], &[], 0, &[])), Kind::Person);
         // A name only this part uses is found there, though the part takes them for a person.
         let part = |text: &str| Part { passages: vec![Passage { text: text.into(), ..Passage::default() }], ..Part::default() };
         find_mentions(&mut book, &[part("十常侍既握重权。"), part("侍怒。")], &[(0, &first), (1, &second)]);
         let band = book.entities.iter().find(|entity| entity.name == "十常侍").unwrap();
         assert_eq!(band.mentions.iter().map(|mention| mention.part).collect::<Vec<_>>(), [0, 1]);
         // Hidden under one kind it is gone under both.
-        assert_eq!(join(&[&first, &second], &[], &[Named { kind: Kind::Person, name: "十常侍".into() }]).entities.len(), 1);
+        assert_eq!(join(&[&first, &second], &[], 0, &[Named { kind: Kind::Person, name: "十常侍".into() }]).entities.len(), 1);
 
         let both = Findings { claims: vec![claim(Kind::Group, "乌江", &[]), claim(Kind::Place, "乌江", &[])], links: vec![] };
         let place = Findings { claims: vec![claim(Kind::Place, "乌江", &[])], links: vec![] };
-        assert_eq!(join(&[&both, &place], &[], &[]).entities.len(), 2);
+        assert_eq!(join(&[&both, &place], &[], 0, &[]).entities.len(), 2);
         // Were the group the same as each of them, the person would be a place.
         let all = [Kind::Person, Kind::Group, Kind::Place].map(|kind| Findings { claims: vec![claim(kind, "巨鹿", &[])], links: vec![] });
-        assert_eq!(join(&all.iter().collect::<Vec<_>>(), &[], &[]).entities.len(), 3);
+        assert_eq!(join(&all.iter().collect::<Vec<_>>(), &[], 0, &[]).entities.len(), 3);
     }
 
     #[test]
@@ -464,9 +491,9 @@ mod tests {
         sources.extend([of(vec![person("玄德", &["刘备"])]), of(vec![person("刘玄德", &["玄德"])]), of(vec![person("刘备", &[]), person("玄德", &[])])]);
         let met = || of(vec![person("孙策", &[]), person("孙权", &[])]);
         // Who is listed in their own right is no other name of somebody.
-        let book = join(&[&met(), &of(vec![person("孙策", &["孙权", "伯符"])]), &met()], &[], &[]);
+        let book = join(&[&met(), &of(vec![person("孙策", &["孙权", "伯符"])]), &met()], &[], 0, &[]);
         assert_eq!(names(&book), [("孙权", vec![]), ("孙策", vec!["伯符"])]);
-        let all = |sources: &[Findings]| join(&sources.iter().collect::<Vec<_>>(), &[], &[]).entities.len();
+        let all = |sources: &[Findings]| join(&sources.iter().collect::<Vec<_>>(), &[], 0, &[]).entities.len();
         assert_eq!(all(&sources), 1);
         // One mistaken name does not make one of two who are met together, nor of two who each have chapters of their own.
         let alone = |name| of(vec![person(name, &[])]);
@@ -480,7 +507,7 @@ mod tests {
     fn members_are_not_names_of_their_band() {
         let first = Findings { claims: vec![person("十常侍", &["张让", "赵忠"])], links: vec![] };
         let second = Findings { claims: vec![person("张让", &[]), person("赵忠", &[])], links: vec![] };
-        assert_eq!(join(&[&first, &second], &[], &[]).entities.len(), 3);
+        assert_eq!(join(&[&first, &second], &[], 0, &[]).entities.len(), 3);
     }
 
     #[test]
@@ -495,13 +522,25 @@ mod tests {
                 AcrossLink { from: named("英布"), to: named("韩信"), tie: Tie::Social, label: "同袍".into(), about: String::new() },
             ],
         };
-        let book = join(&[&first, &second], &[&across], &[]);
+        let book = join(&[&first, &second], &[&across], 1, &[]);
         assert_eq!(book.entities.len(), 3);
         let concluded: Vec<(&str, bool)> = book.relations.iter().map(|relation| (relation.label.as_str(), relation.concluded)).collect();
         assert_eq!(concluded, [("同袍", false), ("举荐", true)]);
         // Who was hidden is gone with all relations, under each of the names.
-        let book = join(&[&first, &second], &[&across], &[named("英布")]);
+        let book = join(&[&first, &second], &[&across], 1, &[named("英布")]);
         assert_eq!((book.entities.len(), book.relations.len()), (2, 1));
+    }
+
+    #[test]
+    fn a_conclusion_gives_way_to_the_chapters_but_the_reader_does_not() {
+        let both = Findings { claims: vec![person("蔡瑁", &[]), person("张允", &[])], links: vec![] };
+        let same = Across { same: vec![["蔡瑁", "张允"].map(|name| Named { kind: Kind::Person, name: name.into() }).to_vec()], links: vec![] };
+        assert_eq!(join(&[&both], &[&same], 1, &[]).entities.len(), 2);
+        assert_eq!(join(&[&both], &[&same], 0, &[]).entities.len(), 1);
+        // With a name in common one chapter may be wrong.
+        let named = Findings { claims: vec![person("蔡瑁", &["德珪"]), person("张允", &["德珪"])], links: vec![] };
+        assert_eq!(join(&[&named], &[&same], 1, &[]).entities.len(), 1);
+        assert_eq!(join(&[&named, &both], &[&same], 1, &[]).entities.len(), 2);
     }
 
     #[test]
@@ -512,7 +551,7 @@ mod tests {
         let parts = [part(&["武王伐纣。", "太公佐之。武王克商。"]), part(&["武王举鼎。"]), part(&["周武王之后，羽。"])];
         let first = Findings { claims: vec![person("周武王", &["武王"]), person("太公", &["羽"])], links: vec![] };
         let second = Findings { claims: vec![person("秦武王", &["武王"])], links: vec![] };
-        let mut book = join(&[&first, &second], &[], &[]);
+        let mut book = join(&[&first, &second], &[], 0, &[]);
         find_mentions(&mut book, &parts, &[(0, &first), (1, &second)]);
         let of = |name: &str| book.entities.iter().find(|entity| entity.name == name).unwrap().mentions.iter()
             .map(|mention| (mention.part, mention.count, mention.spot.1)).collect::<Vec<_>>();
@@ -529,7 +568,7 @@ mod tests {
             claims: vec![person("张良", &[]), person("樊哙", &[]), claim(Kind::Event, "鸿门宴", &[])],
             links: vec![link(0, 2, Tie::TakesPart, ""), link(1, 2, Tie::TakesPart, "")],
         };
-        let mut book = join(&[&given], &[], &[]);
+        let mut book = join(&[&given], &[], 0, &[]);
         find_mentions(&mut book, &parts, &[]);
         let event = book.entities.iter().find(|entity| entity.kind == Kind::Event).unwrap();
         assert_eq!(event.mentions[0].spot, Spot(0, 1));

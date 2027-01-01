@@ -201,7 +201,7 @@ pub fn together<C: Borrow<Contribution>>(contributions: &[C], file: &str) -> Opt
         }
         findings
     }).collect();
-    let mut book = crate::join::join(&suited.iter().collect::<Vec<_>>(), &[], &[] as &[Named]);
+    let mut book = crate::join::join(&suited.iter().collect::<Vec<_>>(), &[], 0, &[] as &[Named]);
     book.entities.sort_by_key(|entity| (std::cmp::Reverse(entity.support), std::cmp::Reverse(entity.weight)));
     let record = Record { title: first.book.title.clone(), author: first.book.author.clone(), book: file.to_owned(), ..Record::default() };
     let mut whole = contribution(&record, &book, &[]);

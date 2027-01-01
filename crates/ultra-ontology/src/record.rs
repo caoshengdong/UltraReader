@@ -173,7 +173,7 @@ impl Record {
         let apart = || self.apart.iter().map(|(_, findings)| findings);
         let sources: Vec<&Findings> = self.found.values().chain(apart()).chain(&self.given).collect();
         let across: Vec<&Across> = self.across.iter().chain([&self.joined]).collect();
-        let mut book = join::join(&sources, &across, &self.hidden);
+        let mut book = join::join(&sources, &across, usize::from(self.across.is_some()), &self.hidden);
         // What the reader joined is no conclusion of a model, and has no relations.
         let numbered: Vec<(u32, &Findings)> = self.found.iter().map(|(number, findings)| (*number, findings)).collect();
         join::find_mentions(&mut book, parts, &numbered);

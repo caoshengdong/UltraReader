@@ -217,7 +217,7 @@ mod tests {
             claims: names.iter().map(|name| Claim { kind: Kind::Person, name: (*name).into(), about: format!("{name}。"), ..Claim::default() }).collect(),
             links: links.iter().map(|(from, to)| Link { from: *from, to: *to, tie: Tie::Social, ..Link::default() }).collect(),
         };
-        join::join(&[&findings], &[], &[])
+        join::join(&[&findings], &[], 0, &[])
     }
 
     fn id(name: &str) -> String {
