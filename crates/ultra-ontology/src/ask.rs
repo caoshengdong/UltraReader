@@ -44,7 +44,7 @@ A chapter mostly has three to twelve. `name` is short and says who did what, `so
 List in `relations` how two of the entities or events belong together. `from` and `to` are names used above. `tie` is the closest of the given types, read from `from` to `to`:
 - family, social (friends, lovers, teachers, guests), power (rules, serves, appoints, belongs to), conflict
 - at (is or lives at a place), part_of, has (made, wrote or owns)
-- causes and before, between two events: `from` is always the one that happened first, `to` what it brought about or what only came later; the label is then `leads to` or `before`, never `after`
+- causes and before, between two events: `from` is always the one that happened first, `to` what it brought about or what only came later; the label is then `leads to` or `before` in the language of the book (`导致`, `先于`), never `after`
 - other
 `label` is the word for it in the language of the book, read the same way: from a son to his father it is `son of`, `儿子`. Choose a plain word that is clear without the text, not a piece of its sentence; `about` is one short sentence on how it shows here, or empty where the label says it all. Who takes part in an event is already told by the event.
 

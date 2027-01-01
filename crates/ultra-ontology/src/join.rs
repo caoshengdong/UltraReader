@@ -1,6 +1,6 @@
 //! Makes one graph of what several sources say: the same person under several names becomes one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::record::{Across, Named};
 use crate::text::{Names, Part, folded, is_telling};
@@ -16,6 +16,9 @@ fn key(kind: Kind, name: &str) -> Key {
 pub fn id_of(kind: Kind, name: &str) -> String {
     format!("{:016x}", hash(&format!("{}:{}", kind.name(), folded(name))))
 }
+
+/// How many times as many must say one thing as say another for it to hold.
+const CLEARLY: usize = 3;
 
 /// Kinds that are easily taken for each other: a band of ten is a group to one and a person to
 /// another, a state a group or a place, a law a work or an idea.
@@ -87,37 +90,87 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
     let mut groups = Groups((0..keys.len()).collect());
 
     let told_by: Vec<HashSet<usize>> = claims.iter().map(|claims| claims.iter().map(|(source, _)| *source).collect()).collect();
-    // A source that lists both tells them apart.
-    let may_be_one = |one: usize, other: usize| told_by[one].is_disjoint(&told_by[other]);
+    // How many sources list both, and so tell them apart. One may do so by mistake.
+    let apart = |one: usize, other: usize| told_by[one].intersection(&told_by[other]).count();
     let mut named_so: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, (_, name)) in keys.iter().enumerate().filter(|(_, (kind, name))| *kind != Kind::Event && is_telling(name)) {
         named_so.entry(name).or_default().push(index);
     }
     for same in named_so.values() {
         let pairs = || same.iter().enumerate().flat_map(|(at, one)| same[at + 1..].iter().map(move |other| (*one, *other)));
-        if pairs().all(|(one, other)| is_close(keys[one].0, keys[other].0) && may_be_one(one, other)) {
+        if pairs().all(|(one, other)| is_close(keys[one].0, keys[other].0) && apart(one, other) * CLEARLY <= told_by[one].len().min(told_by[other].len())) {
             pairs().for_each(|(one, other)| groups.unite(one, other));
         }
     }
 
-    // Who goes by a name that is not the one they are listed under.
-    let mut called: HashMap<Key, HashSet<usize>> = HashMap::new();
-    for (index, claims) in claims.iter().enumerate() {
-        for (_, claim) in claims {
-            for alias in &claim.aliases {
-                called.entry(key(claim.kind, alias)).or_default().insert(index);
+    // Who goes by a name that others are listed under, and how many say so.
+    let mut called: HashMap<usize, HashMap<usize, HashSet<usize>>> = HashMap::new();
+    for (owner, claims) in claims.iter().enumerate() {
+        for (source, claim) in claims {
+            for alias in claim.aliases.iter().map(|alias| key(claim.kind, alias)).filter(|(_, alias)| is_telling(alias)) {
+                if let Some(named) = at.get(&alias).filter(|named| **named != owner) {
+                    called.entry(*named).or_default().entry(owner).or_default().insert(*source);
+                }
             }
         }
     }
-    let mut aliases: Vec<(&Key, &HashSet<usize>)> = called.iter().collect();
-    aliases.sort_by_key(|(key, _)| *key);
-    // `武王` may be the king of Zhou in one chapter and that of Qin in another: such a name joins nobody.
-    let same: Vec<(usize, usize)> = aliases.into_iter().filter(|(alias, by)| by.len() == 1 && is_telling(&alias.1))
-        .filter_map(|(alias, by)| Some((*by.iter().next()?, *at.get(alias)?))).collect();
-    for (owner, named) in &same {
-        // Two that are told apart elsewhere are not names of one, but belong to it.
-        if same.iter().all(|(by, other)| by != owner || other == named || may_be_one(*named, *other)) {
-            groups.unite(*named, *owner);
+    let mut names_of: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+    for (named, by) in &called {
+        for (owner, sources) in by {
+            names_of.entry(*owner).or_default().push((*named, sources.len()));
+        }
+    }
+    let mut called: Vec<(usize, Vec<(usize, usize)>)> = called.iter().map(|(named, by)| {
+        // Two names that are told apart elsewhere are not names of one, but belong to it.
+        let is_name = |owner: usize, count: usize| names_of[&owner].iter().all(|(other, _)| other == named || apart(*named, *other) < count);
+        let mut by: Vec<(usize, usize)> = by.iter().map(|(owner, sources)| (*owner, sources.len())).filter(|(owner, count)| is_name(*owner, *count)).collect();
+        by.sort_unstable();
+        (*named, by)
+    }).collect();
+    called.sort_unstable();
+    // Each that is joined can settle whom another name means, so it is asked again until nothing changes.
+    let mut is_changed = true;
+    while is_changed {
+        is_changed = false;
+        // Whom each name means, where most agree on it.
+        let mut meant: Vec<(usize, usize)> = Vec::new();
+        let mut unclear: HashSet<usize> = HashSet::new();
+        for (named, by) in &called {
+            let mut votes: BTreeMap<usize, usize> = BTreeMap::new();
+            for (owner, count) in by {
+                *votes.entry(groups.root(*owner)).or_default() += count;
+            }
+            let Some((most, count)) = votes.iter().map(|(root, count)| (*root, *count)).max_by_key(|(root, count)| (*count, std::cmp::Reverse(*root))) else { continue };
+            // `武王` may be the king of Zhou in one chapter and that of Qin in another: such a name joins nobody.
+            if count >= (votes.values().sum::<usize>() - count) * CLEARLY {
+                meant.push((*named, most));
+            } else {
+                unclear.insert(*named);
+            }
+        }
+        for (named, most) in meant {
+            let (own, most) = (groups.root(named), groups.root(most));
+            if own == most {
+                continue;
+            }
+            // A title of several is no bridge between them.
+            let mut count = 0;
+            for (named, by) in called.iter().filter(|(named, _)| !unclear.contains(named)) {
+                let named = groups.root(*named);
+                for (owner, times) in by.iter().filter(|(owner, _)| !unclear.contains(owner)) {
+                    let owner = groups.root(*owner);
+                    count += if (named, owner) == (own, most) || (named, owner) == (most, own) { *times } else { 0 };
+                }
+            }
+            let mut sources = |root: usize| -> HashSet<usize> {
+                (0..keys.len()).filter(|index| groups.root(*index) == root).flat_map(|index| told_by[index].iter().copied()).collect()
+            };
+            let (one, other) = (sources(own), sources(most));
+            // Few words against many chapters that know both by themselves are a slip.
+            if one.intersection(&other).count() < count && count * CLEARLY >= one.len().min(other.len()) {
+                groups.unite(own, most);
+                is_changed = true;
+            }
         }
     }
     let find = |named: &Named| at.get(&key(named.kind, &named.name)).copied();
@@ -153,7 +206,9 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
         let mut names: Vec<&String> = Vec::new();
         let mut told = HashSet::from([keys[best].1.clone()]);
         for name in all.iter().map(|(_, claim)| &claim.name).chain(all.iter().flat_map(|(_, claim)| &claim.aliases)) {
-            if told.insert(folded(name)) {
+            // One who is listed under that name is another, whom a chapter took for this one.
+            let is_other = || Kind::ALL.iter().filter(|kind| is_close(**kind, keys[best].0)).filter_map(|kind| at.get(&key(*kind, name))).any(|index| !members.contains(index));
+            if told.insert(folded(name)) && !is_other() {
                 names.push(name);
             }
         }
@@ -203,8 +258,10 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
                 ids[at[&key(claim.kind, &claim.name)]].clone()
             };
             if let (Some(from), Some(to)) = (end(link.from), end(link.to)) {
+                // That something only came later needs no word of its own, and the words differ in every chapter.
+                let label = if link.tie == Tie::Before { String::new() } else { link.label.clone() };
                 add(source, Relation {
-                    from, to, tie: link.tie, label: link.label.clone(), about: link.about.clone(), evidence: link.evidence.clone(), support: 0, concluded: false,
+                    from, to, tie: link.tie, label, about: link.about.clone(), evidence: link.evidence.clone(), support: 0, concluded: false,
                 });
             }
         }
@@ -397,6 +454,26 @@ mod tests {
         // Were the group the same as each of them, the person would be a place.
         let all = [Kind::Person, Kind::Group, Kind::Place].map(|kind| Findings { claims: vec![claim(kind, "巨鹿", &[])], links: vec![] });
         assert_eq!(join(&all.iter().collect::<Vec<_>>(), &[], &[]).entities.len(), 3);
+    }
+
+    #[test]
+    fn what_most_say_holds_against_a_slip() {
+        let of = |claims: Vec<Claim>| Findings { claims, links: vec![] };
+        // Three of four say whose name it is, and one that there are two.
+        let mut sources: Vec<Findings> = (0..4).map(|_| of(vec![person("刘备", &["玄德", "刘玄德"])])).collect();
+        sources.extend([of(vec![person("玄德", &["刘备"])]), of(vec![person("刘玄德", &["玄德"])]), of(vec![person("刘备", &[]), person("玄德", &[])])]);
+        let met = || of(vec![person("孙策", &[]), person("孙权", &[])]);
+        // Who is listed in their own right is no other name of somebody.
+        let book = join(&[&met(), &of(vec![person("孙策", &["孙权", "伯符"])]), &met()], &[], &[]);
+        assert_eq!(names(&book), [("孙权", vec![]), ("孙策", vec!["伯符"])]);
+        let all = |sources: &[Findings]| join(&sources.iter().collect::<Vec<_>>(), &[], &[]).entities.len();
+        assert_eq!(all(&sources), 1);
+        // One mistaken name does not make one of two who are met together, nor of two who each have chapters of their own.
+        let alone = |name| of(vec![person(name, &[])]);
+        assert_eq!(all(&[alone("孙策"), alone("孙策"), alone("孙策"), alone("孙策"), of(vec![person("孙权", &["孙策"])]), alone("孙权"), alone("孙权"), alone("孙权")]), 2);
+        // A title of both is no bridge.
+        assert_eq!(all(&[of(vec![person("曹丕", &["魏主"])]), of(vec![person("曹叡", &["魏主"])]), of(vec![person("魏主", &["曹丕"])]), of(vec![person("魏主", &["曹叡"])])]), 3);
+        assert_eq!(all(&[met(), of(vec![person("孙策", &["孙权"])]), met()]), 2);
     }
 
     #[test]
