@@ -70,7 +70,7 @@ export function Act(props: { label: string; primary?: boolean; disabled: boolean
 
 export function VoicesPanel() {
   const back = () => panel.set("listen");
-  const { chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
+  const { listing, chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
   queueMicrotask(begin);
   const spoken = () => source() === "system" ? voiceFor(spokenLanguage(), voices(), chosenVoices()) : "";
   const take = (name: string) => {
@@ -107,7 +107,7 @@ export function VoicesPanel() {
           </View>
         }>
           <Heading>{t("系统声音")}</Heading>
-          <If when={own().length > 0} else={<Text class="px-1 text-sm text-muted-foreground">{t("系统里没有适合这种语言的声音。")}</Text>}>
+          <If when={own().length > 0} else={<Text class="px-1 text-sm text-muted-foreground">{listing() ? "…" : t("系统里没有适合这种语言的声音。")}</Text>}>
             <Group>{own().map(({ value }) => <Row label={value} chosen={spoken() === value} onPress={() => take(value)} />)}</Group>
           </If>
           <Text class="px-1 pt-2 text-xs text-muted-foreground">{t("更自然的声音可以在系统设置的“辅助功能”里下载，下载后会出现在这里。")}</Text>

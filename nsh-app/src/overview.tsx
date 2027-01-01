@@ -51,7 +51,7 @@ function PageTile(props: { index: () => number }) {
           />
         </View>
         <View class="flex-row items-center gap-2">
-          <If when={bookmarkOn(props.index()) !== undefined}><Icon name="star" size={12} /></If>
+          <If when={bookmarkOn(props.index()) !== undefined}><Icon name="star" size={12} class="text-foreground" /></If>
           <Caption>{label() === "" ? `${props.index() + 1}` : `${label()} · ${props.index() + 1}`}</Caption>
           <If when={notes() > 0}>
             <View class="flex-row items-center gap-1"><Icon name="pencil" size={12} /><Caption>{`${notes()}`}</Caption></View>

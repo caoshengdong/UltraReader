@@ -154,7 +154,7 @@ function Sidebar() {
           role="button" accessibilityLabel={t("选择文件")} class="flex-1 flex-row items-center gap-2 rounded-lg px-2 hover:bg-foreground/5"
           style={{ height: 30, minWidth: 0 }} onPress={openFile}
         >
-          <Icon name="plus" size={16} />
+          <Icon name="plus" size={16} class="text-foreground" />
           <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>{t("打开文件…")}</Text>
         </View>
         <IconButton class="self-center" icon="folder" label={t("文件夹")} onPress={showFolders} />

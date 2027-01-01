@@ -10,7 +10,7 @@ import type { ServiceId } from "./voices";
 
 /** Where the voice is chosen, and where a service gets its key. */
 export function VoiceFields(props: { choice: ReturnType<typeof voiceChoice> }) {
-  const { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, edit, refresh, own, offered, forget, forgetKey } = props.choice;
+  const { listing, chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, edit, refresh, own, offered, forget, forgetKey } = props.choice;
   return (
     <View class="gap-3" testID="voices">
       <Field label={t("声音来源")}>
@@ -20,7 +20,7 @@ export function VoiceFields(props: { choice: ReturnType<typeof voiceChoice> }) {
         />
       </Field>
       <If when={chosen() === "system"}>
-        <If when={own().length > 0} else={<Caption>{t("系统里没有适合这种语言的声音。")}</Caption>}>
+        <If when={own().length > 0} else={<Caption>{listing() ? "…" : t("系统里没有适合这种语言的声音。")}</Caption>}>
           <Field label={t("声音")}>
             <Select
               class="self-stretch" searchable={own().length > 12} accessibilityLabel={t("声音")} value={voiceFor(spokenLanguage(), voices(), chosenVoices())} items={own()}

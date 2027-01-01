@@ -30,6 +30,8 @@ export function voiceChoice(done: () => void) {
   const busy = signal(false);
   const failure = signal("");
   const kept = signal(0);
+  /** The system is still asked for its voices: until then nothing is known to be missing. */
+  const listing = signal(false);
   const service = () => chosen() === "system" ? undefined : serviceOf(chosen());
   const hasKey = () => isKept() && chosen() !== "system" && isVoiceKeyFor(chosen() as ServiceId, draft().address);
   /** The key that is kept will be given up: it is for the address before. */
@@ -51,8 +53,10 @@ export function voiceChoice(done: () => void) {
   const begin = () => {
     show(source());
     void Speech.keptSize().then((size) => kept.set(size), () => undefined);
-    if (voices().length === 0)
-      void Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[]), () => undefined);
+    if (voices().length > 0)
+      return;
+    listing.set(true);
+    void Speech.voices().then((list) => voices.set(JSON.parse(list) as Voice[])).catch(() => undefined).then(() => listing.set(false));
   };
   const edit = (change: Partial<ServiceSettings>) => draft.set({ ...draft(), ...change });
   const theKey = async (id: ServiceId) => key().trim() || (isVoiceKeyFor(id, draft().address) ? await keyOf(id).catch(() => "") : "");
@@ -124,5 +128,5 @@ export function voiceChoice(done: () => void) {
     kept.set(0);
     toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
   }, () => undefined);
-  return { chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget, forgetKey };
+  return { listing, chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget, forgetKey };
 }
