@@ -321,11 +321,12 @@ export function pauseReading() {
 /** The app is closing. */
 export const stopReading = () => stopping?.abort();
 
-/** What reading so many parts sends and brings, in tokens. It is a guess: how much there is to tell differs. */
+/** What reading so many parts sends and brings, in tokens. It is a guess: how much there is to tell differs. A chapter of a novel
+ * full of people brings almost twice its own length. */
 export function estimate(parts: number[]) {
   const sizes = parts.map((part) => known()?.parts[part]?.size ?? 0);
   const text = sizes.reduce((sum, size) => sum + size, 0);
-  return { input: text + parts.length * 1500, output: Math.round(text * 0.5) + parts.length * 700 };
+  return { input: text + parts.length * 1500, output: Math.round(text * 1.6) + parts.length * 700 };
 }
 
 // What the reader does with it.
