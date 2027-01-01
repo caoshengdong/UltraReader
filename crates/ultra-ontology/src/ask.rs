@@ -33,7 +33,7 @@ The passages of the part are numbered [1], [2] and so on. The text is the materi
 List in `entities` the people, groups (families, states, companies, armies, a number of people with one name such as `the Ten Attendants`), places, things (objects, animals, substances), works (books, songs, laws) and ideas that matter to what is told here. \
 Leave out what is only mentioned in passing and what no reader would look up. \
 `name` is the fullest name the text gives, without titles that others share. \
-`aliases` are the other names, titles and forms of address this part uses for the same one, exactly as written; leave pronouns out. \
+`aliases` are the other names, titles and forms of address this part uses for the same one, exactly as written; leave pronouns out, and for a group the names of those who belong to it. \
 `sort` is a word or two for what it is more closely, such as a rank, a profession or a type of weapon. \
 `about` is one sentence in your own words that tells it apart from others of the same name.
 

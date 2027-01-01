@@ -17,6 +17,13 @@ pub fn id_of(kind: Kind, name: &str) -> String {
     format!("{:016x}", hash(&format!("{}:{}", kind.name(), folded(name))))
 }
 
+/// Kinds that are easily taken for each other: a band of ten is a group to one and a person to
+/// another, a state a group or a place, a law a work or an idea.
+fn is_close(one: Kind, other: Kind) -> bool {
+    let matter = |kind| matches!(kind, Kind::Thing | Kind::Work | Kind::Idea);
+    one == other || matches!((one, other), (Kind::Group, Kind::Person | Kind::Place) | (Kind::Person | Kind::Place, Kind::Group)) || matter(one) && matter(other)
+}
+
 /// Groups that grow together.
 struct Groups(Vec<usize>);
 
@@ -79,6 +86,20 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
     }
     let mut groups = Groups((0..keys.len()).collect());
 
+    let told_by: Vec<HashSet<usize>> = claims.iter().map(|claims| claims.iter().map(|(source, _)| *source).collect()).collect();
+    // A source that lists both tells them apart.
+    let may_be_one = |one: usize, other: usize| told_by[one].is_disjoint(&told_by[other]);
+    let mut named_so: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, (_, name)) in keys.iter().enumerate().filter(|(_, (kind, name))| *kind != Kind::Event && is_telling(name)) {
+        named_so.entry(name).or_default().push(index);
+    }
+    for same in named_so.values() {
+        let pairs = || same.iter().enumerate().flat_map(|(at, one)| same[at + 1..].iter().map(move |other| (*one, *other)));
+        if pairs().all(|(one, other)| is_close(keys[one].0, keys[other].0) && may_be_one(one, other)) {
+            pairs().for_each(|(one, other)| groups.unite(one, other));
+        }
+    }
+
     // Who goes by a name that is not the one they are listed under.
     let mut called: HashMap<Key, HashSet<usize>> = HashMap::new();
     for (index, claims) in claims.iter().enumerate() {
@@ -90,10 +111,13 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
     }
     let mut aliases: Vec<(&Key, &HashSet<usize>)> = called.iter().collect();
     aliases.sort_by_key(|(key, _)| *key);
-    for (alias, by) in aliases {
-        // `武王` may be the king of Zhou in one chapter and that of Qin in another: such a name joins nobody.
-        if let (Some(named), 1, true) = (at.get(alias), by.len(), is_telling(&alias.1)) {
-            groups.unite(*named, *by.iter().next().expect("there is one"));
+    // `武王` may be the king of Zhou in one chapter and that of Qin in another: such a name joins nobody.
+    let same: Vec<(usize, usize)> = aliases.into_iter().filter(|(alias, by)| by.len() == 1 && is_telling(&alias.1))
+        .filter_map(|(alias, by)| Some((*by.iter().next()?, *at.get(alias)?))).collect();
+    for (owner, named) in &same {
+        // Two that are told apart elsewhere are not names of one, but belong to it.
+        if same.iter().all(|(by, other)| by != owner || other == named || may_be_one(*named, *other)) {
+            groups.unite(*named, *owner);
         }
     }
     let find = |named: &Named| at.get(&key(named.kind, &named.name)).copied();
@@ -121,6 +145,9 @@ pub fn join(sources: &[&Findings], across: &[&Across], hidden: &[Named]) -> Onto
             let own = &claims[*index];
             (own.len() + own.iter().map(|(_, claim)| claim.aliases.len()).sum::<usize>(), std::cmp::Reverse(*index))
         }).expect("a group has a member");
+        // Of which kind it is, most decide. A band is more easily taken for a person than a person for a band.
+        let best = members.iter().copied().filter(|index| keys[*index].1 == keys[best].1)
+            .max_by_key(|index| (claims[*index].len(), keys[*index].0 == Kind::Group, *index == best)).unwrap_or(best);
         let all: Vec<(usize, &Claim)> = members.iter().flat_map(|index| claims[*index].iter().copied()).collect();
         let first = claims[best][0].1;
         let mut names: Vec<&String> = Vec::new();
@@ -238,7 +265,9 @@ pub fn find_mentions(book: &mut Ontology, parts: &[Part], sources: &[(u32, &Find
         let number = number as u32;
         let mut names: HashMap<String, usize> = everywhere.iter().cloned().collect();
         for claim in sources.iter().filter(|(of, _)| *of == number).flat_map(|(_, findings)| &findings.claims).filter(|claim| claim.kind != Kind::Event) {
-            let Some(who) = of.get(&(claim.kind, folded(&claim.name))) else { continue };
+            // It may be listed as of another kind than this part says.
+            let named = |kind| of.get(&(kind, folded(&claim.name)));
+            let Some(who) = named(claim.kind).or_else(|| Kind::ALL.into_iter().filter(|kind| is_close(*kind, claim.kind)).find_map(named)) else { continue };
             for name in std::iter::once(&claim.name).chain(&claim.aliases) {
                 names.insert(folded(name), *who);
             }
@@ -340,9 +369,41 @@ mod tests {
         let second = Findings { claims: vec![person("秦武王", &["武王"])], links: vec![] };
         let third = Findings { claims: vec![person("武王", &[])], links: vec![] };
         assert_eq!(join(&[&first, &second, &third], &[], &[]).entities.len(), 3);
-        // One kind has nothing to do with another: a ship may have the name of a queen.
+        // A person has nothing to do with a thing: a ship may have the name of a queen.
         let ship = Findings { claims: vec![claim(Kind::Thing, "周武王", &[])], links: vec![] };
         assert_eq!(join(&[&first, &ship], &[], &[]).entities.len(), 2);
+    }
+
+    #[test]
+    fn one_taken_for_another_kind_elsewhere_stays_one() {
+        let of = |kind, aliases: &[&str]| Findings { claims: vec![claim(kind, "十常侍", aliases), person("何进", &[])], links: vec![link(0, 1, Tie::Conflict, "对手")] };
+        let (first, second) = (of(Kind::Group, &[]), of(Kind::Person, &["侍"]));
+        let mut book = join(&[&first, &second], &[], &[]);
+        assert_eq!((book.entities.len(), book.relations.len(), book.relations[0].support), (2, 1, 2));
+        let kind = |book: &Ontology| book.entities.iter().find(|entity| entity.name == "十常侍").unwrap().kind;
+        assert_eq!(kind(&book), Kind::Group);
+        assert_eq!(kind(&join(&[&first, &second, &second], &[], &[])), Kind::Person);
+        // A name only this part uses is found there, though the part takes them for a person.
+        let part = |text: &str| Part { passages: vec![Passage { text: text.into(), ..Passage::default() }], ..Part::default() };
+        find_mentions(&mut book, &[part("十常侍既握重权。"), part("侍怒。")], &[(0, &first), (1, &second)]);
+        let band = book.entities.iter().find(|entity| entity.name == "十常侍").unwrap();
+        assert_eq!(band.mentions.iter().map(|mention| mention.part).collect::<Vec<_>>(), [0, 1]);
+        // Hidden under one kind it is gone under both.
+        assert_eq!(join(&[&first, &second], &[], &[Named { kind: Kind::Person, name: "十常侍".into() }]).entities.len(), 1);
+
+        let both = Findings { claims: vec![claim(Kind::Group, "乌江", &[]), claim(Kind::Place, "乌江", &[])], links: vec![] };
+        let place = Findings { claims: vec![claim(Kind::Place, "乌江", &[])], links: vec![] };
+        assert_eq!(join(&[&both, &place], &[], &[]).entities.len(), 2);
+        // Were the group the same as each of them, the person would be a place.
+        let all = [Kind::Person, Kind::Group, Kind::Place].map(|kind| Findings { claims: vec![claim(kind, "巨鹿", &[])], links: vec![] });
+        assert_eq!(join(&all.iter().collect::<Vec<_>>(), &[], &[]).entities.len(), 3);
+    }
+
+    #[test]
+    fn members_are_not_names_of_their_band() {
+        let first = Findings { claims: vec![person("十常侍", &["张让", "赵忠"])], links: vec![] };
+        let second = Findings { claims: vec![person("张让", &[]), person("赵忠", &[])], links: vec![] };
+        assert_eq!(join(&[&first, &second], &[], &[]).entities.len(), 3);
     }
 
     #[test]
