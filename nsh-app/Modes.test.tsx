@@ -73,7 +73,7 @@ headless("a presentation shows nothing but the page, and gives back the reader's
 headless("pages are shown on the paper the reader likes", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("第 1 页，共 6 页");
-  await app.keyboard.press("mod+,");
+  await app.keyboard.press("mod+.");
   await app.press("页面颜色：淡绿");
   const saved = () => JSON.parse(app.storage().reading ?? "{}") as { pageColors?: string; ownColors?: { paper: string; ink: string } };
   await app.waitUntil(() => saved().pageColors === "green");
@@ -98,10 +98,12 @@ headless("a color is read as it is usually written", async () => {
 headless("the settings make way for a presentation", async () => {
   const app = await openFixture("book.pdf");
   await app.waitFor("id:page-text-1");
-  await app.keyboard.press("mod+,");
-  await app.waitFor("text:阅读设置");
+  for (const [keys, what] of [["mod+.", "text:阅读设置"], ["mod+,", "id:settings"]]) {
+    await app.keyboard.press(keys);
+    await app.waitFor(what);
+  }
   await app.keyboard.press("f5");
-  await app.waitUntil(() => app.count("text:阅读设置") === 0);
+  await app.waitUntil(() => app.count("text:阅读设置") === 0 && app.count("id:settings") === 0);
   await app.keyboard.press("escape");
   await app.waitFor("text:/ 6");
 });

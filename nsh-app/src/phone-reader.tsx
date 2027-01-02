@@ -11,6 +11,7 @@ import {
 import type { PhoneSettings } from "./phone";
 import { clearMarks, hold, holdOn, letGo, marked, Marks, NotePanel, touchMark } from "./phone-marks";
 import { speech } from "./aloud";
+import { CommonsPanel, KnowledgePanel, ModelPanel, showKnowledge } from "./phone-knowledge";
 import { ListenBar, ListenPanel, listenHere } from "./phone-listen";
 import { chosenText, followAt, holding, placeAt, Slot, zoom, zoomAt, zooms } from "./phone-page";
 import { active, SearchBar, SearchPanel } from "./phone-search";
@@ -274,6 +275,7 @@ export function PhoneReader() {
             <BarButton name="contents" testID="phone-contents" label={t("目录")} onPress={() => panel.set("contents")} />
             <BarButton name="headphones" testID="phone-listen" label={t("朗读")} selected={speech() !== "off"} onPress={listenHere} />
             <BarButton name="search" testID="phone-search" label={t("搜索文档")} onPress={() => panel.set("search")} />
+            <BarButton name="graph" testID="phone-knowledge-open" label={t("知识图谱")} onPress={showKnowledge} />
             <If when={documentKind() === "pdf" || asText()}><BarButton name="book" testID="phone-text" label={asText() ? t("回到原版页面") : t("重排文字，像电子书一样阅读")} selected={asText()} onPress={toggleText} /></If>
             <BarButton name="letters" testID="phone-type" label={t("主题与版式")} onPress={() => panel.set("type")} />
           </View>
@@ -285,6 +287,9 @@ export function PhoneReader() {
       <If when={panel() === "note"}><NotePanel /></If>
       <If when={panel() === "listen"}><ListenPanel /></If>
       <If when={panel() === "voices"}><VoicesPanel /></If>
+      <If when={panel() === "knowledge"}><KnowledgePanel /></If>
+      <If when={panel() === "model"}><ModelPanel /></If>
+      <If when={panel() === "commons"}><CommonsPanel /></If>
     </View>
   );
 }

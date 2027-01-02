@@ -12,7 +12,7 @@ test("shows a clear empty state", async () => {
 
 test("opens, navigates and rotates a real PDF", async () => {
   const app = await openDocument();
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("整页");
   const viewport = app.layout("id:single-page-viewport");
   const fittedPage = app.layout("第 1 页");
@@ -28,8 +28,8 @@ test("opens, navigates and rotates a real PDF", async () => {
   expect(verticalDifference).toBeLessThanOrEqual(1);
   await saveScreenshot(app, "settings");
   await app.press("自动");
-  await app.press("关闭设置");
-  expect(app.count("关闭设置")).toBe(0);
+  await app.press("关闭阅读设置");
+  expect(app.count("关闭阅读设置")).toBe(0);
   await saveScreenshot(app, "reader");
 
   await app.press("跳到第 2 页");
@@ -49,7 +49,7 @@ test("opens, navigates and rotates a real PDF", async () => {
   await app.keyboard.press("mod+t");
   await app.press("下一页");
   await app.waitFor(PAGE_TWO);
-  await app.press("阅读设置");
+  await app.keyboard.press("mod+.");
   await app.press("页面顺时针旋转");
   await app.press("页高");
   await app.press("连续滚动");
@@ -58,7 +58,7 @@ test("opens, navigates and rotates a real PDF", async () => {
   expect(app.texts()).toContain("窗口与界面旋转 · 270°");
   await saveScreenshot(app, "settings-rotated");
   await app.keyboard.press("escape");
-  expect(app.count("关闭设置")).toBe(0);
+  expect(app.count("关闭阅读设置")).toBe(0);
   await saveScreenshot(app, "reader-rotated");
 });
 
@@ -108,7 +108,7 @@ test("a narrow window keeps every main action", async () => {
   if (onPlatform)
     return;
   const app = await openDocument({ width: 640, height: 480 });
-  for (const label of ["上一页", "下一页", "开启手势", "打开文件…", "阅读设置"]) {
+  for (const label of ["上一页", "下一页", "开启手势", "打开文件…", "设置"]) {
     const button = app.layout(label);
     if (!button)
       throw new Error(`窄窗口中缺少“${label}”`);

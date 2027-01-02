@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>UltraReader · Review</title>
+<link rel="stylesheet" href="/review.css">
+<script src="/review.js" defer></script>
+<header>
+  <h1 data-text="title"></h1>
+  <nav id="states" hidden>
+    <button type="button" data-state="pending" data-text="pending" aria-pressed="true"></button>
+    <button type="button" data-state="accepted" data-text="accepted" aria-pressed="false"></button>
+  </nav>
+</header>
+<form id="enter">
+  <label for="token" data-text="token"></label>
+  <div><input id="token" type="password" autocomplete="current-password" required autofocus><button class="primary" data-text="open"></button></div>
+  <p data-text="tokenAbout"></p>
+</form>
+<p id="message" role="status"></p>
+<main id="work" hidden>
+  <ul id="list"></ul>
+  <article id="one" hidden></article>
+</main>
+</html>

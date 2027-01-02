@@ -58,7 +58,7 @@ export const page = signal(0);
 export const version = signal(0);
 export const rightToLeft = signal(false);
 export const barsShown = signal(false);
-export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices";
+export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices" | "knowledge" | "model" | "commons";
 export const panel = signal<Panel>("");
 /** The page the reader jumped away from, or -1. */
 export const cameFrom = signal(-1);
@@ -336,6 +336,8 @@ export function pageTitle(index = page()) {
   const heading = outline().filter((item) => item.page >= 0 && item.page <= index).at(-1);
   return heading?.title.trim() || t("第 {0} 页", index + 1);
 }
+/** The page of the PDF that a page of its text begins on. */
+export const originOf = (index: number) => origins[index] ?? index;
 export const placeOf = (index: number) => places[index] ?? "";
 
 export const turn = (direction: 1 | -1) => goTo(page() + direction, true);

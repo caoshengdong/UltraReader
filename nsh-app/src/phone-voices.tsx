@@ -7,7 +7,7 @@ import { Glyph } from "./icons";
 import { panel } from "./phone";
 import { Sheet } from "./phone-sheet";
 import { spokenLanguage, voiceChoice } from "./voice-choice";
-import { SERVICES, source } from "./voices";
+import { OTHER_ADDRESS, SERVICES, source } from "./voices";
 import type { ServiceId } from "./voices";
 
 /** Whose voice reads aloud on a phone: one of the system, or one of a service the reader has a key for. */
@@ -26,10 +26,10 @@ function Row(props: { label: string; detail?: string; chosen: boolean; onPress: 
   );
 }
 
-const Heading = (props: { children: string }) => <Text class="px-1 pb-1 pt-4 text-sm font-semibold text-muted-foreground">{props.children}</Text>;
-const Group = (props: { children: JSX.Element }) => <View class="overflow-hidden rounded-2xl bg-muted">{props.children}</View>;
+export const Heading = (props: { children: string }) => <Text class="px-1 pb-1 pt-4 text-sm font-semibold text-muted-foreground">{props.children}</Text>;
+export const Group = (props: { children: JSX.Element }) => <View class="overflow-hidden rounded-2xl bg-muted">{props.children}</View>;
 
-function Field(props: { label: string; value: string; placeholder?: string; secret?: boolean; onChange: (value: string) => void }) {
+export function Field(props: { label: string; value: string; placeholder?: string; secret?: boolean; onChange: (value: string) => void }) {
   return (
     <View class="gap-1">
       <Text class="px-1 text-sm text-muted-foreground">{props.label}</Text>
@@ -41,7 +41,7 @@ function Field(props: { label: string; value: string; placeholder?: string; secr
   );
 }
 
-function Choose(props: { label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void }) {
+export function Choose(props: { label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
     <View class="gap-1">
       <Text class="px-1 text-sm text-muted-foreground">{props.label}</Text>
@@ -57,20 +57,20 @@ function Choose(props: { label: string; value: string; items: { value: string; l
   );
 }
 
-function Act(props: { label: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
+export function Act(props: { label: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <View
       role="button" accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} class={`flex-1 items-center justify-center rounded-xl active:opacity-60 ${props.primary ? "bg-primary" : "bg-muted"}`}
       style={{ height: 48, opacity: props.disabled ? 0.5 : 1 }} onPress={() => { if (!props.disabled) props.onPress(); }}
     >
-      <Text class={`text-base font-semibold ${props.primary ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
+      <Text class={`px-3 text-center text-base font-semibold ${props.primary ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
     </View>
   );
 }
 
 export function VoicesPanel() {
   const back = () => panel.set("listen");
-  const { chosen, draft, key, hasKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
+  const { listing, chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
   queueMicrotask(begin);
   const spoken = () => source() === "system" ? voiceFor(spokenLanguage(), voices(), chosenVoices()) : "";
   const take = (name: string) => {
@@ -86,6 +86,7 @@ export function VoicesPanel() {
             <Text class="text-sm text-muted-foreground">{t(service()?.about ?? "")}</Text>
             <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
             <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
+            <If when={losesKey()}><Text class="text-sm text-muted-foreground">{t(OTHER_ADDRESS)}</Text></If>
             <If when={chosen() !== "azure"}>
               <If when={(service()?.models.length ?? 0) > 1} else={<Field label={t("模型")} value={draft().model} onChange={(value) => edit({ model: value })} />}>
                 <Choose label={t("模型")} value={draft().model} items={(service()?.models ?? []).map((value) => ({ value, label: value }))} onChange={(value) => edit({ model: value })} />
@@ -106,7 +107,7 @@ export function VoicesPanel() {
           </View>
         }>
           <Heading>{t("系统声音")}</Heading>
-          <If when={own().length > 0} else={<Text class="px-1 text-sm text-muted-foreground">{t("系统里没有适合这种语言的声音。")}</Text>}>
+          <If when={own().length > 0} else={<Text class="px-1 text-sm text-muted-foreground">{listing() ? "…" : t("系统里没有适合这种语言的声音。")}</Text>}>
             <Group>{own().map(({ value }) => <Row label={value} chosen={spoken() === value} onPress={() => take(value)} />)}</Group>
           </If>
           <Text class="px-1 pt-2 text-xs text-muted-foreground">{t("更自然的声音可以在系统设置的“辅助功能”里下载，下载后会出现在这里。")}</Text>

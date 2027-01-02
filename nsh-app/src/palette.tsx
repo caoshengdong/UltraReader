@@ -3,7 +3,7 @@ import { batch, computed, keymap, List, signal, Text, View } from "nsh";
 import type { ListRef } from "nsh";
 import { Caption, Input, ListItem, Shortcut } from "nsh-omarchy";
 import { changeChapter } from "./chapters";
-import { settingsOpen } from "./chrome";
+import { closeSettings, openSettings, panelOpen } from "./settings-open";
 import { gestureEnabled, openGestureSetup, toggleGestures } from "./gestures";
 import { recentDocuments } from "./library";
 import { openHints } from "./links";
@@ -20,6 +20,7 @@ import { allNotesOpen } from "./allnotes";
 import { wordsOpen } from "./words";
 import { openPrint, printable } from "./print";
 import { toggleBeside } from "./beside";
+import { toggleKnowledge } from "./knowledge-page";
 import { toggleOverview } from "./overview";
 import { toggleDrawing } from "./draw";
 import { toggleCapture } from "./capture";
@@ -34,13 +35,14 @@ import {
   autoRead, speech, toggleFullScreen,
   canGoBack, canGoForward, canReopen, reopenClosed, pageNamed, rightToLeft, tidyLabel, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, documentId,
   goBack, goForward, jumpToPage, openDocuments, openKnown, outline, pages, pickPdf, resetScreenRotation, rotateClockwise,
-  rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, shortcutsOpen, showSidebar,
+  rotateCounterclockwise, rotateScreen, screenRotation, selection, setPageLayout, setViewMode, showSidebar,
   showStatus, sidebarTab, switchDocument, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, zoom, documentKind, hasForm, showsText, toggleText,
 } from "./store";
 
 /** The presentation, with nothing over it, or back from it. */
 export function present() {
-  settingsOpen.set(false);
+  closeSettings();
+  panelOpen.set(false);
   togglePresentation();
 }
 
@@ -60,6 +62,7 @@ export const COMMANDS: Command[] = [
   { title: tr("打开文件…"), shortcut: "mod-o", run: () => void pickPdf() },
   { title: tr("搜索文档"), shortcut: "mod-f", run: openSearch, when: reading },
   { title: tr("下一章"), shortcut: "mod-pagedown", run: () => changeChapter(1), when: reading },
+  { title: tr("知识图谱"), shortcut: "k", run: toggleKnowledge, when: reading },
   { title: tr("上一章"), shortcut: "mod-pageup", run: () => changeChapter(-1), when: reading },
   { title: tr("下一页"), shortcut: "right", run: () => changePage(1), when: reading },
   { title: tr("上一页"), shortcut: "left", run: () => changePage(-1), when: reading },
@@ -159,8 +162,12 @@ export const COMMANDS: Command[] = [
   { title: tr("重新载入文件"), run: () => void reload(), when: reading },
   { title: tr("生词本"), run: () => wordsOpen.set(true) },
   { title: tr("阅读统计"), run: () => statsOpen.set(true) },
-  { title: tr("阅读设置"), shortcut: "mod-period", run: () => settingsOpen.set(true) },
-  { title: tr("键盘快捷键"), shortcut: "f1", run: () => shortcutsOpen.set(true) },
+  { title: tr("阅读设置"), shortcut: "mod-period", run: () => panelOpen.set(true), when: reading },
+  { title: tr("设置"), shortcut: "mod-comma", run: () => openSettings() },
+  { title: tr("连接模型…"), run: () => openSettings("model") },
+  { title: tr("朗读的声音"), run: () => openSettings("voice") },
+  { title: tr("多台电脑同步"), run: () => openSettings("records") },
+  { title: tr("键盘快捷键"), shortcut: "f1", run: () => openSettings("shortcuts") },
 ];
 
 export const paletteOpen = signal(false);

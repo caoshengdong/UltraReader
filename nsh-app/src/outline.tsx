@@ -112,7 +112,7 @@ export function Outline() {
                       role="button" accessibilityLabel={folded().has(row()) ? t("展开 {0}", item().title) : t("折叠 {0}", item().title)}
                       class="items-center justify-center hover:bg-accent" style={{ width: 16, height: 16 }} onPress={() => fold(row())}
                     >
-                      <Icon name={folded().has(row()) ? "chevron-right" : "chevron-down"} size={12} />
+                      <Icon name={folded().has(row()) ? "chevron-right" : "chevron-down"} size={12} class="text-muted-foreground" />
                     </View>
                   </If>
                 </If>

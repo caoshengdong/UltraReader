@@ -102,6 +102,7 @@ headless("progress, notes and words come from another computer, and go there", a
   await app.keyboard.press("mod+d");
   await app.waitUntil(() => (app.storage().library ?? "").includes("book.pdf"));
   await app.keyboard.press("mod+,");
+  await app.press("id:settings-records");
   await app.press("选择同步文件夹…");
   await app.waitUntil(() => written.length === 1);
   const file = JSON.parse(written[0]) as { device: string; items: Record<string, { document: string }>; library: { id: string; path: string; readAt: number }[] };

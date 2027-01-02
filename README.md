@@ -35,6 +35,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Bookmarks, highlights and notes**: highlight, underline or strike text through, write on the page by hand, and put sticky notes on it. Everything is listed in the sidebar, for one document or for all, and can be exported as Markdown, HTML, CSV or plain text. The file itself is never changed; a copy of a PDF can be saved with the notes in it.
 - **A library** that opens with the books you are reading, your reading goal and what was added last. At its side are the shelf, all notes, catalogs and your lists. The shelf has the books in the folders you choose, with covers, search, sorting, favorites and lists, and **catalogs** (OPDS) to download free books from, or books from your own calibre.
 - **Reading aloud**, the sentence marked and the page turned, also while you look through the library. The player has the cover, the text sentence by sentence, the chapters, the speed and a sleep timer; press a sentence, or right-click on a page, to go on from there. The voice is the system's, that of an open source program on your own computer (such as [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)), or, with your own key, one of MiniMax, ElevenLabs, Azure, Alibaba Cloud CosyVoice or any service with `/v1/audio/speech`. Sentences are sent to a cloud service only once you choose one, and its key is kept in the system's key store alone. Pages can also scroll by themselves, and a ruler can mark the line being read.
+- **A knowledge graph of the book** (`k`): a language model you connect reads it chapter by chapter and lists its people, groups, places, events, things, works and ideas and how they belong together. See [below](#knowledge-graph).
 - **Looking words up** in offline dictionaries (StarDict) or, when you ask for it, on the web. Looked-up words come back as cards to learn.
 - **Reading statistics**: time per day and document, the time left in a chapter and a book, and a daily goal.
 - **Backup and sync**: all records in one file, or merged between computers through a folder that you sync yourself, for example with Syncthing.
@@ -45,6 +46,7 @@ A native reader for e-books and PDFs, designed for sideways laptops, one-page an
 - **Printing** of a PDF: pages, copies, both sides, with or without the notes.
 - **From a PDF to its LaTeX source**: with a SyncTeX file beside it, a right click opens the line in your editor.
 - **Fourteen themes**: neutral light and dark by default, following the system; a warm pair; Tokyo Night, One Dark, Nord, Dracula, Catppuccin, Gruvbox, Rosé Pine and Solarized; or the Omarchy desktop's theme.
+- **All settings in one window** (the gear, or Ctrl+,): theme and language, how pages look, the model and key for the knowledge graph, the voice and its key, book and dictionary folders, sync and backup, gestures and shortcuts. Keys can be taken out again there.
 - **Nineteen interface languages**, following the system or chosen in the settings.
 - **Books set your way**: typeface, size, weight, spacing and margins, for all books or for one alone, and Chinese ones in Simplified or Traditional characters.
 - **Goes on where you stopped**: every document keeps its page, scroll position, zoom, rotation and page layout, and recent files are listed. The window, sidebar and page colors are kept too. Files can be dropped on the window, and protected PDFs open with their password, which is never saved.
@@ -127,11 +129,19 @@ It copies the application, its libraries and the hand models below `~/.local` (o
 
 A book can be listened to with the voices of the system, or with those of an online service and your own key. The sentence that is read is marked, the pages follow it, and it goes on with the screen locked, where the lock screen shows the book and takes play, pause and the sentences before and after. There are speeds, chapters and a sleep timer. Progress and notes come together with those of a computer through a folder both reach, such as one in iCloud Drive: choose the same one in both.
 
+The [knowledge graph](#knowledge-graph) is on the phone too: a model in the cloud reads the book while the app stays on the screen, or you get what others found and need no model.
+
 The phone shares the e-book and typesetting packages with the desktop, and draws PDFs with [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) alone, so nothing but Rust has to be built for it. With Xcode and the Rust target `aarch64-apple-ios-sim` installed:
 
 ```bash
 cd nsh-app
 nsh run Phone.tsx --target ios
+```
+
+That is the build for development: it gets its pages from the computer over a WebSocket and shows nothing once that command has ended. An app that runs on its own is packaged:
+
+```bash
+nsh package Phone.tsx --target ios-simulator --run
 ```
 
 Books come in through the plus button or the app's folder in Files. Form fields are not on the phone yet, text is chosen within one page, and it has only been run in the simulator: the buttons of the lock screen and of headphones, and a folder in iCloud Drive, still have to be tried on a real phone.
@@ -179,7 +189,8 @@ Books come in through the plus button or the app's folder in Files. Form fields 
 | Ctrl+Shift+M | Toggle page-by-page and continuous scrolling |
 | Ctrl+T | Show or hide the sidebar |
 | Ctrl+Shift+F | Toggle full-screen mode |
-| Ctrl+. | Show or hide reading settings |
+| Ctrl+, | Settings |
+| Ctrl+. | Show or hide reading settings beside the page |
 | F | Cycle automatic, page-width, page-height, and full-page fitting |
 | C | Crop or restore the white margins |
 | V | Read column by column, or whole pages |
@@ -266,6 +277,8 @@ crates/
   ultra-book/                     Readers of e-books, documents and comics; dictionaries and catalogs
   ultra-typeset/                  Sets a book into pages: shaping, line breaking, drawing, search, selection
   ultra-pdf/                      PDFs through PDFium's C interface, or through pdfium-rs
+  ultra-ontology/                 What a model finds in a book: questions, checking, joining, graph
+server/                           Where readers give what was found to others (optional)
 src/
   hand_pose.cpp                   Hand poses from landmarks
   gesture_*.cpp                   Camera, hand tracking, and gesture recognition
@@ -288,6 +301,21 @@ Not supported: books with DRM (as sold by Kindle, Apple Books and others), DjVu,
 
 The sample books in `tests/data/books/` are written by `cargo run --example fixtures -- ../../tests/data/books` in `crates/ultra-book`.
 
+## Knowledge graph
+
+Open a book or a PDF and press `k`, or the button with three circles in the toolbar.
+
+- **Connect a model**: Claude, OpenAI, DeepSeek, Qwen, Kimi or any other service with an OpenAI-compatible address, with your own key. With [Ollama](https://ollama.com) the model runs on your computer and nothing leaves it.
+- **Read**: the whole book or the chapter you are in. Before it starts you see how much text goes out, to whom, and about what it costs. You can pause; what was read is kept.
+- **Every entry must quote the book.** The quotation is looked up in the text, and an entry that is not there is thrown away. That a quotation is real does not make the conclusion right, so each entry shows where it was found.
+- **Go to the text**: choose someone or something and press a chapter to jump to the place, which is marked. The sidebar has the same list while you read.
+- **Graph**: the weightiest of the book, those around one of them, or the shortest way between two.
+- **Correct it**: join two entries that are the same, or remove one. That survives reading again.
+- **Export** as Markdown or JSON.
+- **Share, if you want to**: a [small server](server/README.md) of your own or of others collects what readers found, so that a book need not be read by a model twice. No server is built in. The text of the book, quotations and your notes are never sent to it.
+
+What was found is kept in a file for each book, with [Grafeo](https://github.com/GrafeoDB/grafeo), an embedded graph database, across all books. The idea of tying everything that is known of a text to its places comes from [shiji-kb](https://github.com/baojie/shiji-kb), a knowledge base of the *Records of the Grand Historian*; neither its text nor its data is used here.
+
 ## Languages and themes
 
 The interface is written in Simplified Chinese, and that text is the key of each other language's table in `nsh-app/src/locales/`. English was written by hand; the other tables were machine-translated and have not been reviewed by native speakers, so corrections are welcome. Right-to-left languages are not included, as the layout is not mirrored yet. After changing interface text, run `python3 tools/locales.py check`: it reports text a table lacks and placeholders that differ.
@@ -302,4 +330,4 @@ One shape: a page of 1 : √2, 1/φ as high as the icon, whose corner turns alon
 
 UltraReader is available under the [MIT License](LICENSE). Third-party components and models retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Books, PDF files and camera frames are processed locally. The application does not upload documents or camera images, and keeps camera images only while you record them. Reading positions, notes, statistics and the paths of recent files also stay on your device; clear them in the settings. The reader goes online only when you ask it to: to open a catalog you added, or to look something up on the web, which your browser does. A sync folder holds your notes and records as plain files, so whoever can read that folder can read them.
+Books, PDF files and camera frames are processed locally. The application never uploads camera images, and keeps them only while you record. The text of a book leaves your computer only when you connect a model or a voice in the cloud: the chapters you let the model read, or the sentences that are read aloud, go to the service you chose. What a model found is sent to a server only when you give it there. Reading positions, notes, statistics and the paths of recent files also stay on your device; clear them in the settings. The reader goes online only when you ask it to: for the services above, to open a catalog you added, or to look something up on the web, which your browser does. A sync folder holds your notes and records as plain files, so whoever can read that folder can read them.

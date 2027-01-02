@@ -173,7 +173,6 @@ export const formEdits = signal(0);
 export const pageVersion = computed(() => documentVersion() + formEdits());
 export const loading = signal(false);
 export const documentError = signal("");
-export const shortcutsOpen = signal(false);
 export const selection = signal<TextSelection | null>(null);
 /** The document that waits for its password. */
 export const passwordRequest = signal<{ source: DocumentSource; message: string } | null>(null);
@@ -290,6 +289,9 @@ export async function findColumns(page: number) {
     }
   }
 }
+
+/** The words a jump led to, marked for a moment. */
+export const spotted = signal<{ page: number; rects: PageRect[] } | null>(null);
 
 /** Shows the column that has this place of a page, or the one next to it. */
 export function showPart(page: number, rect: PageRect) {

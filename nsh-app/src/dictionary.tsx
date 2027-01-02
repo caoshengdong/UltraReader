@@ -21,6 +21,8 @@ interface Dictionary { path: string; name: string; words: number }
 export const dictionaryOpen = signal(false);
 const dictionaries = signal<Dictionary[]>([]);
 const folders = signal<string[]>([]);
+/** Where the reader's dictionaries are. */
+export const dictionaryFolders = () => folders();
 const word = signal("");
 const articles = signal<Article[]>([]);
 const looking = signal(false);
@@ -66,7 +68,7 @@ async function findDictionaries() {
   dictionaries.set(found.filter((item, index) => found.findIndex(({ path }) => path === item.path) === index));
 }
 
-async function addDictionaries() {
+export async function addDictionaries() {
   try {
     const folder = await Pdf.pickFolder(t("选择放词典的文件夹"));
     if (folder === "")
@@ -87,7 +89,7 @@ async function addDictionaries() {
   }
 }
 
-function removeFolder(folder: string) {
+export function removeDictionaries(folder: string) {
   folders.update((before) => before.filter((other) => other !== folder));
   save();
   void findDictionaries().then(() => search(word()));
@@ -194,7 +196,7 @@ const showSites = () => void Menu.popup(webMenu(word()));
 const showFolders = () => void Menu.popup([
   { label: t("添加词典文件夹…"), onSelect: () => void addDictionaries() },
   ...(folders().length > 0 ? [{ type: "separator" as const }] : []),
-  ...folders().map((folder) => ({ label: t("不再使用 {0}", folder), onSelect: () => removeFolder(folder) })),
+  ...folders().map((folder) => ({ label: t("不再使用 {0}", folder), onSelect: () => removeDictionaries(folder) })),
 ]);
 
 /** A card with what the reader's dictionaries say of a word. */

@@ -9,7 +9,8 @@ const KEYS: &str = "dev.ultrareader.app.voices";
 /// What was said is kept up to this size. What was not heard for the longest time goes first.
 const MOST: u64 = 300 << 20;
 
-fn is_plain(name: &str) -> bool {
+/// Whether a name can be that of a file or a key and nothing else.
+pub fn is_plain(name: &str) -> bool {
     !name.is_empty() && name.len() <= 80 && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'.')) && !name.starts_with('.')
 }
 

@@ -7,6 +7,7 @@ import { t } from "./i18n";
 import { HIGHLIGHT_PAINT, highlightsOn, markedPart } from "./notes";
 import { afterTurn, asText, documentKind, jump, page, pageArea, pages, paper, paperNumber, pixelRatio, rightToLeft, turn, version } from "./phone";
 import { active, matchesOn } from "./phone-search";
+import { spotted } from "./store";
 import type { PageRect, SelectedPart } from "./types";
 
 /** The pages of the phone's reader: what lies on them, how they are zoomed and how text on them is chosen. */
@@ -212,6 +213,9 @@ function Overlay(props: { index: number }) {
       </Each>
       <If when={saidOn(props.index).length > 0}>
         {saidOn(props.index).map((rect) => <View testID="phone-said" style={{ ...part(rect), borderRadius: 3, backgroundColor: "#0a84ff30" }} />)}
+      </If>
+      <If when={spotted()?.page === props.index}>
+        {(spotted()?.rects ?? []).map((rect) => <View testID="phone-spotted" style={{ ...part(rect), borderRadius: 2, backgroundColor: "#ff8a0066" }} />)}
       </If>
       <If when={chosenText()?.page === props.index}>
         {(chosenText()?.part.rects ?? []).map((rect) => <View testID="phone-chosen" style={{ ...part(rect), backgroundColor: "#0a84ff44" }} />)}

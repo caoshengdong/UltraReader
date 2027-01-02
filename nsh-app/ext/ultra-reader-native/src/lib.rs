@@ -18,6 +18,7 @@ use phone::speech as system_voice;
 use speech_program as system_voice;
 
 mod books;
+mod knowledge;
 #[cfg(target_os = "ios")]
 mod no_camera;
 mod print;
@@ -132,6 +133,9 @@ fn fingerprint(file: &str) -> String {
     format!("{size:x}-{hash:016x}")
 }
 
+/// The document that is open, by its fingerprint.
+static SHOWN: Mutex<String> = Mutex::new(String::new());
+
 /// Whether the file says of itself that it is a PDF.
 fn is_pdf(file: &str) -> bool {
     use std::io::Read;
@@ -152,12 +156,25 @@ fn expect_layout(typeset: &str) {
     }
 }
 
+/// While another document takes the place of the one before, neither is shown: what reads its text must know.
 fn open_file(source: &str, password: &str) -> Result<String, String> {
+    let before = std::mem::take(&mut *SHOWN.lock().unwrap());
+    let opened = open_shown(source, password);
+    let mut shown = SHOWN.lock().unwrap();
+    if shown.is_empty() {
+        *shown = before;
+    }
+    opened
+}
+
+fn open_shown(source: &str, password: &str) -> Result<String, String> {
     if !is_pdf(source) && books::reads(source) {
         let book = books::open(source)?;
         forget_pages();
         let name = Path::new(source).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-        return Ok(book.describe(&fingerprint(source), &name).to_string());
+        let id = fingerprint(source);
+        SHOWN.lock().unwrap().clone_from(&id);
+        return Ok(book.describe(&id, &name).to_string());
     }
     if let Err(failure) = pdf::open(source, password) {
         return match failure.failure {
@@ -176,6 +193,7 @@ fn open_file(source: &str, password: &str) -> Result<String, String> {
     books::close();
     forget_pages();
     let id = fingerprint(source);
+    SHOWN.lock().unwrap().clone_from(&id);
     Ok(serde_json::json!({"id": id, "title": title, "pages": pages, "outline": outline, "kind": "pdf",
         "labels": pdf::labels(), "rightToLeft": pdf::right_to_left(),
         "source": source::beside(Path::new(source)).is_some(),
@@ -754,6 +772,7 @@ impl Pdf {
     /// Closes the current document.
     pub async fn shutdown() -> Result<(), String> {
         blocking(|| {
+            SHOWN.lock().unwrap().clear();
             books::close();
             pdf::close();
             Ok(())
@@ -866,6 +885,7 @@ impl Pdf {
     /// Closes the open document, when the reader closed its last tab.
     pub async fn close() -> Result<(), String> {
         blocking(|| {
+            SHOWN.lock().unwrap().clear();
             forget_pages();
             books::close();
             pdf::close();
@@ -1064,6 +1084,114 @@ impl Speech {
     /// Keeps the key to a service there. An empty one is taken out of it.
     pub async fn set_key(service: String, key: String) -> Result<(), String> {
         blocking(move || voices::set_key(&service, &key)).await.map_err(|error| error.to_string())?
+    }
+}
+
+/// What the open document tells of: who, what and where, found by a model of the reader's choice and
+/// held against the text. Every `id` is that of a document, as `Pdf.open` tells it.
+#[module]
+pub struct Knowledge;
+
+fn as_text(value: serde_json::Value) -> String {
+    if value.is_null() { String::new() } else { value.to_string() }
+}
+
+/// Off the thread of the interface.
+async fn told(ask: impl FnOnce() -> Result<serde_json::Value, String> + Send + 'static) -> Result<String, String> {
+    blocking(move || ask().map(as_text)).await.map_err(|error| error.to_string())?
+}
+
+#[module]
+impl Knowledge {
+    /// Opens what is known of the open document. Returns `{parts: [{title, piece, pieces, size, read}],
+    /// author, model, across, given, entities, relations}` as JSON, or an empty text when another
+    /// document is open by now.
+    pub async fn open(id: String, title: String) -> Result<String, String> {
+        told(move || knowledge::open(&id, &title)).await
+    }
+
+    /// Whether anything was found in a document before.
+    pub fn is_known(id: String) -> bool {
+        knowledge::is_known(&id)
+    }
+
+    /// Returns the number of the part that has a place of a book, or for a PDF the start of a page.
+    pub async fn part(id: String, section: u32, block: u32, offset: u32) -> Result<String, String> {
+        told(move || knowledge::part(&id, ultra_ontology::Spot(section, block), offset)).await
+    }
+
+    /// Returns what to ask a model about a part, or for -1 about what goes across them:
+    /// `{system, text, schema}` as JSON.
+    pub async fn question(id: String, part: i32) -> Result<String, String> {
+        told(move || knowledge::question(&id, part)).await
+    }
+
+    /// Takes the answer and keeps what the text bears out. Returns `{kept, dropped, about}` as JSON,
+    /// or an empty text when the answer was not in the form that was asked for.
+    pub async fn answer(id: String, part: i32, text: String, model: String) -> Result<String, String> {
+        told(move || knowledge::answer(&id, part, &text, &model)).await
+    }
+
+    /// Returns everyone and everything as JSON, the weightiest first: `[{id, kind, name, sort, aliases, about, time, weight, part}]`.
+    pub async fn entities(id: String) -> Result<String, String> {
+        told(move || knowledge::entities(&id)).await
+    }
+
+    /// Returns one of them as JSON with its `relations`, `evidence`, `mentions` and the other books
+    /// that tell of it, `elsewhere`; an empty text when there is none.
+    pub async fn details(id: String, of: String) -> Result<String, String> {
+        told(move || knowledge::details(&id, &of)).await
+    }
+
+    /// Returns `{entities, relations}` for drawing: those up to `steps` away from one, or for an empty
+    /// text the weightiest of the `kinds`, which are divided by commas.
+    pub async fn graph(id: String, of: String, steps: u32, most: u32, kinds: String) -> Result<String, String> {
+        told(move || knowledge::graph(&id, &of, steps as usize, most as usize, &kinds)).await
+    }
+
+    /// Returns how two of them are connected, as `graph` does: the entities in the order of the way.
+    pub async fn way(id: String, from: String, to: String) -> Result<String, String> {
+        told(move || knowledge::way(&id, &from, &to)).await
+    }
+
+    /// Returns where a place of the text is on the pages now, `{page, rects}` as JSON, or an empty text.
+    pub async fn place(id: String, part: u32, section: u32, block: u32, from: u32, to: u32) -> Result<String, String> {
+        told(move || knowledge::place(&id, part, ultra_ontology::Spot(section, block), from, to)).await
+    }
+
+    /// Takes one of them out, for good.
+    pub async fn hide(id: String, of: String) -> Result<String, String> {
+        told(move || knowledge::hide(&id, &of)).await
+    }
+
+    /// Makes one of two, and returns its `id` as JSON.
+    pub async fn unite(id: String, one: String, other: String) -> Result<String, String> {
+        told(move || knowledge::unite(&id, &one, &other)).await
+    }
+
+    /// Deletes everything known of a document.
+    pub async fn forget(id: String) -> Result<(), String> {
+        blocking(move || knowledge::forget(&id)).await.map_err(|error| error.to_string())?
+    }
+
+    /// Returns what would be given to other readers, as it would be sent.
+    pub async fn gift(id: String) -> Result<String, String> {
+        told(move || knowledge::gift(&id)).await
+    }
+
+    /// Takes what other readers gave. An empty text takes it away again.
+    pub async fn take(id: String, given: String) -> Result<String, String> {
+        told(move || knowledge::take(&id, &given)).await
+    }
+
+    /// Returns the key a book has on the server of all readers, whatever its edition.
+    pub fn key(title: String, author: String) -> String {
+        knowledge::key(&title, &author)
+    }
+
+    /// Writes everything to a file, as a list where its name ends in `.md` and as JSON otherwise.
+    pub async fn export(id: String, path: String) -> Result<(), String> {
+        blocking(move || knowledge::export(&id, &path)).await.map_err(|error| error.to_string())?
     }
 }
 
@@ -1314,7 +1442,7 @@ fn native(registry: &mut Registry) {
     // PDFium sets itself up on the first page it draws, the system's fonts above all: that
     // happens here, while the window opens, instead of when the first document does.
     std::thread::spawn(pdf::warm);
-    registry.module::<Pdf>().module::<Speech>().module::<Words>().module::<Records>().module::<Gestures>().register::<PageImage>();
+    registry.module::<Pdf>().module::<Speech>().module::<Words>().module::<Records>().module::<Knowledge>().module::<Gestures>().register::<PageImage>();
 }
 
 #[cfg(test)]
@@ -1352,6 +1480,7 @@ mod tests {
 
     #[test]
     fn pdfium_opens_and_renders_pages() {
+        let _alone = books::tests::ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(pdf::open(fixture("two-pages.pdf"), "").is_ok());
         assert_eq!(pdf::page_sizes().len(), 2);
         DOCUMENT.fetch_add(1, Ordering::Relaxed);

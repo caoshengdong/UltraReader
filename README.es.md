@@ -27,6 +27,7 @@ Un lector nativo de PDF y libros electrónicos para Linux. Abre **PDF, EPUB, MOB
 - **Para artículos**: lectura por columnas, vista previa de citas y figuras, dos lugares a la vez y salto al código LaTeX con SyncTeX.
 - **Notas**: resaltado, subrayado, escritura a mano y notas adhesivas, exportables a Markdown, HTML, CSV o texto. El archivo original no cambia.
 - **Pasar página sin tocar nada**: pellizca dos veces ante la cámara. El reconocimiento ocurre en tu ordenador.
+- **Grafo de conocimiento del libro** (`k`): un modelo de lenguaje que tú conectas, también local con Ollama, lee capítulo a capítulo y enumera personas, lugares, hechos, cosas y sus relaciones. Cada entrada lleva una cita comprobada y conduce al pasaje.
 - **Y además**: pestañas, paleta de comandos (Ctrl+K), diccionarios sin conexión, formularios, impresión, estadísticas, copia de seguridad y sincronización, catorce temas y diecinueve idiomas.
 
 ## Requisitos
@@ -52,7 +53,7 @@ Se instala en `~/.local`. Después ejecuta `ultrareader path/to/book.epub` o abr
 
 ## Privacidad
 
-Los libros, los PDF y las imágenes de la cámara se procesan en tu ordenador y no se suben a internet. Solo si eliges una voz en la nube se envían a ese servicio las frases que lee. No abre libros con DRM.
+Los libros, los PDF y las imágenes de la cámara se procesan en tu ordenador y no se suben a internet. Solo si eliges una voz o un modelo en la nube se envían a ese servicio las frases que lee en voz alta o los capítulos que analiza. No abre libros con DRM.
 
 ## Licencia
 

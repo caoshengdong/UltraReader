@@ -7,7 +7,7 @@ import { loadTheme, setGround } from "./src/themes";
 import { TOP_BAR_HEIGHT } from "./src/parts";
 import { Reader } from "./src/reader";
 import {
-  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, SettingsPanel, settingsOpen, showsShelf,
+  DocumentTabs, LinkDialog, PasswordDialog, ReaderEmpty, ReaderToolbar, showsShelf,
 } from "./src/chrome";
 import { activeHighlight, copySelection, highlightSelection, selectShownPages } from "./src/reader";
 import { closeSearch, nextMatch, openSearch, searchOpen } from "./src/search";
@@ -19,11 +19,16 @@ import { closeHints, HintKeys, hints, openHints } from "./src/links";
 import { keepStats, loadStats, statsOpen } from "./src/stats";
 import { besidePage, closeBeside, toggleBeside, watchBeside } from "./src/beside";
 import { loadAnswers } from "./src/answers";
-import { askingFor, bindKey, loadKeys, ShortcutsDialog } from "./src/keys";
+import { askingFor, bindKey, loadKeys } from "./src/keys";
 import { keepInStep, loadSync, sync } from "./src/sync";
 import { WordsDialog, wordsOpen } from "./src/words";
 import { openPrint, PrintDialog, printOpen } from "./src/print";
 import { Overview, overviewOpen, toggleOverview } from "./src/overview";
+import { loadCommons } from "./src/commons";
+import { pairing } from "./src/entities";
+import { knowledgeOpen, stopReading, watchKnowledge, watchOpened } from "./src/knowledge";
+import { KnowledgePage, toggleKnowledge } from "./src/knowledge-page";
+import { loadModels } from "./src/models";
 import { drawing, toggleDrawing } from "./src/draw";
 import { capturing, toggleCapture } from "./src/capture";
 import { catalogsOpen, loadCatalogs } from "./src/catalogs";
@@ -39,13 +44,15 @@ import { PAPER, PAPER_INK } from "./src/types";
 import { StatsDialog, StatusLine } from "./src/status";
 import { AutoReadBar, loadAutoRead, rulerOn, stopAutoRead, toggleAutoRead, toggleRuler } from "./src/autoread";
 import { loadSpeech, stopSpeech, toggleSpeech } from "./src/speech";
-import { ListenPage, listenOpen, SpeechBar, VoicesDialog } from "./src/listen";
+import { ListenPage, listenOpen, SpeechBar } from "./src/listen";
 import { keepPreferences, loadPreferences } from "./src/preferences";
+import { ReadingPanel, SettingsWindow } from "./src/settings";
+import { closeSettings, openSettings, panelOpen, settingsOpen, toggleSettings } from "./src/settings-open";
 import { closeGestureSetup, GestureSetupPage, gestureSetupOpen, loadGestureSettings, toggleGestures } from "./src/gestures";
 import {
   applyEngine, applyTypeset, turnToSide, autoRead, presenting, readerWindow, toggleFullScreen, speech, changePage, changeZoom, closeDocument, cycleDocument, cycleFitMode, cyclePageColors, goBack, goForward, jumpToPage, loading, openDocuments, openDropped, openKnown, openLastTabs, openPaths, reopenClosed, pages,
   pickPdf, readOn, reopenLast, resetScreenRotation, rotateClockwise, rotateCounterclockwise, rotateScreen, rustEngine, screenRotation, selection,
-  setPageLayout, setViewMode, shortcutsOpen, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
+  setPageLayout, setViewMode, showSidebar, toggleColumns, toggleCrop, toggleCurrentBookmark, viewMode, toggleText,
   documentKind, nearBars, ownColors, pageColors,
 } from "./src/store";
 
@@ -103,8 +110,8 @@ function App() {
   bindKey("mod+a", selectShownPages, { when: "notEditing" });
   bindKey("h", () => highlightSelection());
   bindKey("g", toggleGestures);
-  bindKey("mod+.", () => settingsOpen.update((open) => !open));
-  bindKey("mod+,", () => settingsOpen.update((open) => !open));
+  bindKey("mod+.", () => showsShelf() || shelfOpen() ? openSettings("reading") : panelOpen.update((open) => !open));
+  bindKey("mod+,", toggleSettings);
   bindKey("l", () => void openHints());
   bindKey("s", toggleSpeech);
   bindKey("d", toggleDictionary);
@@ -115,6 +122,7 @@ function App() {
   bindKey("w", () => toggleDrawing("ink"));
   bindKey("e", () => toggleDrawing("note"));
   bindKey("o", toggleOverview);
+  bindKey("k", toggleKnowledge);
   bindKey("b", toggleBeside);
   bindKey("mod+p", () => void openPrint());
   bindKey("t", () => void toggleText());
@@ -127,8 +135,10 @@ function App() {
       askingFor.set("");
     else if (paletteOpen())
       closePalette();
-    else if (infoOpen() || statsOpen() || shortcutsOpen() || printOpen() || wordsOpen())
-      [infoOpen, statsOpen, shortcutsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
+    else if (infoOpen() || statsOpen() || printOpen() || wordsOpen())
+      [infoOpen, statsOpen, printOpen, wordsOpen].forEach((dialog) => dialog.set(false));
+    else if (settingsOpen())
+      closeSettings();
     else if (drawing() !== "off")
       drawing.set("off");
     else if (capturing())
@@ -141,6 +151,10 @@ function App() {
       catalogsOpen.set(false);
     else if (overviewOpen())
       overviewOpen.set(false);
+    else if (knowledgeOpen() && pairing())
+      pairing.set(null);
+    else if (knowledgeOpen())
+      knowledgeOpen.set(false);
     else if (shelfOpen())
       shelfOpen.set(false);
     else if (dictionaryOpen())
@@ -170,7 +184,7 @@ function App() {
     else if (rulerOn())
       toggleRuler();
     else
-      settingsOpen.set(false);
+      panelOpen.set(false);
   }, { when: "always" });
   bindKey("mod+r", () => rotateScreen(-90));
   bindKey("mod+shift+r", () => rotateScreen(90));
@@ -178,7 +192,7 @@ function App() {
   bindKey("mod+shift+m", () => setViewMode(viewMode() === "continuous" ? "single" : "continuous"));
   bindKey("mod+t", () => showSidebar.update((shown) => !shown));
   bindKey("mod+shift+f", toggleFullScreen);
-  bindKey("f1", () => shortcutsOpen.set(true));
+  bindKey("f1", () => openSettings("shortcuts"));
 
   // A document opens at its remembered page, so what is remembered comes first.
   const ready = Promise.all([loadLibrary(), loadMarks(), loadDictionaries(), loadShelf(), loadCatalogs(), loadPreferences(), loadNotes(), loadStats(), loadSync(), loadAnswers(), loadKeys()]).then(() => {
@@ -198,6 +212,10 @@ function App() {
   });
   void loadGestureSettings();
   void loadSpeech();
+  void loadModels();
+  void loadCommons();
+  watchOpened();
+  watchKnowledge();
   void loadAutoRead();
   watchDocument();
   watchLeaving();
@@ -226,7 +244,7 @@ function App() {
       leaving = setTimeout(() => {
         leaving = undefined;
         // What was opened from them still belongs to them.
-        if (!appearanceOpen() && !settingsOpen() && !searchOpen())
+        if (!appearanceOpen() && !settingsOpen() && !panelOpen() && !searchOpen())
           nearBars.set(false);
       }, 900);
     }
@@ -276,9 +294,12 @@ function App() {
           <If when={overviewOpen() && pages().length > 0}>
             <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><Overview /></View>
           </If>
+          <If when={knowledgeOpen() && pages().length > 0}>
+            <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0 }}><KnowledgePage /></View>
+          </If>
           <If when={dictionaryOpen() && pages().length > 0}><DictionaryCard /></If>
-          <If when={appearanceOpen() && pages().length > 0}><AppearanceCard onMore={() => settingsOpen.set(true)} /></If>
-          <If when={settingsOpen() && !shelfOpen()}><SettingsPanel /></If>
+          <If when={appearanceOpen() && pages().length > 0}><AppearanceCard onMore={() => panelOpen.set(true)} /></If>
+          <If when={panelOpen() && !shelfOpen()}><ReadingPanel /></If>
           <If when={shownPicture() !== null}><PictureView /></If>
         </View>
         <If when={pages().length > 0 && speech() !== "off" && !shelfOpen()}><SpeechBar /></If>
@@ -287,8 +308,7 @@ function App() {
         {/* The library fills the window. The document stays as it is behind it. */}
         <If when={shelfOpen() && pages().length > 0}>
           <View class="absolute bg-background" style={{ left: 0, top: 0, right: 0, bottom: 0, zIndex: 20 }}>
-            <Shelf onSettings={() => settingsOpen.update((open) => !open)} />
-            <If when={settingsOpen()}><SettingsPanel /></If>
+            <Shelf />
             <If when={speech() !== "off"}><SpeechBar /></If>
           </View>
         </If>
@@ -296,11 +316,10 @@ function App() {
           <View class="absolute" style={{ left: 0, top: 0, right: 0, bottom: 0, zIndex: 25 }}><ListenPage /></View>
         </If>
       </If>
-      <ShortcutsDialog />
+      <If when={settingsOpen()}><SettingsWindow /></If>
       <PasswordDialog />
       <LinkDialog />
       <StatsDialog />
-      <VoicesDialog />
         <PrintDialog />
         <WordsDialog explain={explain} save={saveWords} onLookUp={(word) => {
           wordsOpen.set(false);
@@ -319,6 +338,7 @@ let savePending = async () => {};
 
 const finish = async () => {
   stopSpeech();
+  stopReading();
   void Pdf.shutdown();
   void closeGestureSetup(false);
   await savePending();

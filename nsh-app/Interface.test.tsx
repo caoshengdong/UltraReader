@@ -68,7 +68,7 @@ headless("the interface follows the system's language until another is chosen, a
   const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "en-US" });
   await app.waitFor("Choose a book or a document to start reading");
   expect(app.count("选择一本书或一份文档开始阅读")).toBe(0);
-  await app.keyboard.press("mod+.");
+  await app.keyboard.press("mod+,");
   await app.press("Language");
   await app.press("text:日本語");
   await app.waitUntil(() => app.count("Choose a book or a document to start reading") === 0);
@@ -98,7 +98,7 @@ headless("a theme is chosen and kept", async () => {
   }
   const app = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN" });
   await app.waitFor("选择一本书或一份文档开始阅读");
-  await app.keyboard.press("mod+.");
+  await app.keyboard.press("mod+,");
   await app.press("主题");
   await app.press("text:浅色");
   await app.waitUntil(() => app.storage().theme === "light");
@@ -108,7 +108,7 @@ headless("a theme is chosen and kept", async () => {
 
   const again = await open("./App.tsx", { width: 1200, height: 800, platform: "linux", locale: "zh-CN", storage: app.storage() });
   await again.waitFor("选择一本书或一份文档开始阅读");
-  await again.keyboard.press("mod+.");
+  await again.keyboard.press("mod+,");
   await again.waitFor("text:Nord");
 });
 
@@ -137,7 +137,7 @@ headless("a command gets the key the reader presses for it, and keeps it", async
   await change("查词", "pagedown");
   await app.waitFor("这个键已经有固定的用处");
   expect(JSON.parse(app.storage().keys)).toEqual({ right: "j", l: "h", h: "l", "mod+b": "" });
-  await app.press("知道了");
+  await app.press("关闭设置");
   await app.keyboard.press("j");
   await app.waitFor("第 2 页，共 6 页");
   await app.keyboard.press("right");
@@ -147,7 +147,7 @@ headless("a command gets the key the reader presses for it, and keeps it", async
   await app.waitFor("第 3 页，共 6 页");
   await app.keyboard.press("f1");
   await app.press("全部复原");
-  await app.press("知道了");
+  await app.press("关闭设置");
   await app.keyboard.press("right");
   await app.waitFor("第 4 页，共 6 页");
   expect(app.storage().keys).toBe("{}");
