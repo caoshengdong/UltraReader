@@ -85,11 +85,12 @@ export function modelChoice(done: () => void) {
   const forgetKey = () => attempt(async () => {
     await forgetModelKey(service());
     isKept.set(false);
-    toast({ id: "model", title: t("密钥已从这台电脑删除"), timeout: 2500 });
+    toast({ id: "model", title: t("密钥已删除"), timeout: 2500 });
   });
+  /** None where nothing is known to choose from: then the name is typed, and a menu would take its place at the first letter. */
   const offered = () => {
     const list = [...new Set([...(modelServiceOf(service())?.models ?? []), ...found()])];
-    return (draft().model === "" || list.includes(draft().model) ? list : [draft().model, ...list]).map((value) => ({ value, label: value }));
+    return list.length === 0 ? [] : (draft().model === "" || list.includes(draft().model) ? list : [draft().model, ...list]).map((value) => ({ value, label: value }));
   };
   return { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered, forgetKey };
 }

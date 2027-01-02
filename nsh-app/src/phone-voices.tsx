@@ -4,9 +4,9 @@ import type { JSX } from "nsh";
 import { chosenVoices, voiceFor, voices } from "./aloud";
 import { t } from "./i18n";
 import { Glyph } from "./icons";
-import { panel } from "./phone";
+import { leavePanel } from "./phone";
 import { Sheet } from "./phone-sheet";
-import { spokenLanguage, voiceChoice } from "./voice-choice";
+import { voiceChoice } from "./voice-choice";
 import { OTHER_ADDRESS, SERVICES, source } from "./voices";
 import type { ServiceId } from "./voices";
 
@@ -41,15 +41,28 @@ export function Field(props: { label: string; value: string; placeholder?: strin
   );
 }
 
+/** The key of a service. One that is kept is not shown, only that it is there. */
+export function KeyField(props: { value: string; hasKey: boolean; busy: boolean; onChange: (value: string) => void; onForget: () => void }) {
+  return (
+    <View class="gap-1">
+      <Field label={t("密钥（API Key）")} secret value={props.value} placeholder={props.hasKey ? t("已保存，留空则不变") : ""} onChange={props.onChange} />
+      <If when={props.hasKey}>
+        <Text role="button" class="self-start px-1 py-2 text-base text-destructive active:opacity-50" onPress={() => { if (!props.busy) props.onForget(); }}>{t("删除密钥")}</Text>
+      </If>
+    </View>
+  );
+}
+
 export function Choose(props: { label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void }) {
+  const shown = () => props.items.find(({ value }) => value === props.value)?.label ?? props.value;
   return (
     <View class="gap-1">
       <Text class="px-1 text-sm text-muted-foreground">{props.label}</Text>
       <MenuButton
-        accessibilityLabel={`${props.label}: ${props.value}`} title={props.label} items={props.items.map(({ value, label }) => ({ id: value, label, checked: value === props.value }))} onSelect={({ id }) => props.onChange(id)}
+        accessibilityLabel={`${props.label}: ${shown()}`} title={props.label} items={props.items.map(({ value, label }) => ({ id: value, label, checked: value === props.value }))} onSelect={({ id }) => props.onChange(id)}
       >
         <View class="flex-row items-center rounded-xl bg-muted px-3" style={{ height: 44, pointerEvents: "none" }}>
-          <Text class="flex-1 text-base text-foreground" style={{ numberOfLines: 1 }}>{props.items.find(({ value }) => value === props.value)?.label ?? props.value}</Text>
+          <Text class="flex-1 text-base text-foreground" style={{ numberOfLines: 1 }}>{shown()}</Text>
           <Glyph name="sort" size={16} />
         </View>
       </MenuButton>
@@ -61,7 +74,7 @@ export function Act(props: { label: string; primary?: boolean; disabled: boolean
   return (
     <View
       role="button" accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} class={`flex-1 items-center justify-center rounded-xl active:opacity-60 ${props.primary ? "bg-primary" : "bg-muted"}`}
-      style={{ height: 48, opacity: props.disabled ? 0.5 : 1 }} onPress={() => { if (!props.disabled) props.onPress(); }}
+      style={{ minHeight: 48, paddingVertical: 6, opacity: props.disabled ? 0.5 : 1 }} onPress={() => { if (!props.disabled) props.onPress(); }}
     >
       <Text class={`px-3 text-center text-base font-semibold ${props.primary ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
     </View>
@@ -69,12 +82,12 @@ export function Act(props: { label: string; primary?: boolean; disabled: boolean
 }
 
 export function VoicesPanel() {
-  const back = () => panel.set("listen");
-  const { listing, chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered } = voiceChoice(back);
+  const back = leavePanel;
+  const { listing, chosen, draft, key, hasKey, losesKey, busy, failure, service, show, begin, edit, refresh, hear, use, own, offered, forgetKey, tongue, tongues, speakIn } = voiceChoice(back);
   queueMicrotask(begin);
-  const spoken = () => source() === "system" ? voiceFor(spokenLanguage(), voices(), chosenVoices()) : "";
+  const spoken = () => source() === "system" ? voiceFor(tongue(), voices(), chosenVoices()) : "";
   const take = (name: string) => {
-    chosenVoices.update((all) => ({ ...all, [spokenLanguage()]: name }));
+    chosenVoices.update((all) => ({ ...all, [tongue()]: name }));
     show("system");
     void use();
   };
@@ -84,7 +97,7 @@ export function VoicesPanel() {
         <If when={chosen() === "system"} else={
           <View class="gap-4">
             <Text class="text-sm text-muted-foreground">{t(service()?.about ?? "")}</Text>
-            <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
+            <KeyField value={key()} hasKey={hasKey()} busy={busy()} onChange={(value) => key.set(value)} onForget={() => void forgetKey()} />
             <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
             <If when={losesKey()}><Text class="text-sm text-muted-foreground">{t(OTHER_ADDRESS)}</Text></If>
             <If when={chosen() !== "azure"}>
@@ -107,6 +120,8 @@ export function VoicesPanel() {
           </View>
         }>
           <Heading>{t("系统声音")}</Heading>
+          {/* Each language has its own voice. That of the open book comes first. */}
+          <If when={tongues().length > 1}><View class="pb-3"><Choose label={t("语言")} value={tongue()} items={tongues()} onChange={speakIn} /></View></If>
           <If when={own().length > 0} else={<Text class="px-1 text-sm text-muted-foreground">{listing() ? "…" : t("系统里没有适合这种语言的声音。")}</Text>}>
             <Group>{own().map(({ value }) => <Row label={value} chosen={spoken() === value} onPress={() => take(value)} />)}</Group>
           </If>

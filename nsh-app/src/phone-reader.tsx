@@ -1,23 +1,23 @@
 import { createAnimatedValue, effect, List, safeArea, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { Slider } from "nsh/base";
-import { t, tr } from "./i18n";
+import { t } from "./i18n";
 import { Glyph } from "./icons";
 import type { GlyphName } from "./icons";
 import { bookmarkKey, bookmarkOn, HIGHLIGHT_PAINT, isWhole, nameOf, notes, toggleBookmark } from "./notes";
 import {
-  asText, barsShown, cameFrom, change, close, documentKind, documentTitle, FONT_SIZES, FOOTER_HEIGHT, goTo, jump, jumpBack, layOut, LINE_HEIGHTS, outline, page, pageArea,
+  asText, barsShown, cameFrom, change, close, documentKind, documentTitle, FONT_SIZES, FOOTER_HEIGHT, goTo, jump, jumpBack, layOut, outline, page, pageArea,
   pages, pageTitle, panel, paper, paperColor, placeOf, rightToLeft, settings, settle, toggleText, track, turn,
 } from "./phone";
-import type { PhoneSettings } from "./phone";
 import { clearMarks, hold, holdOn, letGo, marked, Marks, NotePanel, touchMark } from "./phone-marks";
 import { speech } from "./aloud";
-import { CommonsPanel, KnowledgePanel, ModelPanel, showKnowledge } from "./phone-knowledge";
+import { CommonsPanel, KnowledgePanel, showKnowledge } from "./phone-knowledge";
 import { ListenBar, ListenPanel, listenHere } from "./phone-listen";
 import { chosenText, followAt, holding, placeAt, Slot, zoom, zoomAt, zooms } from "./phone-page";
 import { active, SearchBar, SearchPanel } from "./phone-search";
-import { Choice, Sheet } from "./phone-sheet";
-import { VoicesPanel } from "./phone-voices";
-import { PAPER, PAPER_INK } from "./types";
+import { SettingsSheets } from "./phone-settings";
+import { Sheet } from "./phone-sheet";
+import { TypeControls } from "./phone-type";
+import { PAPER_INK } from "./types";
 
 const ink = () => PAPER_INK[paper()];
 /** Room at both sides, clear of what the screen has there when it lies on its side. */
@@ -114,42 +114,13 @@ function Contents() {
   );
 }
 
-const PAPERS: [PhoneSettings["paper"], string, string, string][] = [["auto", PAPER.original, PAPER_INK.original, tr("原色")], ["sepia", PAPER.sepia, PAPER_INK.sepia, tr("纸色")], ["dark", PAPER.dark, PAPER_INK.dark, tr("夜间")]];
-
 function TypePanel() {
-  const step = (by: 1 | -1) => change({ fontSize: FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, FONT_SIZES.indexOf(settings().fontSize) + by))] });
   return (
     <Sheet title={t("主题与版式")}>
       <Scroll class="shrink" contentStyle={{ gap: 16, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}>
-        <If when={documentKind() !== "pdf" || asText()}>
-          <View class="flex-row gap-3">
-            <Choice label={t("减小字号")} selected={false} onPress={() => step(-1)}><Text class="text-foreground" style={{ fontSize: 15 }}>A</Text></Choice>
-            <Choice label={t("增大字号")} selected={false} onPress={() => step(1)}><Text class="text-foreground" style={{ fontSize: 24 }}>A</Text></Choice>
-          </View>
-          <View class="flex-row gap-3">
-            <Choice label={t("衬线字体")} selected={settings().family === "serif"} onPress={() => change({ family: "serif" })} />
-            <Choice label={t("无衬线字体")} selected={settings().family === "sans"} onPress={() => change({ family: "sans" })} />
-          </View>
-          <View class="flex-row gap-3">
-            {LINE_HEIGHTS.map((height, index) => (
-              <Choice label={`${t("行距")} ${height}`} selected={settings().lineHeight === height} onPress={() => change({ lineHeight: height })}>
-                <View style={{ gap: 3 + index * 3 }}>
-                  {[0, 1, 2].map(() => <View class="rounded-full bg-foreground" style={{ width: 24, height: 2 }} />)}
-                </View>
-              </Choice>
-            ))}
-          </View>
-        </If>
-        <View class="flex-row gap-3">
-          {PAPERS.map(([name, color, letters, label]) => (
-            <View
-              role="button" accessibilityLabel={`${t("页面颜色")}: ${t(label)}`} accessibilityState={{ selected: settings().paper === name }}
-              class={`flex-1 items-center justify-center rounded-xl border-2 active:opacity-60 ${settings().paper === name ? "border-primary" : "border-foreground/10"}`}
-              style={{ height: 56, backgroundColor: color }} onPress={() => change({ paper: name })}
-            >
-              <Text style={{ fontSize: 20, color: letters }}>Aa</Text>
-            </View>
-          ))}
+        <TypeControls letters={documentKind() !== "pdf" || asText()} />
+        <View role="button" testID="phone-settings-open" class="items-center justify-center rounded-xl bg-muted active:opacity-60" style={{ height: 48 }} onPress={() => panel.set("settings")}>
+          <Text class="text-base text-foreground">{t("设置")}</Text>
         </View>
       </Scroll>
     </Sheet>
@@ -286,10 +257,9 @@ export function PhoneReader() {
       <If when={panel() === "search"}><SearchPanel /></If>
       <If when={panel() === "note"}><NotePanel /></If>
       <If when={panel() === "listen"}><ListenPanel /></If>
-      <If when={panel() === "voices"}><VoicesPanel /></If>
       <If when={panel() === "knowledge"}><KnowledgePanel /></If>
-      <If when={panel() === "model"}><ModelPanel /></If>
       <If when={panel() === "commons"}><CommonsPanel /></If>
+      <SettingsSheets />
     </View>
   );
 }

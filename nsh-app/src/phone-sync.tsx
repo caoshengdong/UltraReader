@@ -1,13 +1,11 @@
-import { signal, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { toast } from "nsh-omarchy";
 import { language, t } from "./i18n";
 import { chooseSyncFolder, endSync, folderName, keepsFor, sync, syncedAt, syncFolder } from "./in-step";
-import { beforeLeaving, documentId, documentKind, jump, page, pageOf } from "./phone";
+import { beforeLeaving, documentId, documentKind, jump, leavePanel, page, pageOf } from "./phone";
 import { Sheet } from "./phone-sheet";
 
 /** Keeping the phone in step with the reader's computers, through a folder that both reach. */
-
-export const syncOpen = signal(false);
 
 keepsFor({
   // The phone looks no words up and does not count the time. What others tell of that is theirs.
@@ -46,7 +44,7 @@ function Act(props: { label: string; primary?: boolean; onPress: () => void }) {
 export function SyncSheet() {
   const time = () => new Date(syncedAt()).toLocaleTimeString(language(), { hour: "2-digit", minute: "2-digit" });
   return (
-    <Sheet title={t("同步")} testID="phone-sync" onClose={() => syncOpen.set(false)}>
+    <Sheet title={t("同步")} testID="phone-sync" onClose={leavePanel}>
       <View class="gap-4 px-5 pb-3">
         <Text class="text-base text-foreground">{t("进度和笔记会写进你选的文件夹。在电脑上的 UltraReader 里选同一个文件夹，比如 iCloud 云盘里的，两边的记录就会合到一起。书本身不会放进去。")}</Text>
         <If when={syncFolder() !== ""} else={<Act primary label={t("选择同步文件夹…")} onPress={() => void chooseSyncFolder()} />}>

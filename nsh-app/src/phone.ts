@@ -41,6 +41,8 @@ export const FONT_SIZES = [14, 15, 16, 17, 18, 19, 20, 22, 24, 27, 30, 34];
 export const LINE_HEIGHTS = [1.4, 1.6, 1.85];
 export const settings = signal<PhoneSettings>({ fontSize: 19, lineHeight: 1.6, family: "serif", paper: "auto", order: "read" });
 
+/** Which part of the first screen is shown: the books, the notes or the settings. */
+export const homeTab = signal(0);
 export const books = signal<PhoneBook[]>([]);
 export const taking = signal(false);
 export const opening = signal("");
@@ -58,8 +60,19 @@ export const page = signal(0);
 export const version = signal(0);
 export const rightToLeft = signal(false);
 export const barsShown = signal(false);
-export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices" | "knowledge" | "model" | "commons";
+export type Panel = "" | "contents" | "type" | "search" | "note" | "listen" | "voices" | "knowledge" | "model" | "commons" | "settings" | "look" | "server" | "sync";
 export const panel = signal<Panel>("");
+let cameBy: Panel = "";
+/** Shows a panel that the one shown leads to. `leavePanel` goes back there. */
+export function openPanel(next: Panel) {
+  cameBy = panel();
+  panel.set(next);
+}
+export function leavePanel() {
+  const back = cameBy;
+  cameBy = "";
+  panel.set(back);
+}
 /** The page the reader jumped away from, or -1. */
 export const cameFrom = signal(-1);
 /** Called once another page is read, or the same one in another layout (`anew`). */

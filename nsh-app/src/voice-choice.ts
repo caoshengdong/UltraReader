@@ -1,16 +1,16 @@
 import { computed, signal } from "nsh";
 import { toast } from "nsh-omarchy";
 import { Speech } from "ultra-reader-native";
-import { chosenVoices, pageLanguage, pauseSpeech, rate, restart, saidLanguage, sentences, speaks, voiceFor, voices } from "./aloud";
+import { chosenVoices, pauseSpeech, rate, restart, saidLanguage, sentences, speaks, voiceFor, voices } from "./aloud";
 import type { Voice } from "./aloud";
-import { t } from "./i18n";
+import { language, LANGUAGES, t } from "./i18n";
 import { base64, chooseService, chooseSystem, forgetVoiceKey, isVoiceKeyFor, keyOf, nameOf, playFile, serviceOf, settingsOf, source, synthesize, voicesAt } from "./voices";
 import type { ServiceId, ServiceSettings, ServiceVoice } from "./voices";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error).replace(/^Error: /, "");
 
-/** The language that is read aloud, or would be. */
-export const spokenLanguage = computed(() => sentences().length > 0 ? saidLanguage() : pageLanguage());
+/** The language that is read aloud, or would be. With no text at hand it is that of the interface. */
+export const spokenLanguage = computed(() => sentences().length > 0 ? saidLanguage() : language().split("-")[0]);
 
 /** Whose voice it is, in a few words. */
 export function voiceName() {
@@ -111,8 +111,13 @@ export function voiceChoice(done: () => void) {
     done();
     restart();
   });
-  /** The voices of the system for the language that is read. */
-  const own = () => voices().filter((voice) => speaks(voice, spokenLanguage()))
+  /** The language a voice is looked for, where the reader wants another one than what is read. */
+  const other = signal("");
+  const tongue = () => other() || spokenLanguage();
+  /** The languages the system has voices for. */
+  const tongues = () => LANGUAGES.map(({ code, name }) => ({ value: code.split("-")[0], label: code === "zh-Hans" ? "中文" : name.replace(/ \(.*/, "") }))
+    .filter(({ value }, index, all) => all.findIndex((one) => one.value === value) === index && (value === tongue() || voices().some((voice) => speaks(voice, value))));
+  const own = () => voices().filter((voice) => speaks(voice, tongue()))
     .map(({ name }) => ({ value: name, label: name })).filter((item, index, all) => all.findIndex(({ value }) => value === item.value) === index);
   const offered = () => {
     const list = found().length > 0 ? found() : service()?.voices ?? [];
@@ -122,11 +127,11 @@ export function voiceChoice(done: () => void) {
   const forgetKey = () => attempt(async () => {
     await forgetVoiceKey(chosen() as ServiceId);
     isKept.set(false);
-    toast({ id: "voices", title: t("密钥已从这台电脑删除"), timeout: 2500 });
+    toast({ id: "voices", title: t("密钥已删除"), timeout: 2500 });
   });
   const forget = () => Speech.forgetKept().then(() => {
     kept.set(0);
     toast({ id: "voices", title: t("已清空语音缓存"), timeout: 2500 });
   }, () => undefined);
-  return { listing, chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget, forgetKey };
+  return { listing, chosen, draft, key, hasKey, losesKey, busy, failure, kept, service, show, begin, edit, refresh, hear, use, own, offered, forget, forgetKey, tongue, tongues, speakIn: (value: string) => other.set(value) };
 }
