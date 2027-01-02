@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::text::{Part, PartAbout};
-use crate::{Evidence, Findings, Kind, Ontology, Tie, join};
+use crate::{Evidence, Findings, Kind, Ontology, Tie, check, join};
 
 /// One of an ontology, by what stays the same when it is joined anew.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,7 +101,10 @@ impl Record {
 
     /// A record read from a file, or `None` where it is of another format or none.
     pub fn read(text: &str) -> Option<Self> {
-        serde_json::from_str::<Self>(text).ok().filter(|record| record.format == FORMAT)
+        let mut record = serde_json::from_str::<Self>(text).ok().filter(|record| record.format == FORMAT)?;
+        // Answers were not always held against the order of the text.
+        record.found.values_mut().chain(record.apart.iter_mut().map(|(_, findings)| findings)).for_each(check::put_in_order);
+        Some(record)
     }
 
     /// Takes the text as it is cut now. What was found in a part whose text is still there stays.

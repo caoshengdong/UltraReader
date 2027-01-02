@@ -263,13 +263,19 @@ pub fn answer(id: &str, part: i32, text: &str, model: &str) -> Result<Value, Str
 fn entity(entity: &Entity) -> Value {
     json!({
         "id": entity.id, "kind": entity.kind, "name": entity.name, "sort": entity.sort, "aliases": entity.aliases, "about": entity.about, "time": entity.time,
-        "weight": entity.weight, "part": first_part(entity),
+        "weight": entity.weight, "part": first_part(entity), "at": first_place(entity).map(|(_, spot, from)| (spot.0, spot.1, from)),
     })
+}
+
+/// Where something is told of first.
+fn first_place(entity: &Entity) -> Option<(u32, Spot, u32)> {
+    let told = entity.evidence.first().map(|evidence| (evidence.part, evidence.spot, evidence.from));
+    told.into_iter().chain(entity.mentions.first().map(|mention| (mention.part, mention.spot, mention.from))).min()
 }
 
 /// The part something is told of first.
 fn first_part(entity: &Entity) -> Option<u32> {
-    entity.evidence.first().map(|evidence| evidence.part).into_iter().chain(entity.mentions.first().map(|mention| mention.part)).min()
+    first_place(entity).map(|(part, ..)| part)
 }
 
 fn relation(relation: &Relation) -> Value {

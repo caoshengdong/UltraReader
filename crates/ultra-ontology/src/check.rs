@@ -202,7 +202,23 @@ pub fn read(index: u32, part: &Part, answer: &str) -> Result<(Findings, Report),
         };
         if kept { checker.report.kept += 1 } else { checker.report.dropped += 1 }
     }
+    put_in_order(&mut checker.findings);
     Ok((checker.findings, checker.report))
+}
+
+/// Turns round what is said the wrong way about: that one event comes before another, where both
+/// the text and the list of events have the other one first. A cause that comes after what it
+/// brings about is none, so only the order is left of it, and nothing of what was said for it.
+/// The list follows what happened, not how it is told: an event that is told later but listed
+/// first is left as it is.
+pub(crate) fn put_in_order(findings: &mut Findings) {
+    let Findings { claims, links } = findings;
+    let first = |at: usize| claims.get(at)?.evidence.first().map(|evidence| (evidence.part, evidence.spot, evidence.from));
+    for link in links.iter_mut().filter(|link| matches!(link.tie, Tie::Causes | Tie::Before) && link.to < link.from) {
+        if let (Some(from), Some(to)) = (first(link.from), first(link.to)) && to < from {
+            *link = Link { from: link.to, to: link.from, tie: Tie::Before, evidence: std::mem::take(&mut link.evidence), ..Link::default() };
+        }
+    }
 }
 
 /// What an answer to `ask::join` says about the ontology that was asked about.
@@ -271,6 +287,27 @@ mod tests {
         let links: Vec<(usize, usize, Tie)> = found.links.iter().map(|link| (link.from, link.to, link.tie)).collect();
         assert_eq!(links, [(0, 3, Tie::TakesPart), (3, 2, Tie::At), (1, 0, Tie::Family)]);
         assert_eq!(report, Report { kept: 5, dropped: 4 });
+    }
+
+    #[test]
+    fn events_come_in_their_order() {
+        let read = |events: [(&str, u32, &str); 2], from: usize, to: usize, tie: &str| {
+            let list: Vec<String> = events.iter().map(|(name, passage, quote)| format!(r#"{{"name": "{name}", "passage": {passage}, "quote": "{quote}"}}"#)).collect();
+            let answer = format!(r#"{{"events": [{}], "relations": [{{"from": "{}", "to": "{}", "tie": "{tie}", "label": "之后", "about": "围后东渡", "passage": 3, "quote": "东渡乌江"}}]}}"#,
+                list.join(","), events[from].0, events[to].0);
+            let link = super::read(0, &part(), &answer).unwrap().0.links.remove(0);
+            assert_eq!(link.evidence[0].quote, "东渡乌江");
+            (link.from, link.to, link.tie, link.label)
+        };
+        let (siege, river) = (("垓下之围", 2, "兵少食尽"), ("欲渡乌江", 3, "东渡乌江"));
+        assert_eq!(read([siege, river], 0, 1, "causes"), (0, 1, Tie::Causes, "之后".into()));
+        // The text and the list have it the other way.
+        assert_eq!(read([siege, river], 1, 0, "before"), (0, 1, Tie::Before, String::new()));
+        assert_eq!(read([siege, river], 1, 0, "causes"), (0, 1, Tie::Before, String::new()));
+        // It is told later, but the list knows that it was first.
+        assert_eq!(read([river, siege], 0, 1, "causes"), (0, 1, Tie::Causes, "之后".into()));
+        // Listed late, and told first.
+        assert_eq!(read([river, siege], 1, 0, "before"), (1, 0, Tie::Before, "之后".into()));
     }
 
     #[test]

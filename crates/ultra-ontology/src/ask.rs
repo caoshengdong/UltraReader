@@ -37,14 +37,14 @@ Leave out what is only mentioned in passing and what no reader would look up. \
 `sort` is a word or two for what it is more closely, such as a rank, a profession or a type of weapon. \
 `about` is one sentence in your own words that tells it apart from others of the same name.
 
-List in `events` what happens: each a unit with a beginning and an outcome, neither a whole life nor a single gesture. \
+List in `events` what happens, in the order in which it happened, also where the text tells of something earlier only later: each a unit with a beginning and an outcome, neither a whole life nor a single gesture. \
 A chapter mostly has three to twelve. `name` is short and says who did what, `sort` is a word or two for the kind of event, such as `battle`, `婚事`. `about` tells cause, course and outcome in two or three sentences of your own. \
 `time` is when it happened as the text says it, `place` where. `people` and `things` name those with a part in it as they are named in `entities`.
 
 List in `relations` how two of the entities or events belong together. `from` and `to` are names used above. `tie` is the closest of the given types, read from `from` to `to`:
 - family, social (friends, lovers, teachers, guests), power (rules, serves, appoints, belongs to), conflict
 - at (is or lives at a place), part_of, has (made, wrote or owns)
-- causes and before, between two events: `from` is always the one that happened first, `to` what it brought about or what only came later; the label is then `leads to` or `before` in the language of the book (`导致`, `先于`), never `after`
+- causes and before, between two events: `from` is always the one that happened first and is listed first, `to` what it brought about or what only came later; the label is then `leads to` or `before` in the language of the book (`导致`, `先于`), never `after`
 - other
 `label` is the word for it in the language of the book, read the same way: from a son to his father it is `son of`, `儿子`. Choose a plain word that is clear without the text, not a piece of its sentence; `about` is one short sentence on how it shows here, or empty where the label says it all. Who takes part in an event is already told by the event.
 
@@ -59,7 +59,8 @@ It was made chapter by chapter, so it does not yet know what goes across chapter
 
 `same`: groups of numbers that are one and the same under different names. Only list those you are sure of from what the index says; two of the same name can be different people.
 `relations`: up to forty ties across chapters that matter to an understanding of the book and are not in the list of known ties: mostly which event causes, or prepares, a later one. \
-`from` and `to` are numbers, `tie` is the closest of the given types, `label` the word for it and `about` one sentence on why, both in the language of the book.
+An event causes another only where that would not have happened, or not in this way, without it. That one comes after the other is no reason to list them: the order of the index shows that already. \
+`from` and `to` are numbers, `tie` is the closest of the given types, `label` one plain word for it and `about` one sentence on why, both in the language of the book.
 Conclude only from what the index tells.";
 
 fn text() -> Value {

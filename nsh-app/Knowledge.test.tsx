@@ -71,6 +71,21 @@ headless("a book is read with a model, and its people and events lead to their p
   await app.waitFor("事件 鸿门宴");
 });
 
+headless("events are listed as the book tells them, also within a chapter", async () => {
+  const { network } = model();
+  const app = await openChronicle({ network });
+  await app.press("开始读…");
+  await app.press("开始读");
+  await app.waitUntil(() => app.count("id:entities") > 0 && app.count("id:reading") === 0);
+  const told = ["观始皇出巡", "巨鹿之战", "鸿门宴", "垓下之围", "乌江自刎", "子婴出降", "约法三章", "垓下之战", "南宫论功", "漂母饭信", "萧何追韩信", "登坛拜将", "井陉之战", "蒯通劝自立", "长乐宫之变"];
+  await app.press("只看事件");
+  await app.press("改按在书中出现的先后排列");
+  await app.waitFor("改按重要程度排列");
+  expect(app.texts().filter((text) => told.includes(text))).toEqual(told);
+  await app.press("改按重要程度排列");
+  await app.press("只看事件");
+});
+
 headless("reading stops at a wrong key, and what was read stays", async () => {
   const { network } = model((_, turn) => turn === 2 ? { status: 401, body: "{}" } : undefined);
   const app = await openChronicle({ network });
