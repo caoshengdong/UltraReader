@@ -22,6 +22,13 @@ export const wayTo = signal<{ from: string; to: string } | null>(null);
 /** Shows the graph around one. */
 export const centre = signal("");
 
+/** Which of two the book tells of first. What has no place comes last. */
+function byPlace(one: Entity, other: Entity) {
+  if (one.part === null || other.part === null || !one.at || !other.at)
+    return (one.part ?? 1e9) - (other.part ?? 1e9);
+  return one.part - other.part || one.at[0] - other.at[0] || one.at[1] - other.at[1] || one.at[2] - other.at[2];
+}
+
 const plain = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
 const found = computed(() => {
@@ -29,7 +36,7 @@ const found = computed(() => {
   const kinds = shownKinds();
   const list = entities().filter((one) => (kinds.length === 0 || kinds.includes(one.kind)) &&
     (text === "" || [one.name, ...one.aliases].some((name) => plain(name).includes(text)) || plain(one.sort) === text));
-  return order() === "weight" ? list : list.map((one, index) => ({ one, index })).sort((a, b) => (a.one.part ?? 1e9) - (b.one.part ?? 1e9) || a.index - b.index).map(({ one }) => one);
+  return order() === "weight" ? list : [...list].sort(byPlace);
 });
 
 /** The one that is wanted now, or the second of two. */

@@ -14,6 +14,8 @@ export interface Entity {
   id: string; kind: EntityKind; name: string; sort: string; aliases: string[]; about: string; time: string; weight: number;
   /** The part it is told of first. */
   part: number | null;
+  /** And where in it. */
+  at: [number, number, number] | null;
   x?: number; y?: number;
 }
 export interface TextPlace { part: number; spot: [number, number]; from: number; to: number; quote?: string; count?: number }
