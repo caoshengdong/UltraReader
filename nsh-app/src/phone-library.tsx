@@ -2,11 +2,9 @@ import { AlertDialog, ContextMenu, MenuButton } from "nsh/base";
 import { Image, safeArea, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { t } from "./i18n";
 import { Glyph } from "./icons";
-import { syncFolder } from "./in-step";
 import { change, chosen, open, opening, ordered, progressOf, removeBook, settings, takeIn, taking } from "./phone";
 import type { PhoneBook, PhoneSettings } from "./phone";
 import { SearchField } from "./phone-search";
-import { syncOpen } from "./phone-sync";
 
 export const MARGIN = 20;
 /** The height of the system's tab bar, over the safe area. */
@@ -105,12 +103,6 @@ export function PhoneLibrary() {
     >
       <View class="flex-row items-center justify-between">
         <Text class="font-bold text-foreground" style={{ fontSize: 34 }}>{t("书架")}</Text>
-        <View
-          role="button" accessibilityLabel={t("同步")} testID="phone-sync-open" class="ml-auto mr-3 items-center justify-center rounded-full bg-muted active:opacity-60"
-          style={{ width: 40, height: 40 }} onPress={() => syncOpen.set(true)}
-        >
-          <Glyph name="sync" size={18} color={token(syncFolder() === "" ? "muted-foreground" : "primary")} />
-        </View>
         <View
           role="button" accessibilityLabel={t("打开文件")} testID="phone-add" class="items-center justify-center rounded-full bg-muted active:opacity-60"
           style={{ width: 40, height: 40, opacity: taking() ? 0.5 : 1 }} onPress={() => void takeIn()}

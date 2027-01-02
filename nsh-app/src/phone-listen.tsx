@@ -8,7 +8,7 @@ import { chaptersOf, headingAt } from "./headings";
 import { t } from "./i18n";
 import { Glyph } from "./icons";
 import type { GlyphName } from "./icons";
-import { afterTurn, authorOf, barsShown, beforeLeaving, coverOf, documentId, documentTitle, goTo, outline, page, pageArea, pages, panel, paper, paperColor } from "./phone";
+import { afterTurn, authorOf, barsShown, beforeLeaving, coverOf, documentId, documentTitle, goTo, openPanel, outline, page, pageArea, pages, panel, paper, paperColor } from "./phone";
 import { clearMarks } from "./phone-marks";
 import { chosenText } from "./phone-page";
 import { Cover } from "./phone-library";
@@ -208,7 +208,7 @@ export function ListenPanel() {
             class="flex-1" accessibilityLabel={`${t("定时停止")}: ${sleepName(sleep())}`} title={t("定时停止")}
             items={SLEEP.map((value) => ({ id: value, label: sleepName(value), checked: value === sleep() }))} onSelect={({ id }) => setSleep(id as (typeof SLEEP)[number])}
           ><Setting glyph="timer" value={sleepName(sleep())} /></MenuButton>
-          <View role="button" testID="phone-listen-voice" accessibilityLabel={`${t("朗读的声音")}: ${voiceName()}`} class="flex-1 active:opacity-60" onPress={() => panel.set("voices")}>
+          <View role="button" testID="phone-listen-voice" accessibilityLabel={`${t("朗读的声音")}: ${voiceName()}`} class="flex-1 active:opacity-60" onPress={() => openPanel("voices")}>
             <Setting glyph="headphones" value={voiceName()} />
           </View>
         </View>

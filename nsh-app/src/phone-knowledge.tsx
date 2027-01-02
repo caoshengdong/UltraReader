@@ -1,4 +1,4 @@
-import { batch, computed, effect, safeArea, Scroll, signal, Text, View, windowSize } from "nsh";
+import { batch, computed, effect, keyboardFrame, safeArea, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Progress } from "nsh-omarchy";
 import { commonsChoice } from "./commons-dialog";
 import { gifts } from "./commons";
@@ -12,9 +12,9 @@ import type { Graph } from "./knowledge";
 import { modelChoice } from "./model-choice";
 import { costOf, MODEL_SERVICES, modelService, modelServiceOf, modelSettingsOf } from "./models";
 import type { ModelServiceId } from "./models";
-import { asText, barsShown, books, documentId, documentTitle, jump, open, originOf, page, pages, panel, placeOf } from "./phone";
+import { asText, barsShown, books, documentId, documentTitle, jump, leavePanel, open, openPanel, originOf, page, pages, panel, placeOf } from "./phone";
 import { Choice, Sheet } from "./phone-sheet";
-import { Act, Choose, Field } from "./phone-voices";
+import { Act, Choose, Field, KeyField } from "./phone-voices";
 import { errorText, plainId } from "./store";
 import { OTHER_ADDRESS } from "./voices";
 
@@ -74,7 +74,7 @@ function Start() {
       <If when={cost() !== null}><Text class="text-base text-foreground">{t("按公开价格估算约 {0} 美元，实际以服务商账单为准。", Math.max(0.01, cost() ?? 0).toFixed(2))}</Text></If>
       <Text class="text-sm text-muted-foreground">{t("这些章节的正文会发给 {0}（{1}）。随时可以暂停，读完的部分都会留下。", t(modelServiceOf(id())?.name ?? ""), modelSettingsOf(id()).model)}</Text>
       <View class="flex-row gap-3">
-        <Act label={t("换模型…")} disabled={false} onPress={() => panel.set("model")} />
+        <Act label={t("换模型…")} disabled={false} onPress={() => openPanel("model")} />
         <Act label={t("开始读")} primary disabled={parts().length === 0} onPress={() => {
           const wanted = parts();
           starting.set(false);
@@ -131,7 +131,7 @@ function PhoneGraph() {
 
 export function KnowledgePanel() {
   const more = computed(() => (known()?.parts ?? []).some((part) => !part.read));
-  const begin = () => modelService() === null ? panel.set("model") : starting.set(true);
+  const begin = () => modelService() === null ? openPanel("model") : starting.set(true);
   const leave = () => batch(() => {
     starting.set(false);
     pairing.set(null);
@@ -174,7 +174,7 @@ export function KnowledgePanel() {
           <If when={view() === "list" && chosen() === "" && pairing() === null && reading() === null}>
             <View class="flex-row gap-3 px-5 pt-2" style={{ paddingBottom: safeArea().bottom + 8 }}>
               <Act label={t("贡献和获取…")} disabled={false} onPress={() => panel.set("commons")} />
-              <If when={more() || canJoin()}><Act label={more() ? t("继续读…") : t("归纳全书")} disabled={false} onPress={() => more() ? begin() : modelService() === null ? panel.set("model") : void readParts([])} /></If>
+              <If when={more() || canJoin()}><Act label={more() ? t("继续读…") : t("归纳全书")} disabled={false} onPress={() => more() ? begin() : modelService() === null ? openPanel("model") : void readParts([])} /></If>
             </View>
           </If>
         </View>
@@ -196,14 +196,14 @@ export function KnowledgePanel() {
 }
 
 export function ModelPanel() {
-  const back = () => panel.set("knowledge");
-  const { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered } = modelChoice(back);
+  const { service, draft, key, hasKey, losesKey, busy, failure, show, begin, edit, refresh, use, offered, forgetKey } = modelChoice(leavePanel);
   queueMicrotask(begin);
   return (
-    <Sheet title={t("连接模型")} testID="phone-model" toTheEdge onClose={back}>
-      <Scroll class="shrink" keyboardDismissMode="on-drag" contentStyle={{ paddingHorizontal: 20, paddingBottom: safeArea().bottom + 16, gap: 16 }}>
+    <Sheet title={t("连接模型")} testID="phone-model" toTheEdge onClose={leavePanel}>
+      <Scroll class="shrink" keyboardDismissMode="on-drag" contentStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(safeArea().bottom, keyboardFrame().height) + 16, gap: 16 }}>
         <Choose label={t("模型服务")} value={service()} items={MODEL_SERVICES.filter(({ id }) => id !== "ollama").map(({ id, name }) => ({ value: id, label: t(name) }))} onChange={(value) => show(value as ModelServiceId)} />
-        <Field label={t("密钥（API Key）")} secret value={key()} placeholder={hasKey() ? t("已保存，留空则不变") : ""} onChange={(value) => key.set(value)} />
+        <If when={(modelServiceOf(service())?.about ?? "") !== ""}><Text class="px-1 text-sm text-muted-foreground">{t(modelServiceOf(service())?.about ?? "")}</Text></If>
+        <KeyField value={key()} hasKey={hasKey()} busy={busy()} onChange={(value) => key.set(value)} onForget={() => void forgetKey()} />
         <Field label={t("服务地址")} value={draft().address} placeholder="https://" onChange={(value) => edit({ address: value })} />
         <If when={losesKey()}><Text class="text-sm text-muted-foreground">{t(OTHER_ADDRESS)}</Text></If>
         <If when={offered().length > 0} else={<Field label={t("模型")} value={draft().model} onChange={(value) => edit({ model: value })} />}>

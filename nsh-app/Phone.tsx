@@ -1,4 +1,4 @@
-import { effect, lifecycle, mount, signal, untracked, View } from "nsh";
+import { effect, lifecycle, mount, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { TabBar } from "nsh/mobile";
 import { Toaster } from "nsh-omarchy";
@@ -7,7 +7,7 @@ import { loadLibrary } from "./src/library";
 import { loadNotes } from "./src/notes";
 import { loadSpeech } from "./src/aloud";
 import { keepInStep, loadSync, sync } from "./src/in-step";
-import { documentId, keep, loadPhone, lookThrough } from "./src/phone";
+import { documentId, homeTab, keep, loadPhone, lookThrough } from "./src/phone";
 import { PhoneLibrary } from "./src/phone-library";
 import { PhoneNotes } from "./src/phone-notes";
 import { watchKnowledge, watchOpened } from "./src/knowledge";
@@ -15,20 +15,20 @@ import { loadCommons } from "./src/commons";
 import { loadModels } from "./src/models";
 import { listensToSystem } from "./src/phone-listen";
 import { PhoneReader } from "./src/phone-reader";
-import { syncOpen, SyncSheet } from "./src/phone-sync";
+import { PhoneSettingsTab, SettingsSheets } from "./src/phone-settings";
 import { loadTheme } from "./src/themes";
-
-const tab = signal(0);
 
 function Home() {
   return (
     <View class="flex-1">
-      <If when={tab() === 0} else={<PhoneNotes />}><PhoneLibrary /></If>
+      <If when={homeTab() === 0}><PhoneLibrary /></If>
+      <If when={homeTab() === 1}><PhoneNotes /></If>
+      <If when={homeTab() === 2}><PhoneSettingsTab /></If>
       <TabBar
-        testID="phone-tabs" class="absolute inset-x-0 bottom-0" selectedIndex={tab()} onChange={({ index }) => tab.set(index)}
-        items={[{ title: t("书架"), icon: "books.vertical", selectedIcon: "books.vertical.fill" }, { title: t("笔记"), icon: "highlighter" }]}
+        testID="phone-tabs" class="absolute inset-x-0 bottom-0" selectedIndex={homeTab()} onChange={({ index }) => homeTab.set(index)}
+        items={[{ title: t("书架"), icon: "books.vertical", selectedIcon: "books.vertical.fill" }, { title: t("笔记"), icon: "highlighter" }, { title: t("设置"), icon: "gearshape", selectedIcon: "gearshape.fill" }]}
       />
-      <If when={syncOpen()}><SyncSheet /></If>
+      <SettingsSheets />
     </View>
   );
 }

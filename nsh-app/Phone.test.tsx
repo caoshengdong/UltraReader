@@ -9,13 +9,17 @@ import { fixturePath, headless } from "./src/test-support";
 
 /** The phone's app with the books of `tests/data`, on a screen of that size. */
 async function phone(options: OpenOptions = {}) {
-  const app = await open("./Phone.tsx", {
-    width: 402, height: 874, platform: "ios", locale: "zh-CN", safeArea: { top: 62, bottom: 34, left: 0, right: 0 },
+  const app = await open("./src/test-phone.tsx", {
+    width: 402, height: 874, platform: "ios", locale: "zh-CN", safeArea: { top: 62, bottom: 34, left: 0, right: 0 }, host: {},
     modules: { "ultra-reader-native": { "Pdf.ownFolder": () => fixturePath("").replace(/\/$/, "") } }, ...options,
   });
   await app.waitFor("书架");
   return app;
 }
+const toSettings = async (app: Awaited<ReturnType<typeof phone>>) => {
+  await app.host.send("tab", 2);
+  await app.waitFor("id:phone-settings");
+};
 const number = (app: Awaited<ReturnType<typeof phone>>) => app.texts().find((text) => /^\d+ \/ \d+$/.test(text)) ?? "";
 
 headless("a phone shows its books and turns the pages of a PDF", async () => {
@@ -260,11 +264,13 @@ headless("a phone keeps its place and notes in step with a computer", async () =
     "Records.write": (folder: string, name: string, text: string) => { files[`${folder}|${name}`] = text; },
   } } });
   await app.waitFor("打开 two-pages.pdf");
-  await app.press("id:phone-sync-open");
+  await toSettings(app);
+  await app.press("id:phone-set-sync");
   await app.press("选择同步文件夹…");
   await app.waitFor("My: Books");
   await app.waitUntil(() => Object.keys(files).length === 1);
   await app.press("完成 >> nth=1");
+  await app.host.send("tab", 0);
   await app.press("打开 two-pages.pdf");
   await app.waitFor("1 / 2");
   // The message about the start lies over the page for a moment.
@@ -284,12 +290,14 @@ headless("a phone keeps its place and notes in step with a computer", async () =
     format: "ultrareader-sync", version: 1, device: "0123456789abcdef", made: later, items: { [`h:${book.id}:n1`]: note, "w:lamp": { word: "lamp", book: "", at: later } },
     times: { [`h:${book.id}:n1`]: later, "w:lamp": later }, gone: {}, library: [{ ...book, page: 2, readAt: later, placeAt: later }], stats: {},
   })]);
-  await app.press("id:phone-sync-open");
+  await toSettings(app);
+  await app.press("id:phone-set-sync");
   await app.press("立即同步");
   await app.waitUntil(() => Object.values(files)[0].includes("marked there"));
   // The words are the computer's own business.
   expect(Object.values(files)[0].includes("w:lamp")).toBe(false);
   await app.press("完成 >> nth=1");
+  await app.host.send("tab", 0);
   await app.press("打开 two-pages.pdf");
   await app.waitFor("2 / 2");
   await app.press("id:phone-page-number", { position: { x: 20, y: 5 } });
@@ -416,4 +424,77 @@ headless("a phone reads a book with a model and leads to the places of its peopl
   await taker.press("完成 >> nth=1");
   await taker.waitFor("id:entities");
   await Knowledge.forget(id);
+});
+
+headless("a phone has all its settings in one place", async () => {
+  const keys: Record<string, string> = {};
+  const service = "https://api.deepseek.com/v1";
+  const app = await phone({
+    // A test can only open the menus of a computer. They hold the same.
+    platform: "macos",
+    modules: { "ultra-reader-native": {
+      ...voice().modules, "Speech.key": (name: string) => keys[name] ?? "",
+      "Speech.setKey": (name: string, key: string) => {
+        if (key === "")
+          delete keys[name];
+        else
+          keys[name] = key;
+      },
+    } },
+    network: { [`${service}/models`]: { body: JSON.stringify({ data: [{ id: "deepseek-flash" }] }) } },
+  });
+  await toSettings(app);
+  // A model is connected here, with no book open, and the list tells of it.
+  await app.waitFor("模型: 未设置");
+  await app.press("id:phone-set-model");
+  await app.waitFor("id:phone-model");
+  await app.press("模型服务: Claude (Anthropic)");
+  await app.chooseMenuItem("DeepSeek");
+  await app.type("密钥（API Key）", "secret");
+  await app.type("模型", "deepseek-flash");
+  await app.press("使用这个模型");
+  await app.waitFor("模型: deepseek-flash");
+  expect(Object.values(keys)).toContain("secret");
+  // The key can be taken back.
+  await app.press("id:phone-set-model");
+  await app.press("删除密钥");
+  await app.waitUntil(() => Object.keys(keys).length === 0 && app.count("删除密钥") === 0);
+  await app.press("完成 >> nth=1");
+  await app.waitFor("id:phone-settings");
+  // With no book there are voices of the interface's language, and those of any other.
+  await app.press("id:phone-set-voice");
+  await app.waitFor("Tingting");
+  expect(app.count("Samantha")).toBe(0);
+  await app.press("语言: 中文");
+  await app.chooseMenuItem("English");
+  await app.press("Ava");
+  await app.waitUntil(() => app.count("id:phone-voices") === 0);
+  // The type is set for all books.
+  await app.waitFor("主题与版式: 字号 19");
+  await app.press("id:phone-set-type");
+  await app.press("增大字号");
+  await app.press("完成 >> nth=1");
+  await app.waitFor("主题与版式: 字号 20");
+  await app.press("id:phone-set-language");
+  await app.chooseMenuItem("English");
+  await app.waitFor("Theme: Follow the system");
+});
+
+headless("the settings are also there over an open book", async () => {
+  const app = await phone();
+  await app.waitFor("打开 The Lantern Keeper & 守灯人");
+  await app.press("打开 The Lantern Keeper & 守灯人");
+  await app.waitFor("id:phone-reader");
+  await app.press("id:phone-page-number", { position: { x: 200, y: 5 } });
+  await app.press("id:phone-type");
+  await app.press("id:phone-settings-open");
+  await app.waitFor("id:phone-settings-sheet");
+  await app.press("id:phone-set-server");
+  await app.type("服务器地址", "https://commons.test");
+  // What the list leads to goes back to it, and that to the book.
+  await app.press("完成 >> nth=1");
+  await app.waitFor("服务器地址: commons.test");
+  await app.press("完成 >> nth=1");
+  expect(app.count("id:phone-settings-sheet")).toBe(0);
+  expect(app.count("id:phone-reader")).toBe(1);
 });

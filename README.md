@@ -131,6 +131,8 @@ A book can be listened to with the voices of the system, or with those of an onl
 
 The [knowledge graph](#knowledge-graph) is on the phone too: a model in the cloud reads the book while the app stays on the screen, or you get what others found and need no model.
 
+All settings are on the third tab: theme and language, how books are set, the model and its key, the voice and its key, and syncing. Over an open book the same list opens from **Themes & layout**. Keys are kept in the keychain of the phone.
+
 The phone shares the e-book and typesetting packages with the desktop, and draws PDFs with [pdfium-rs](https://github.com/caoshengdong/pdfium-rs) alone, so nothing but Rust has to be built for it. With Xcode and the Rust target `aarch64-apple-ios-sim` installed:
 
 ```bash
